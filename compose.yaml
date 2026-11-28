@@ -1,0 +1,58 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ganjineh}
+      POSTGRES_USER: ganjineh
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the environment file}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  app:
+    build: .
+    image: ganjineh:local
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Set DJANGO_SECRET_KEY in the environment file}
+      DJANGO_ALLOWED_HOSTS: ${SHOP_HOST:-ganjineh.home.arpa}
+      POSTGRES_HOST: db
+      POSTGRES_DB: ${POSTGRES_DB:-ganjineh}
+      POSTGRES_USER: ganjineh
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      BEHIND_HTTPS_PROXY: "1"
+      GANJINEH_DEMO: ${GANJINEH_DEMO:-0}
+    volumes:
+      - photo-data:/srv/photos
+      - static-data:/srv/static
+    restart: unless-stopped
+    healthcheck:
+      test: [CMD, python, -c, "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+  proxy:
+    image: caddy:2.10-alpine
+    environment:
+      SHOP_HOST: ${SHOP_HOST:-ganjineh.home.arpa}
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "${BIND_ADDRESS:-0.0.0.0}:${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - static-data:/srv/static:ro
+      - proxy-data:/data
+    restart: unless-stopped
+volumes:
+  db-data:
+  photo-data:
+  static-data:
+  proxy-data:

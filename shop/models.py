@@ -1,0 +1,242 @@
+import uuid
+from pathlib import Path
+
+from django.conf import settings
+from django.db import models
+from django.db.models import Q
+
+
+def photo_path(instance, filename):
+    return f"originals/{uuid.uuid4().hex}{Path(filename).suffix.lower()}"
+
+
+class InventoryState(models.Model):
+    """Serialize inventory changes and the snapshots that observe them."""
+
+
+class Category(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    prefix = models.CharField(max_length=16)
+    prefix_key = models.CharField(max_length=16, unique=True)
+    next_number = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+
+class Location(models.Model):
+    class Kind(models.TextChoices):
+        MANNEQUIN = "mannequin", "مانکن"
+        SAFE = "safe", "گاوصندوق"
+
+    class Side(models.TextChoices):
+        LEFT = "left", "چپ"
+        RIGHT = "right", "راست"
+
+    code = models.CharField(max_length=40, unique=True)
+    name = models.CharField(max_length=100)
+    kind = models.CharField(max_length=12, choices=Kind)
+    color = models.CharField(max_length=60, blank=True)
+    size = models.CharField(max_length=60, blank=True)
+    side = models.CharField(max_length=5, choices=Side, blank=True)
+    photo = models.FileField(upload_to=photo_path, blank=True)
+
+    class Meta:
+        ordering = ["name", "code"]
+
+    def __str__(self):
+        return self.name
+
+
+class DisplayGroup(models.Model):
+    created_at = models.DateTimeField(auto_now_add=True)
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+
+class Piece(models.Model):
+    class Fee(models.TextChoices):
+        PERCENT = "percent", "درصد ارزش طلا"
+        PER_GRAM = "per_gram", "تومان برای هر گرم"
+        FIXED = "fixed", "تومان برای قطعه"
+
+    code = models.CharField(max_length=40, unique=True)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT)
+    name = models.CharField(max_length=100, blank=True)
+    photo = models.FileField(upload_to=photo_path, blank=True)
+    net_weight = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    non_gold_weight = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+    fee_method = models.CharField(max_length=10, choices=Fee, blank=True)
+    fee_amount = models.DecimalField(max_digits=20, decimal_places=3, null=True, blank=True)
+    location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT)
+    group = models.ForeignKey(DisplayGroup, null=True, blank=True, on_delete=models.PROTECT)
+    available = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["code"]
+
+    @property
+    def missing(self):
+        return [
+            label for missing, label in (
+                (self.net_weight is None, "وزن خالص"),
+                (not self.fee_method or self.fee_amount is None, "اجرت"),
+                (self.available and self.location_id is None, "محل"),
+            ) if missing
+        ]
+
+    def __str__(self):
+        return self.code
+
+
+class Code(models.Model):
+    key = models.CharField(max_length=40, primary_key=True)
+    label = models.CharField(max_length=40)
+    piece = models.ForeignKey(Piece, null=True, blank=True, on_delete=models.PROTECT, related_name="code_set")
+    location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT, related_name="code_set")
+    is_alias = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(piece__isnull=False, location__isnull=True)
+                    | Q(piece__isnull=True, location__isnull=False)
+                ),
+                name="code_has_one_target",
+            ),
+        ]
+
+
+class Customer(models.Model):
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    full_name = models.CharField(max_length=150)
+    national_id = models.CharField(max_length=10, unique=True)
+    mobile = models.CharField(max_length=20, blank=True)
+    birthday = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["full_name", "id"]
+
+    def __str__(self):
+        return self.full_name
+
+
+class Receipt(models.Model):
+    request_key = models.UUIDField(unique=True, editable=False)
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="receipts")
+    buyer_name = models.CharField(max_length=150)
+    buyer_national_id = models.CharField(max_length=10)
+    seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    seller_name = models.CharField(max_length=150)
+    purchased_at = models.DateTimeField()
+    gram_rate = models.DecimalField(max_digits=18, decimal_places=0)
+    estimate = models.DecimalField(max_digits=28, decimal_places=0)
+    final_amount = models.DecimalField(max_digits=28, decimal_places=0)
+    difference = models.DecimalField(max_digits=29, decimal_places=0)
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reversal_reason = models.CharField(max_length=300, blank=True)
+    restock_location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT)
+    reversed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="reversed_receipts",
+    )
+
+    class Meta:
+        ordering = ["-purchased_at", "-pk"]
+
+
+class SaleLine(models.Model):
+    receipt = models.ForeignKey(Receipt, on_delete=models.PROTECT, related_name="lines")
+    piece = models.ForeignKey(Piece, on_delete=models.PROTECT, related_name="sale_lines")
+    code = models.CharField(max_length=40)
+    piece_name = models.CharField(max_length=100)
+    net_weight = models.DecimalField(max_digits=10, decimal_places=3)
+    fee_method = models.CharField(max_length=10, choices=Piece.Fee)
+    fee_amount = models.DecimalField(max_digits=20, decimal_places=3)
+    gram_rate = models.DecimalField(max_digits=18, decimal_places=0)
+    estimate = models.DecimalField(max_digits=28, decimal_places=0)
+    previous_location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT)
+    previous_location_code = models.CharField(max_length=40, blank=True)
+    previous_location_name = models.CharField(max_length=100, blank=True)
+    seller_name = models.CharField(max_length=150)
+
+    class Meta:
+        ordering = ["pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["receipt", "piece"], name="unique_receipt_piece"),
+        ]
+
+
+class Stocktake(models.Model):
+    location = models.ForeignKey(Location, on_delete=models.PROTECT)
+    started_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    started_at = models.DateTimeField(auto_now_add=True)
+    movement_watermark = models.PositiveBigIntegerField(default=0)
+    closed_at = models.DateTimeField(null=True, blank=True)
+    closed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
+        related_name="closed_stocktakes",
+    )
+
+    class Meta:
+        ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["location"], condition=Q(closed_at__isnull=True),
+                name="one_open_count_per_location",
+            ),
+        ]
+
+
+class Observation(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "در انتظار شمارش"
+        CONFIRMED = "confirmed", "تأیید شده"
+        MISSING = "missing", "کسری"
+        UNEXPECTED = "unexpected", "غیرمنتظره"
+        MOVED = "moved", "جابه‌جا شده در شمارش"
+
+    stocktake = models.ForeignKey(Stocktake, on_delete=models.PROTECT, related_name="observations")
+    code = models.CharField(max_length=40)
+    key = models.CharField(max_length=40)
+    piece = models.ForeignKey(Piece, null=True, blank=True, on_delete=models.PROTECT)
+    expected = models.BooleanField(default=False)
+    observed_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=Status, default=Status.PENDING)
+
+    class Meta:
+        ordering = ["code"]
+        constraints = [
+            models.UniqueConstraint(fields=["stocktake", "key"], name="one_observation_per_code"),
+        ]
+
+
+class Movement(models.Model):
+    class Kind(models.TextChoices):
+        INTAKE = "intake", "ورود"
+        MOVE = "move", "انتقال"
+        SALE = "sale", "فروش"
+        REVERSAL = "reversal", "برگشت فروش"
+        CORRECTION = "correction", "اصلاح موجودی"
+
+    kind = models.CharField(max_length=10, choices=Kind)
+    piece = models.ForeignKey(Piece, on_delete=models.PROTECT, related_name="movements")
+    from_location = models.ForeignKey(
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+    )
+    to_location = models.ForeignKey(
+        Location, null=True, blank=True, on_delete=models.PROTECT, related_name="+",
+    )
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    receipt = models.ForeignKey(Receipt, null=True, blank=True, on_delete=models.PROTECT)
+    stocktake = models.ForeignKey(Stocktake, null=True, blank=True, on_delete=models.PROTECT)
+    reason = models.CharField(max_length=300, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-id"]
+        indexes = [models.Index(fields=["piece", "id"])]

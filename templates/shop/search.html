@@ -1,0 +1,17 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}جست‌وجو | گنجینه{% endblock %}
+{% block content %}
+<div class="heading"><div><h1>نتایج جست‌وجو</h1><p>«<bdi>{{ term }}</bdi>»</p></div><a class="button secondary" href="{% url 'inventory' %}">بازگشت به موجودی</a></div>
+{% if matching_locations %}
+<section class="panel simple-panel"><h2>محل‌ها</h2><div class="actions">{% for place in matching_locations %}<a class="button secondary" href="{% url 'location' place.code %}">{{ place.name }} <bdi class="code">{{ place.code }}</bdi></a>{% endfor %}</div></section>
+{% endif %}
+<section class="panel">
+  <div class="panel-heading"><h2>قطعه‌ها <small>{{ page.paginator.count|fa }}</small></h2>
+    {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
+    {% include 'shop/piece_exports.html' %}
+  </div>
+  {% include 'shop/inventory_filters.html' %}
+  {% include 'shop/piece_table.html' with pieces=page.object_list %}
+  {% include 'shop/pagination.html' %}
+</section>
+{% endblock %}

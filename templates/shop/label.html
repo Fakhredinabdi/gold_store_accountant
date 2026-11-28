@@ -1,0 +1,6 @@
+{% extends 'shop/base.html' %}
+{% block title %}برچسب {{ target.code }} | گنجینه{% endblock %}
+{% block content %}
+<div class="heading no-print"><div><h1>برچسب کد</h1><p>برای برچسب ۴۵ × ۲۵ میلی‌متر چاپ کنید.</p></div><button type="button" class="button primary" data-print>چاپ برچسب</button></div>
+<div class="print-label" dir="ltr"><img src="{% url 'qr' target.code %}" alt="QR"><strong>{{ target.code }}</strong></div>
+{% endblock %}

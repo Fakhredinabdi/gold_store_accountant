@@ -1,0 +1,65 @@
+{% load static %}<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>{% block title %}گنجینه{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'shop/app.css' %}">
+  <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
+  <script src="{% static 'vendor/jsQR.js' %}" defer></script>
+  <script src="{% static 'shop/app.js' %}" defer></script>
+  {% block scripts %}{% endblock %}
+</head>
+<body>
+<a class="skip" href="#main">رفتن به محتوا</a>
+{% if user.is_authenticated %}
+<aside class="rail">
+  <a class="brand" href="{% url 'inventory' %}">
+    <span class="brand-mark">{% include 'shop/icon.html' with name='gem' %}</span>
+    <span><strong>گنجینه</strong><small>مدیریت طلافروشی</small></span>
+  </a>
+  <nav class="nav" aria-label="ناوبری اصلی">
+    {% with name=request.resolver_match.url_name %}
+    <a href="{% url 'inventory' %}" class="{% if name == 'inventory' or name == 'search' or name == 'piece' or name == 'piece-create' or name == 'piece-edit' or name == 'piece-move' or name == 'category-create' %}active{% endif %}">{% include 'shop/icon.html' with name='box' %}<span>موجودی</span></a>
+    <a href="{% url 'locations' %}" class="{% if name == 'locations' or name == 'location' or name == 'location-create' or name == 'location-edit' %}active{% endif %}">{% include 'shop/icon.html' with name='pin' %}<span>مانکن‌ها و گاوصندوق‌ها</span></a>
+    <a href="{% url 'checkout' %}" class="{% if name == 'checkout' %}active{% endif %}">{% include 'shop/icon.html' with name='bag' %}<span>ثبت فروش</span></a>
+    <a href="{% url 'customers' %}" class="{% if name == 'customers' or name == 'customer' or name == 'sales' or name == 'receipt' or name == 'receipt-reverse' %}active{% endif %}">{% include 'shop/icon.html' with name='users' %}<span>مشتریان و فروش‌ها</span></a>
+    <a href="{% url 'counts' %}" class="{% if name == 'count' or name == 'counts' %}active{% endif %}">{% include 'shop/icon.html' with name='count' %}<span>شمارش موجودی</span></a>
+    {% endwith %}
+  </nav>
+  <div class="rail-footer">
+    <div><strong>{{ user.get_full_name|default:user.username }}</strong><small>{% if is_manager %}مدیر فروشگاه{% else %}کاربر فروشگاه{% endif %}</small></div>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="icon-button" title="خروج" aria-label="خروج">{% include 'shop/icon.html' with name='logout' %}</button></form>
+  </div>
+</aside>
+{% endif %}
+<div class="{% if user.is_authenticated %}workspace{% else %}auth-workspace{% endif %}">
+  {% if user.is_authenticated %}
+  <header class="topbar">
+    <a class="mobile-brand" href="{% url 'inventory' %}"><span class="brand-mark">{% include 'shop/icon.html' with name='gem' %}</span> گنجینه</a>
+    <span class="top-section">{% block section %}پیشخوان فروشگاه{% endblock %}</span>
+    <div class="top-tools">
+      {% if demo_mode %}<span class="badge gold">نسخهٔ آزمایشی</span>{% endif %}
+      {% block global_search %}
+      <form action="{% url 'search' %}" method="get" class="top-search" role="search">
+        <button type="submit" class="icon-button" aria-label="جست‌وجوی کد">{% include 'shop/icon.html' with name='search' %}</button>
+        <input aria-label="جست‌وجوی کد" name="q" placeholder="جست‌وجوی کد" autocomplete="off" dir="auto">
+      </form>
+      {% endblock %}
+      <form method="post" action="{% url 'logout' %}" class="mobile-logout">{% csrf_token %}<button class="icon-button" title="خروج" aria-label="خروج">{% include 'shop/icon.html' with name='logout' %}</button></form>
+    </div>
+  </header>
+  {% endif %}
+  <main id="main" class="main">
+    {% if messages %}<div class="messages" aria-live="polite">{% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<dialog class="scanner-dialog" data-scanner>
+  <div class="panel-heading"><h2>اسکن کد</h2><button type="button" class="button secondary" data-camera-close>بستن</button></div>
+  <video playsinline muted aria-label="تصویر دوربین"></video>
+  <p data-camera-message role="status"></p>
+</dialog>
+</body>
+</html>

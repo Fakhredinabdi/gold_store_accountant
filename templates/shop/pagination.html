@@ -1,0 +1,7 @@
+{% load shop_ui %}{% if page.paginator.num_pages > 1 %}
+<nav class="pagination" aria-label="صفحه‌بندی">
+  {% if page.has_previous %}<a class="button secondary" href="?{% page_query page.previous_page_number %}">صفحهٔ قبل</a>{% endif %}
+  <span>صفحهٔ {{ page.number|fa }} از {{ page.paginator.num_pages|fa }}</span>
+  {% if page.has_next %}<a class="button secondary" href="?{% page_query page.next_page_number %}">صفحهٔ بعد</a>{% endif %}
+</nav>
+{% endif %}

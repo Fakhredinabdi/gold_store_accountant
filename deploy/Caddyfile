@@ -1,0 +1,29 @@
+{
+    admin off
+    auto_https disable_redirects
+    skip_install_trust
+    servers {
+        protocols h1 h2
+    }
+}
+
+https://{$SHOP_HOST}:{$CADDY_HTTPS_PORT:443} {
+    bind {$CADDY_BIND:0.0.0.0}
+    tls internal
+    header {
+        Permissions-Policy "camera=(self), microphone=()"
+        Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
+    }
+
+    handle_path /static/* {
+        root * /srv/static
+        file_server
+    }
+
+    handle {
+        request_body {
+            max_size 18MB
+        }
+        reverse_proxy {$CADDY_UPSTREAM:app:8000}
+    }
+}

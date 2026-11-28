@@ -1,0 +1,12 @@
+<form class="filters" method="get">
+  {% if term %}<input type="hidden" name="q" value="{{ term }}">{% endif %}
+  <label>دسته <select name="category"><option value="">همه دسته‌ها</option>
+    {% for category in categories %}<option value="{{ category.pk }}" {% if params.category == category.pk|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
+  </select></label>
+  <label>محل <select name="location"><option value="">همه محل‌ها</option><option value="unassigned" {% if params.location == 'unassigned' %}selected{% endif %}>بدون محل</option>
+    {% for place in places %}<option value="{{ place.pk }}" {% if params.location == place.pk|stringformat:'s' %}selected{% endif %}>{{ place.name }}</option>{% endfor %}
+  </select></label>
+  <label>وضعیت <select name="status"><option value="">همه وضعیت‌ها</option><option value="available" {% if params.status == 'available' %}selected{% endif %}>موجود</option><option value="sold" {% if params.status == 'sold' %}selected{% endif %}>فروخته شده</option></select></label>
+  <label class="check"><input type="checkbox" name="incomplete" value="1" {% if params.incomplete == '1' %}checked{% endif %}> نیاز به تکمیل</label>
+  <button class="button secondary" type="submit">اعمال فیلتر</button>
+</form>

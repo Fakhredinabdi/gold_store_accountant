@@ -1,0 +1,14 @@
+{% extends 'shop/base.html' %}
+{% block title %}ورود | گنجینه{% endblock %}
+{% block content %}
+<section class="login-card">
+  <span class="brand-mark">{% include 'shop/icon.html' with name='gem' %}</span>
+  <h1>ورود به گنجینه</h1>
+  <form method="post" class="stack">
+    {% csrf_token %}
+    {{ form.as_div }}
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="button primary" type="submit">ورود</button>
+  </form>
+</section>
+{% endblock %}

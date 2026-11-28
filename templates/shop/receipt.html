@@ -1,0 +1,26 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}رسید {{ receipt.pk|fa }} | گنجینه{% endblock %}
+{% block section %}مشتریان و فروش‌ها / رسید فروش{% endblock %}
+{% block content %}
+<div class="heading no-print">
+  <div><a class="back" href="{% url 'sales' %}">فروش‌ها</a><h1>رسید فروش</h1></div>
+  <div class="actions"><button type="button" class="button primary" data-print>چاپ رسید</button>{% if is_manager and not receipt.reversed_at %}<a class="button secondary" href="{% url 'receipt-reverse' receipt.pk %}">برگشت فروش</a>{% endif %}</div>
+</div>
+<article class="panel receipt">
+  <header class="simple-panel">
+    <div class="inline-heading"><h2>گنجینه · رسید {{ receipt.pk|fa }}</h2><span class="badge {% if receipt.reversed_at %}gold{% else %}green{% endif %}">{% if receipt.reversed_at %}برگشت خورده{% else %}ثبت شده{% endif %}</span></div>
+    <dl class="facts">
+      <div><dt>خریدار</dt><dd><a href="{% url 'customer' receipt.customer.public_id %}">{{ receipt.buyer_name }}</a></dd></div>
+      <div><dt>کد ملی</dt><dd><bdi class="code">{{ receipt.buyer_national_id }}</bdi></dd></div>
+      <div><dt>زمان خرید</dt><dd>{{ receipt.purchased_at|jalali }} · <bdi>{{ receipt.purchased_at|minute }}</bdi> تهران</dd></div>
+      <div><dt>فروشنده</dt><dd>{{ receipt.seller_name }}</dd></div>
+      <div><dt>نرخ هر گرم طلای ۱۸ عیار</dt><dd>{{ receipt.gram_rate|toman }} تومان</dd></div>
+    </dl>
+    {% if receipt.reversed_at %}<div class="notice warning">برگشت در {{ receipt.reversed_at|jalali }} · <bdi>{{ receipt.reversed_at|minute }}</bdi> · محل بازگشت {{ receipt.restock_location }} · {{ receipt.reversal_reason }}</div>{% endif %}
+  </header>
+  <div class="table-wrap"><table><thead><tr><th scope="col">قطعه</th><th scope="col">وزن خالص</th><th scope="col">اجرت</th><th scope="col">محل پیش از فروش</th><th scope="col">برآورد ردیف</th></tr></thead><tbody>
+  {% for line in lines %}<tr><td><a href="{% url 'piece' line.code %}"><bdi class="code">{{ line.code }}</bdi></a>{% if line.piece_name %}<br>{{ line.piece_name }}{% endif %}</td><td>{{ line.net_weight|weight }} گرم</td><td>{{ line.fee_amount|amount }} · {{ line.get_fee_method_display }}</td><td>{{ line.previous_location_name|default:'—' }} {% if line.previous_location_code %}<bdi class="code">{{ line.previous_location_code }}</bdi>{% endif %}</td><td class="nowrap">{{ line.estimate|toman }} تومان</td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="simple-panel receipt-total"><dl class="facts"><div><dt>برآورد فروش</dt><dd>{{ receipt.estimate|toman }} تومان</dd></div><div><dt>مبلغ دریافت‌شده</dt><dd><strong>{{ receipt.final_amount|toman }} تومان</strong></dd></div><div><dt>اختلاف با برآورد</dt><dd><bdi>{{ receipt.difference|toman }}</bdi> تومان</dd></div></dl></div>
+</article>
+{% endblock %}

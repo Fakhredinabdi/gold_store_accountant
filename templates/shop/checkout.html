@@ -1,0 +1,58 @@
+{% extends 'shop/base.html' %}{% load static %}
+{% block title %}ثبت فروش | گنجینه{% endblock %}
+{% block section %}فروش / ثبت فروش{% endblock %}
+{% block scripts %}<script src="{% static 'shop/checkout.js' %}" defer></script>{% endblock %}
+{% block content %}
+<div class="heading"><div><h1>ثبت فروش</h1><p>قطعه‌ها، نرخ روز و اطلاعات خریدار را وارد کنید.</p></div><a class="button secondary" href="{% url 'sales' %}">فروش‌های ثبت‌شده</a></div>
+<form method="post" id="checkout" data-piece-url="{% url 'checkout-piece' %}" data-buyer-url="{% url 'buyer-lookup' %}" data-initial-code="{{ initial_code }}">
+  {% csrf_token %}
+  {{ form.request_key }}{{ form.selection }}
+  {% if form.errors %}<div class="notice error" role="alert"><strong>فروش ثبت نشد.</strong>
+    {{ form.non_field_errors }}{{ form.request_key.errors }}{{ form.selection.errors }}
+    {% for field in form.visible_fields %}{% if field.errors %}<p>{{ field.label }} {{ field.errors|striptags }}</p>{% endif %}{% endfor %}
+  </div>{% endif %}
+  {{ seed|json_script:"sale-seed" }}
+  <div class="checkout-layout">
+    <div class="checkout-main">
+      <section class="panel simple-panel">
+        <h2>قطعه‌های فروش</h2>
+        <div class="search-row checkout-search">
+          <label class="search-input">{% include 'shop/icon.html' with name='scan' %}<span class="sr-only">کد قطعهٔ فروش</span><input id="sale-code" dir="ltr" placeholder="NimS0012" autocomplete="off"></label>
+          {% include 'shop/scanbutton.html' with target='sale-code' %}
+          <button type="button" class="button secondary" id="add-piece">افزودن</button>
+        </div>
+        <p id="piece-feedback" class="form-feedback" role="status"></p>
+        <div id="sale-pieces"></div>
+        <div id="linked-pieces"></div>
+      </section>
+      <section class="panel simple-panel">
+        <h2>خریدار</h2>
+        <div class="field-grid">
+          <div><label for="{{ form.national_id.id_for_label }}">{{ form.national_id.label }}</label>{{ form.national_id }}</div>
+          <div><label for="{{ form.full_name.id_for_label }}">{{ form.full_name.label }}</label>{{ form.full_name }}</div>
+          <div><label for="{{ form.mobile.id_for_label }}">{{ form.mobile.label }} <small>اختیاری</small></label>{{ form.mobile }}</div>
+          <div><label for="{{ form.birthday.id_for_label }}">{{ form.birthday.label }} <small>اختیاری</small></label>{{ form.birthday }}</div>
+        </div>
+        <p id="buyer-feedback" class="form-feedback" role="status"></p>
+        <label class="check" id="buyer-confirm-row" hidden>{{ form.buyer_confirmed }} {{ form.buyer_confirmed.label }}</label>
+      </section>
+    </div>
+    <section class="panel simple-panel price-panel">
+      <h2>زمان و مبلغ فروش</h2>
+      <div class="field-grid"><div><label for="{{ form.purchase_date.id_for_label }}">{{ form.purchase_date.label }}</label>{{ form.purchase_date }}</div><div><label for="{{ form.purchase_time.id_for_label }}">{{ form.purchase_time.label }}</label>{{ form.purchase_time }}</div></div>
+      <div><label for="{{ form.gram_rate.id_for_label }}">{{ form.gram_rate.label }}</label>{{ form.gram_rate }}</div>
+      <div class="totals">
+        <div><span>برآورد فروش</span><strong id="sale-estimate">—</strong></div>
+        <button class="text-link" type="button" id="use-estimate" disabled>استفاده از برآورد</button>
+      </div>
+      <div><label for="{{ form.final_amount.id_for_label }}">{{ form.final_amount.label }}</label>{{ form.final_amount }}</div>
+      <div class="totals muted"><div><span>اختلاف با برآورد</span><strong id="sale-difference">—</strong></div></div>
+    </section>
+  </div>
+  <div class="checkout-bar">
+    <div><span>مبلغ نهایی</span><strong id="sale-total">—</strong></div>
+    <button class="button primary" id="confirm-sale" type="submit" disabled>تأیید و ثبت فروش</button>
+  </div>
+  <noscript><p class="notice error">برای انتخاب قطعه و محاسبهٔ مبلغ، جاوااسکریپت مرورگر را فعال کنید.</p></noscript>
+</form>
+{% endblock %}

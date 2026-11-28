@@ -1,0 +1,24 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}مانکن‌ها و گاوصندوق‌ها | گنجینه{% endblock %}
+{% block section %}محل‌های نگهداری{% endblock %}
+{% block content %}
+<div class="heading">
+  <div><h1>مانکن‌ها و گاوصندوق‌ها</h1><p>محل نگهداری قطعه‌ها و شمارش هر محل را باز کنید.</p></div>
+  {% if is_manager %}<a class="button primary" href="{% url 'location-create' %}">{% include 'shop/icon.html' with name='plus' %} ثبت محل جدید</a>{% endif %}
+</div>
+<div class="location-grid">
+{% for place in places %}
+<a href="{% url 'location' place.code %}" class="panel location-card">
+  {% if place.photo %}<img src="{% url 'photo' place.code 'thumb' %}" alt="" loading="lazy">{% else %}<div class="photo-empty">{% include 'shop/icon.html' with name='image' %}<span>عکس ثبت نشده</span></div>{% endif %}
+  <div class="location-card-body">
+    <div class="list-row"><span class="badge gold">{{ place.get_kind_display }}</span><bdi class="code">{{ place.code }}</bdi></div>
+    <h2>{{ place.name }}</h2>
+    <p class="place-description">{{ place.color|default:'رنگ ثبت نشده' }}{% if place.size %} · {{ place.size }}{% endif %}{% if place.side %} · {{ place.get_side_display }}{% endif %}</p>
+    <div class="place-count"><span>{{ place.piece_count|fa }} قطعه</span><span>{{ place.known_weight|default_if_none:0|weight }} گرم</span>{% include 'shop/icon.html' with name='arrow' %}</div>
+  </div>
+</a>
+{% empty %}
+<div class="panel empty"><span class="empty-icon">{% include 'shop/icon.html' with name='pin' %}</span><h2>محلی ثبت نشده است</h2>{% if is_manager %}<a class="button primary" href="{% url 'location-create' %}">ثبت اولین محل</a>{% endif %}</div>
+{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,5 @@
+# Install in the Linux account that operates Docker. Use the shop host's local time.
+BACKUP_MOUNT=/mnt/ganjineh-second-device
+BACKUP_RECIPIENT=age1replace_with_the_public_recipient
+SHOP_ENV=.env
+15 2 * * * /absolute/path/to/gold_accountant/deploy/backup.sh

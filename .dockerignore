@@ -1,0 +1,11 @@
+.venv
+.git
+.env
+.env.*
+.deploy
+private-photos
+collected-static
+**/__pycache__
+*.age
+ganjineh-recovery-key.txt
+docs

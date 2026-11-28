@@ -1,0 +1,40 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}{{ piece.code }} | گنجینه{% endblock %}
+{% block section %}موجودی / جزئیات قطعه{% endblock %}
+{% block content %}
+<div class="heading">
+  <div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>{{ piece.name|default:piece.category.name }}</h1><bdi class="code prominent">{{ piece.code }}</bdi> <span class="badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته شده{% endif %}</span></div>
+  <div class="actions"><a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>{% if piece.available %}<a class="button secondary" href="{% url 'piece-move' piece.code %}">انتقال</a><a class="button primary" href="{% url 'checkout' %}?code={{ piece.code }}">افزودن به فروش</a>{% endif %}</div>
+</div>
+<div class="detail-layout">
+  <section class="panel photo-panel">
+    {% if piece.photo %}<img src="{% url 'photo' piece.code 'thumb' %}" alt="عکس {{ piece.name|default:piece.category.name }}">
+    {% else %}<div class="photo-empty">{% include 'shop/icon.html' with name='image' %}<span>عکس ثبت نشده</span></div>{% endif %}
+    <div class="actions simple-panel"><a class="button secondary" href="{% url 'label' piece.code %}">برچسب و QR</a>{% if piece.photo %}<a class="button secondary" href="{% url 'photo' piece.code 'stamp' %}">دریافت عکس کددار</a>{% endif %}</div>
+  </section>
+  <section class="panel simple-panel">
+    <h2>مشخصات قطعه</h2>
+    {% if piece.missing %}<p class="notice warning">نیاز به تکمیل · {{ piece.missing|join:'، ' }}</p>{% endif %}
+    <dl class="facts">
+      <div><dt>دسته</dt><dd>{{ piece.category.name }}</dd></div>
+      <div><dt>محل فعلی</dt><dd>{% if piece.location %}<a href="{% url 'location' piece.location.code %}">{{ piece.location.name }}</a>{% else %}—{% endif %}</dd></div>
+      <div><dt>وزن خالص طلا</dt><dd>{{ piece.net_weight|weight }} {% if piece.net_weight != None %}گرم{% endif %}</dd></div>
+      <div><dt>وزن غیرطلا</dt><dd>{{ piece.non_gold_weight|weight }} {% if piece.non_gold_weight != None %}گرم{% endif %}</dd></div>
+      <div><dt>اجرت</dt><dd>{% if piece.fee_method %}{{ piece.fee_amount|amount }} · {{ piece.get_fee_method_display }}{% else %}—{% endif %}</dd></div>
+      <div><dt>نام‌های مستعار</dt><dd>{% for alias in aliases %}<bdi class="code">{{ alias.label }}</bdi> {% empty %}—{% endfor %} {% if is_manager %}<a class="text-link" href="{% url 'alias-create' piece.code %}">افزودن</a>{% endif %}</dd></div>
+    </dl>
+    {% if members %}<h3>اعضای دیگر گروه نمایش</h3><div class="actions">
+    {% for member in members %}<a href="{% url 'piece' member.code %}" class="button secondary"><bdi class="code">{{ member.code }}</bdi></a>{% endfor %}
+    <form method="post" action="{% url 'piece-detach' piece.code %}">{% csrf_token %}<button class="button secondary">جدا کردن این قطعه</button></form>
+    </div>{% endif %}
+  </section>
+</div>
+<section class="panel simple-panel"><h2>رسیدهای فروش</h2>
+  {% for line in sale_lines %}<div class="list-row"><a class="text-link" href="{% url 'receipt' line.receipt_id %}">رسید {{ line.receipt_id|fa }} · {{ line.receipt.buyer_name }}</a><span>{{ line.receipt.purchased_at|jalali }} · <bdi>{{ line.receipt.purchased_at|minute }}</bdi></span>{% if line.receipt.reversed_at %}<span class="badge gold">برگشت خورده</span>{% endif %}</div>
+  {% empty %}<p class="muted">فروشی برای این قطعه ثبت نشده است.</p>{% endfor %}
+</section>
+<section class="panel simple-panel"><h2>آخرین گردش‌ها</h2>
+  {% for movement in movements %}<div class="list-row"><strong>{{ movement.get_kind_display }}</strong><span>{{ movement.from_location|default:'—' }} ← {{ movement.to_location|default:'—' }}</span><span>{{ movement.created_at|jalali }} · <bdi>{{ movement.created_at|minute }}</bdi></span><span>{{ movement.actor.get_full_name|default:movement.actor.username }}</span>{% if movement.reason %}<span>{{ movement.reason }}</span>{% endif %}</div>
+  {% empty %}<p class="muted">گردشی ثبت نشده است.</p>{% endfor %}
+</section>
+{% endblock %}

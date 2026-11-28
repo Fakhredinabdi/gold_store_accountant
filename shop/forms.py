@@ -1,0 +1,247 @@
+import json
+import re
+from datetime import datetime
+from decimal import Decimal
+
+from django import forms
+from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
+from PIL import Image
+
+from .models import Category, Customer, Location, Piece
+from .presentation import TEHRAN, code_label, digits, key, parse_jalali
+
+
+class PersianDecimal(forms.DecimalField):
+    widget = forms.TextInput
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.widget.attrs.update(inputmode="decimal", dir="ltr")
+
+    def to_python(self, value):
+        if value:
+            value = digits(value).replace("٫", ".").replace("٬", ",").strip()
+            if "," in value:
+                if not re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?", value):
+                    raise ValidationError("جداکننده‌های عدد را بررسی کنید.")
+                value = value.replace(",", "")
+            if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value):
+                raise ValidationError("یک عدد معتبر وارد کنید.")
+        return super().to_python(value)
+
+
+def weight_field(**kwargs):
+    return PersianDecimal(max_digits=10, decimal_places=3, **kwargs)
+
+
+def fee_field(**kwargs):
+    return PersianDecimal(max_digits=12, decimal_places=3, **kwargs)
+
+
+class PhotoInput(forms.ClearableFileInput):
+    template_name = "shop/photo_input.html"
+
+    def value_from_datadict(self, data, files, name):
+        if camera := files.get(f"{name}-camera"):
+            files = files.copy()
+            files[name] = camera
+        return super().value_from_datadict(data, files, name)
+
+
+class PhotoField(forms.FileField):
+    widget = PhotoInput(attrs={"accept": "image/*"})
+
+    def clean(self, data, initial=None):
+        uploaded = super().clean(data, initial)
+        if not data or uploaded is False:
+            return uploaded
+        if uploaded.size > 15 * 1024 * 1024:
+            raise ValidationError("حجم عکس باید حداکثر ۱۵ مگابایت باشد.")
+        try:
+            with Image.open(uploaded) as image:
+                if image.format not in {"JPEG", "PNG", "WEBP", "HEIF", "HEIC"}:
+                    raise ValueError("Unsupported photo format")
+                if image.width * image.height > 50_000_000:
+                    raise ValueError("Photo exceeds pixel limit")
+                image.verify()
+            uploaded.seek(0)
+        except (OSError, ValueError, Image.DecompressionBombError):
+            raise ValidationError("عکس معتبر JPEG، PNG، WEBP یا HEIC انتخاب کنید.")
+        return uploaded
+
+
+class CategoryForm(forms.ModelForm):
+    prefix = forms.CharField(
+        label="پیشوند لاتین", max_length=16,
+        validators=[RegexValidator(r"^[A-Za-z][A-Za-z0-9]{0,15}\Z", "پیشوندی مانند NimS وارد کنید.")],
+        widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "NimS"}),
+    )
+
+    class Meta:
+        model = Category
+        fields = ["name", "prefix"]
+        labels = {"name": "نام فارسی دسته"}
+
+    def clean_prefix(self):
+        value = self.cleaned_data["prefix"]
+        if Category.objects.filter(prefix_key=key(value)).exists():
+            raise ValidationError("این پیشوند قبلاً ثبت شده است.")
+        return value
+
+
+class LocationForm(forms.ModelForm):
+    photo = PhotoField(label="عکس محل", required=False)
+
+    class Meta:
+        model = Location
+        fields = ["code", "name", "kind", "color", "size", "side", "photo"]
+        labels = {
+            "code": "کد محل", "name": "نام محل", "kind": "نوع محل",
+            "color": "رنگ", "size": "اندازه", "side": "سمت",
+        }
+        widgets = {"code": forms.TextInput(attrs={"dir": "ltr", "placeholder": "Sabzjack01L"})}
+
+    def clean_code(self):
+        return code_label(self.cleaned_data["code"])
+
+
+class PieceForm(forms.ModelForm):
+    photo = PhotoField(label="عکس قطعه", required=False)
+    net_weight = weight_field(label="وزن خالص طلا (گرم)", min_value=Decimal("0.001"), required=False)
+    non_gold_weight = weight_field(label="وزن غیرطلا (گرم)", min_value=0, required=False)
+    fee_amount = fee_field(label="مقدار اجرت", min_value=0, required=False)
+
+    class Meta:
+        model = Piece
+        fields = ["category", "name", "photo", "net_weight", "non_gold_weight", "fee_method", "fee_amount", "location"]
+        labels = {"category": "دسته", "name": "نام قطعه", "fee_method": "روش اجرت", "location": "محل"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.fields.pop("category")
+            self.fields.pop("location")
+
+    def clean(self):
+        cleaned = super().clean()
+        if bool(cleaned.get("fee_method")) != (cleaned.get("fee_amount") is not None):
+            raise ValidationError("روش و مقدار اجرت را با هم وارد کنید. اجرت صفر هم پذیرفته می‌شود.")
+        return cleaned
+
+
+class AliasForm(forms.Form):
+    alias = forms.CharField(
+        label="نام مستعار کد", max_length=40, widget=forms.TextInput(attrs={"dir": "ltr"}),
+    )
+
+    def clean_alias(self):
+        return code_label(self.cleaned_data["alias"])
+
+
+class MoveForm(forms.Form):
+    location = forms.ModelChoiceField(queryset=Location.objects.all(), label="محل مقصد", required=False, empty_label="بدون محل")
+    mode = forms.ChoiceField(
+        label="شیوه انتقال",
+        choices=[("piece", "انتقال قطعه"), ("group", "انتقال همهٔ اعضای گروه"), ("detach", "جدا کردن قطعه و انتقال آن")],
+    )
+    reason = forms.CharField(label="دلیل", max_length=300, required=False)
+
+    def __init__(self, *args, grouped, **kwargs):
+        super().__init__(*args, **kwargs)
+        if grouped:
+            self.fields["mode"].choices = self.fields["mode"].choices[1:]
+        else:
+            self.fields["mode"].choices = self.fields["mode"].choices[:1]
+
+
+class ReverseForm(forms.Form):
+    location = forms.ModelChoiceField(queryset=Location.objects.all(), label="محل بازگشت به موجودی")
+    reason = forms.CharField(label="دلیل برگشت", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class NationalID(forms.CharField):
+    def to_python(self, value):
+        return digits(super().to_python(value))
+
+    def validate(self, value):
+        super().validate(value)
+        if value and not re.fullmatch(r"[0-9]{10}", value):
+            raise ValidationError("کد ملی را با ۱۰ رقم وارد کنید.")
+
+
+class JalaliDateField(forms.CharField):
+    widget = forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۴۰۵/۰۹/۰۷"})
+
+    def clean(self, value):
+        value = super().clean(value)
+        return parse_jalali(value) if value else None
+
+
+class CustomerForm(forms.Form):
+    national_id = NationalID(label="کد ملی", widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "maxlength": 10}))
+    full_name = forms.CharField(label="نام و نام خانوادگی", max_length=150)
+    mobile = forms.CharField(label="موبایل", max_length=20, required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel"}))
+    birthday = JalaliDateField(label="تاریخ تولد شمسی", required=False)
+
+    def clean_mobile(self):
+        value = digits(self.cleaned_data["mobile"]).replace(" ", "").replace("-", "")
+        if value and not re.fullmatch(r"\+?[0-9]{5,15}", value):
+            raise ValidationError("شماره همراه معتبر وارد کنید.")
+        return value
+
+
+class CheckoutForm(CustomerForm):
+    full_name = forms.CharField(label="نام و نام خانوادگی", max_length=150, required=False)
+    request_key = forms.UUIDField(widget=forms.HiddenInput)
+    selection = forms.CharField(widget=forms.HiddenInput, max_length=180_000)
+    buyer_confirmed = forms.BooleanField(label="هویت خریدار را بررسی کردم", required=False)
+    purchase_date = JalaliDateField(label="تاریخ فروش")
+    purchase_time = forms.CharField(label="ساعت تهران", widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۱:۲۰", "inputmode": "numeric"}))
+    gram_rate = PersianDecimal(label="نرخ هر گرم طلای ۱۸ عیار (تومان)", min_value=1, max_digits=12, decimal_places=0)
+    final_amount = PersianDecimal(label="مبلغ توافق‌شده (تومان)", min_value=0, max_digits=15, decimal_places=0)
+
+    def clean_purchase_time(self):
+        raw = digits(self.cleaned_data["purchase_time"])
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", raw, flags=re.ASCII):
+            raise ValidationError("ساعت را به صورت ۱۱:۲۰ وارد کنید.")
+        return datetime.strptime(raw, "%H:%M").time()
+
+    def clean_selection(self):
+        try:
+            raw = json.loads(self.cleaned_data["selection"])
+            if not isinstance(raw, list) or not 1 <= len(raw) <= 500:
+                raise ValueError
+            seen = set()
+            selection = []
+            for row in raw:
+                if not isinstance(row, dict):
+                    raise ValueError
+                code = code_label(row.get("code", ""))
+                if key(code) in seen:
+                    raise ValueError
+                seen.add(key(code))
+                fields = {}
+                for name, field in (
+                    ("net_weight", weight_field(min_value=Decimal("0.001"), required=False)),
+                    ("fee_amount", fee_field(min_value=0, required=False)),
+                    ("fee_method", forms.ChoiceField(choices=Piece.Fee.choices, required=False)),
+                ):
+                    value = row.get(name, "")
+                    if not isinstance(value, str):
+                        raise ValueError
+                    fields[name] = field.clean(value)
+                selection.append({"code": code, **fields})
+            return selection
+        except (ValueError, ValidationError) as error:
+            if isinstance(error, ValidationError):
+                raise error
+            raise ValidationError("یک یا چند قطعهٔ معتبر و یکتا به فروش اضافه کنید.")
+
+    def clean(self):
+        cleaned = super().clean()
+        if cleaned.get("purchase_date") and cleaned.get("purchase_time"):
+            cleaned["purchased_at"] = datetime.combine(
+                cleaned["purchase_date"], cleaned["purchase_time"], tzinfo=TEHRAN,
+            )
+        return cleaned

@@ -1,0 +1,12 @@
+<div class="photo-pickers" data-photo-pickers>
+  {% if widget.is_initial %}
+  <div class="current-photo">
+    <span>عکس ثبت شده</span>
+    {% if not widget.required %}<label class="check"><input type="checkbox" name="{{ widget.checkbox_name }}" id="{{ widget.checkbox_id }}"{% if widget.attrs.disabled %} disabled{% endif %}> حذف عکس فعلی</label>{% endif %}
+  </div>
+  {% endif %}
+  <div class="field-grid">
+    <label>انتخاب فایل <input type="{{ widget.type }}" name="{{ widget.name }}"{% include "django/forms/widgets/attrs.html" %}></label>
+    <label>گرفتن عکس <input type="file" name="{{ widget.name }}-camera" accept="image/*" capture="environment"></label>
+  </div>
+</div>

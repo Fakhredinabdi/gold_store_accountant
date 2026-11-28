@@ -1,0 +1,2 @@
+{% if hint_piece %}<a class="search-hint" href="{% url 'piece' hint_piece.code %}"><bdi class="code">{{ hint_piece.code }}</bdi> {{ hint_piece.name|default:hint_piece.category.name }} {% if not hint_piece.available %}<span class="badge">فروخته شده</span>{% endif %}</a>{% endif %}
+{% if hint_location %}<a class="search-hint" href="{% url 'location' hint_location.code %}"><bdi class="code">{{ hint_location.code }}</bdi> {{ hint_location.name }}</a>{% endif %}

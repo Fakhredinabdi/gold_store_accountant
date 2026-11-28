@@ -1,0 +1,10 @@
+{% extends 'shop/base.html' %}
+{% block title %}{{ title }} | گنجینه{% endblock %}
+{% block content %}
+<div class="heading"><div><h1>{{ title }}</h1>{% if object_code %}<bdi class="code">{{ object_code }}</bdi>{% endif %}{% if note %}<p>{{ note }}</p>{% endif %}</div></div>
+<form method="post" enctype="multipart/form-data" class="panel simple-panel narrow stack">
+  {% csrf_token %}
+  {{ form.as_div }}
+  <div><button class="button primary" type="submit">{{ submit }}</button></div>
+</form>
+{% endblock %}

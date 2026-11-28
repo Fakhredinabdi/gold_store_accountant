@@ -1,0 +1,14 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}مشتریان | گنجینه{% endblock %}
+{% block section %}مشتریان و فروش‌ها{% endblock %}
+{% block content %}
+<div class="heading"><div><h1>مشتریان و فروش‌ها</h1><p>سوابق خرید و مشخصات مشتریان فروشگاه.</p></div><a href="{% url 'checkout' %}" class="button primary">ثبت فروش</a></div>
+<nav class="tabs" aria-label="مشتریان و فروش‌ها"><a class="selected" href="{% url 'customers' %}">مشتریان</a><a href="{% url 'sales' %}">فروش‌ها</a></nav>
+<section class="panel simple-panel">
+  <form method="get" class="search-row"><label class="search-input">{% include 'shop/icon.html' with name='search' %}<span class="sr-only">جست‌وجوی مشتری</span><input name="q" value="{{ term }}" placeholder="نام، کد ملی یا موبایل" dir="auto"></label><button class="button primary">جست‌وجو</button></form>
+  {% if page.object_list %}<div class="table-wrap"><table><thead><tr><th scope="col">نام مشتری</th><th scope="col">کد ملی</th><th scope="col">موبایل</th><th scope="col">تعداد رسید</th></tr></thead><tbody>
+  {% for customer in page %}<tr><td><a href="{% url 'customer' customer.public_id %}" class="text-link">{{ customer.full_name }}</a></td><td><bdi class="code">{{ customer.national_id }}</bdi></td><td><bdi>{{ customer.mobile|default:'—' }}</bdi></td><td>{{ customer.receipt_count|fa }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="empty"><h2>مشتری پیدا نشد</h2></div>{% endif %}
+  {% include 'shop/pagination.html' %}
+</section>
+{% endblock %}

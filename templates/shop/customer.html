@@ -1,0 +1,13 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}{{ customer.full_name }} | گنجینه{% endblock %}
+{% block section %}مشتریان و فروش‌ها / مشتری{% endblock %}
+{% block content %}
+<div class="heading"><div><a class="back" href="{% url 'customers' %}">مشتریان</a><h1>{{ customer.full_name }}</h1><bdi class="code">{{ customer.national_id }}</bdi></div></div>
+<div class="detail-layout customer-layout">
+  <form method="post" class="panel simple-panel stack">{% csrf_token %}<h2>مشخصات مشتری</h2>{{ form.as_div }}<div><button class="button primary">ذخیرهٔ تغییرات</button></div></form>
+  <section class="panel simple-panel"><h2>سابقهٔ خرید</h2>
+  {% for receipt in page %}<div class="list-row"><a class="text-link" href="{% url 'receipt' receipt.pk %}">رسید {{ receipt.pk|fa }}</a><span>{{ receipt.purchased_at|jalali }} · <bdi>{{ receipt.purchased_at|minute }}</bdi></span><strong>{{ receipt.final_amount|toman }} تومان</strong>{% if receipt.reversed_at %}<span class="badge gold">برگشت خورده</span>{% endif %}</div>
+  {% empty %}<p class="muted">خریدی ثبت نشده است.</p>{% endfor %}{% include 'shop/pagination.html' %}
+  </section>
+</div>
+{% endblock %}

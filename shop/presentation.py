@@ -1,0 +1,55 @@
+import re
+from zoneinfo import ZoneInfo
+
+import jdatetime
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.utils import timezone
+
+TEHRAN = ZoneInfo("Asia/Tehran")
+DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+PERSIAN = str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")
+CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,39}\Z")
+
+
+def digits(value):
+    return str(value).translate(DIGITS)
+
+
+def code_label(value):
+    label = digits(value).strip()
+    if not CODE.fullmatch(label):
+        raise ValidationError("کد باید با حرف یا عدد لاتین شروع شود و حداکثر ۴۰ کاراکتر داشته باشد.")
+    return label
+
+
+def key(value):
+    return digits(value).strip().lower()
+
+
+def manager(user):
+    return user.is_authenticated and (user.is_superuser or user.groups.filter(name="managers").exists())
+
+
+def context(request):
+    return {"is_manager": manager(request.user), "demo_mode": settings.DEMO_MODE}
+
+
+def jalali_date(value):
+    local = timezone.localtime(value, TEHRAN).date() if hasattr(value, "hour") else value
+    return jdatetime.date.fromgregorian(date=local).strftime("%Y/%m/%d")
+
+
+def local_minute(value):
+    return timezone.localtime(value, TEHRAN).strftime("%H:%M")
+
+
+def parse_jalali(value):
+    raw = digits(value).strip()
+    match = re.fullmatch(r"([0-9]{4})[/\-]([0-9]{1,2})[/\-]([0-9]{1,2})", raw)
+    if not match:
+        raise ValidationError("تاریخ شمسی را به صورت ۱۴۰۵/۰۹/۰۷ وارد کنید.")
+    try:
+        return jdatetime.date(*map(int, match.groups())).togregorian()
+    except (ValueError, OverflowError):
+        raise ValidationError("تاریخ شمسی معتبر نیست.")

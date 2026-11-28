@@ -1,0 +1,18 @@
+# Optional Linux deployment for hosts where Docker's published ports are filtered.
+services:
+  app:
+    environment:
+      GUNICORN_UNIX_SOCKET: "1"
+    volumes:
+      - gunicorn-socket:/srv/run
+  proxy:
+    network_mode: host
+    ports: !reset []
+    environment:
+      CADDY_HTTPS_PORT: ${HTTPS_PORT:-443}
+      CADDY_BIND: ${BIND_ADDRESS:-127.0.0.1}
+      CADDY_UPSTREAM: unix//srv/run/ganjineh.sock
+    volumes:
+      - gunicorn-socket:/srv/run:ro
+volumes:
+  gunicorn-socket:
