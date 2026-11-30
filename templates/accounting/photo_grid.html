@@ -1,0 +1,7 @@
+<div class="ledger-photos">
+{% for photo in photos %}
+  <a href="{% url 'accounting:photo' code photo.upload_id 'zoom' %}">
+    <img alt="عکس معامله {{ code }}" loading="lazy" src="{% url 'accounting:photo' code photo.upload_id 'thumb' %}">
+  </a>
+{% endfor %}
+</div>

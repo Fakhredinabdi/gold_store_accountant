@@ -1,0 +1,167 @@
+import uuid
+
+from django.conf import settings
+from django.db import models
+from django.db.models.functions import Now
+
+from shop.models import photo_path
+
+
+class Event(models.Model):
+    event_at = models.DateTimeField(db_index=True)
+    recorded_at = models.DateTimeField(db_default=Now())
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+")
+    actor_name = models.CharField(max_length=150)
+
+    class Meta:
+        abstract = True
+
+
+class Owner(models.Model):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(pk=1), name="accounting_one_owner")]
+        permissions = [
+            ("read_ledger", "مشاهدهٔ دفتر حسابداری"),
+            ("post_trade", "ثبت معامله و تسویه"),
+            ("read_customers", "مشاهدهٔ مشتریان و رسیدها"),
+            ("use_checkout", "ثبت فروش از موجودی"),
+            ("read_evidence", "مشاهدهٔ عکس‌های معامله"),
+            ("export_ledger", "دریافت خروجی حسابداری"),
+        ]
+
+
+class Activation(Event):
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(pk=1), name="accounting_one_activation")]
+
+
+class Rate(Event):
+    tomans = models.PositiveBigIntegerField()
+
+
+class Reopening(Event):
+    day = models.DateField(db_index=True)
+    expires_at = models.DateTimeField()
+    reason = models.CharField(max_length=300)
+
+
+class Audit(models.Model):
+    recorded_at = models.DateTimeField(db_default=Now(), db_index=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
+    actor_name = models.CharField(max_length=150, blank=True)
+    action = models.CharField(max_length=40)
+    details = models.JSONField(default=dict)
+
+
+class Direction(models.TextChoices):
+    SALE = "sale", "فروش به مشتری"
+    PURCHASE = "purchase", "خرید از مشتری"
+
+
+class Trade(Event):
+    code = models.CharField(max_length=30, unique=True)
+    request_key = models.UUIDField(unique=True, editable=False)
+    receipt = models.OneToOneField("shop.Receipt", null=True, on_delete=models.PROTECT, related_name="ledger_trade")
+    customer = models.ForeignKey("shop.Customer", on_delete=models.PROTECT, related_name="ledger_trades")
+    customer_name = models.CharField(max_length=150)
+    customer_phone = models.CharField(max_length=20, blank=True)
+    customer_national_id = models.CharField(max_length=10, blank=True)
+    direction = models.CharField(max_length=8, choices=Direction)
+    weight = models.PositiveBigIntegerField()
+    quote = models.DecimalField(max_digits=30, decimal_places=0)
+    agreed = models.DecimalField(max_digits=30, decimal_places=0)
+    rate = models.PositiveBigIntegerField()
+    photo_waiver = models.CharField(max_length=300, blank=True)
+
+
+class Correction(Event):
+    code = models.CharField(max_length=30, unique=True)
+    request_key = models.UUIDField(unique=True, editable=False)
+    trade = models.ForeignKey(Trade, on_delete=models.PROTECT, related_name="corrections")
+    previous = models.OneToOneField("self", null=True, on_delete=models.PROTECT, related_name="successor")
+    reason = models.CharField(max_length=300)
+    weight = models.PositiveBigIntegerField()
+    quote = models.DecimalField(max_digits=30, decimal_places=0)
+    agreed = models.DecimalField(max_digits=30, decimal_places=0)
+    is_return = models.BooleanField(default=False)
+
+
+class AppExecution(Event):
+    trade = models.ForeignKey(Trade, on_delete=models.PROTECT, related_name="executions")
+    request_key = models.UUIDField(unique=True, editable=False)
+    weight = models.PositiveBigIntegerField()
+    tomans = models.DecimalField(max_digits=30, decimal_places=0)
+
+
+class Gold(Event):
+    class Account(models.TextChoices):
+        PHYSICAL = "physical", "طلای فیزیکی"
+        APP = "app", "آب‌شده"
+
+    account = models.CharField(max_length=8, choices=Account)
+    sots = models.BigIntegerField()
+    trade = models.ForeignKey(Trade, null=True, on_delete=models.PROTECT, related_name="gold_entries")
+    correction = models.ForeignKey(Correction, null=True, on_delete=models.PROTECT, related_name="gold_entries")
+    execution = models.OneToOneField(AppExecution, null=True, on_delete=models.PROTECT)
+    reverses = models.OneToOneField("self", null=True, on_delete=models.PROTECT, related_name="reversal")
+
+
+class CustomerEntry(Event):
+    class Kind(models.TextChoices):
+        OPENING = "opening", "ماندهٔ افتتاحیه"
+        AGREEMENT = "agreement", "مبلغ توافق"
+        REVERSAL = "reversal", "برگشت توافق"
+        CASH = "cash", "تسویه"
+
+    class Method(models.TextChoices):
+        CASH = "cash", "نقد"
+        CARD = "card", "کارت"
+        TRANSFER = "transfer", "انتقال بانکی"
+        OTHER = "other", "سایر"
+
+    customer = models.ForeignKey("shop.Customer", on_delete=models.PROTECT, related_name="ledger_entries")
+    trade = models.ForeignKey(Trade, null=True, on_delete=models.PROTECT, related_name="customer_entries")
+    correction = models.ForeignKey(Correction, null=True, on_delete=models.PROTECT)
+    reverses = models.OneToOneField("self", null=True, on_delete=models.PROTECT, related_name="reversal")
+    kind = models.CharField(max_length=9, choices=Kind)
+    tomans = models.DecimalField(max_digits=30, decimal_places=0)
+    method = models.CharField(max_length=8, choices=Method, blank=True)
+    request_key = models.UUIDField(null=True, unique=True, editable=False)
+
+
+class Result(Event):
+    class Kind(models.TextChoices):
+        MATCHED = "matched", "تکمیل آب‌شده"
+        MIXED = "mixed", "تکمیل با اختلاف نقدی"
+
+    trade = models.ForeignKey(Trade, on_delete=models.PROTECT, related_name="results")
+    kind = models.CharField(max_length=7, choices=Kind)
+    sots = models.BigIntegerField()
+    residual = models.DecimalField(max_digits=30, decimal_places=0, default=0)
+    reason = models.CharField(max_length=300, blank=True)
+    reverses = models.OneToOneField("self", null=True, on_delete=models.PROTECT, related_name="reversal")
+
+
+class Upload(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    photo = models.FileField(upload_to=photo_path)
+    sha256 = models.CharField(max_length=64)
+    format = models.CharField(max_length=10)
+    recorded_at = models.DateTimeField(db_default=Now())
+
+
+class Evidence(models.Model):
+    trade = models.ForeignKey(Trade, on_delete=models.PROTECT, related_name="evidence")
+    upload = models.OneToOneField(Upload, on_delete=models.PROTECT)
+    recorded_at = models.DateTimeField(db_default=Now())
+
+
+class CodeCounter(models.Model):
+    year = models.PositiveSmallIntegerField(primary_key=True)
+    next_number = models.PositiveBigIntegerField(default=1)

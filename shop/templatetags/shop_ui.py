@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import template
 
 from shop.presentation import PERSIAN, jalali_date, local_minute
@@ -12,7 +14,7 @@ def fa(value):
 
 @register.filter
 def toman(value):
-    return f"{value:,.0f}".translate(PERSIAN).replace(",", "٬")
+    return f"{int(value):,}".translate(PERSIAN).replace(",", "٬")
 
 
 @register.filter
@@ -44,3 +46,8 @@ def page_query(context, number):
     query = context["request"].GET.copy()
     query["page"] = number
     return query.urlencode()
+
+
+@register.filter
+def grams(value):
+    return weight(Decimal(value) / 1000)

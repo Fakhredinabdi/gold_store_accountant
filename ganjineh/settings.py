@@ -20,8 +20,10 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "django.forms",
     "shop",
+    "accounting.apps.AccountingConfig",
 ]
 MIDDLEWARE = [
+    "accounting.access.AuditDenied",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -43,6 +45,7 @@ TEMPLATES = [{
         "django.contrib.auth.context_processors.auth",
         "django.contrib.messages.context_processors.messages",
         "shop.presentation.context",
+        "accounting.access.context",
     ]},
 }]
 DATABASES = {"default": {

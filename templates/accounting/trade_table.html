@@ -1,0 +1,13 @@
+{% load shop_ui %}
+<div class="table-wrap ledger-table"><table>
+  <thead><tr><th>معامله</th><th>مشتری</th><th>تاریخ</th><th>وزن</th><th>توافق</th><th>مانده</th><th>آب‌شده</th></tr></thead>
+  <tbody>{% for row in rows %}<tr>
+    <td><a class="text-link" href="{% url 'accounting:trade' row.code %}"><bdi>{{ row.code }}</bdi></a><br>{{ row.get_direction_display }}</td>
+    <td>{{ row.customer_name }}{% if row.customer_phone %}<br><bdi>{{ row.customer_phone|fa }}</bdi>{% endif %}</td>
+    <td>{{ row.event_at|jalali }}<br><bdi>{{ row.event_at|minute }}</bdi></td>
+    <td>{{ row.current_weight|grams }} گرم<br>{{ row.current_weight|toman }} سوت</td>
+    <td>{{ row.current_agreed|toman }} تومان</td>
+    <td>{% if row.balance > 0 %}دریافتنی{% elif row.balance < 0 %}پرداختنی{% else %}تسویه شده{% endif %}<br><bdi>{{ row.balance|toman }}</bdi> تومان</td>
+    <td>{% if row.returned %}برگشت خورده{% elif row.result_kind == 'matched' %}تکمیل آب‌شده{% elif row.result_kind == 'mixed' %}تکمیل با اختلاف نقدی{% else %}در انتظار تکمیل آب‌شده{% endif %}</td>
+  </tr>{% empty %}<tr><td colspan="7">معامله‌ای پیدا نشد.</td></tr>{% endfor %}</tbody>
+</table></div>

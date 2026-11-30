@@ -1,7 +1,7 @@
 {% extends 'shop/base.html' %}{% load static %}
 {% block title %}ثبت فروش | گنجینه{% endblock %}
 {% block section %}فروش / ثبت فروش{% endblock %}
-{% block scripts %}<script src="{% static 'shop/checkout.js' %}" defer></script>{% endblock %}
+{% block scripts %}{% if ledger_active %}<script src="{% static 'accounting/workspace.js' %}" defer></script>{% endif %}<script src="{% static 'shop/checkout.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="heading"><div><h1>ثبت فروش</h1><p>قطعه‌ها، نرخ روز و اطلاعات خریدار را وارد کنید.</p></div><a class="button secondary" href="{% url 'sales' %}">فروش‌های ثبت‌شده</a></div>
 <form method="post" id="checkout" data-piece-url="{% url 'checkout-piece' %}" data-buyer-url="{% url 'buyer-lookup' %}" data-initial-code="{{ initial_code }}">
@@ -49,6 +49,13 @@
       <div class="totals muted"><div><span>اختلاف با برآورد</span><strong id="sale-difference">—</strong></div></div>
     </section>
   </div>
+  {% if ledger_active %}
+  <section class="panel simple-panel">
+    <h2>تسویه، اجرای آب‌شده و عکس</h2>
+    {{ evidence.non_field_errors }}
+    {% include 'accounting/evidence_fields.html' %}
+  </section>
+  {% endif %}
   <div class="checkout-bar">
     <div><span>مبلغ نهایی</span><strong id="sale-total">—</strong></div>
     <button class="button primary" id="confirm-sale" type="submit" disabled>تأیید و ثبت فروش</button>

@@ -1,0 +1,32 @@
+.ledger-nav { display: flex; flex-wrap: wrap; gap: .45rem .85rem; margin-block-end: 1.4rem; }
+.ledger-nav a { padding: .45rem .55rem; border-radius: .45rem; color: var(--ink); font-weight: 650; }
+.ledger-nav a:hover, .ledger-nav a:focus-visible { background: #e9dfc7; }
+.ledger-stack { display: grid; gap: 1rem; margin-block: 1rem; }
+.ledger-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-block: 1rem; }
+.ledger-kpis .panel { display: grid; align-content: start; gap: .45rem; padding: 1rem; overflow-wrap: anywhere; min-width: 0; }
+.ledger-kpis strong { font-size: clamp(1.05rem, 2vw, 1.55rem); }
+.ledger-kpis small, .ledger-kpis span { color: #675e50; }
+.ledger-today strong { font-size: 1.03rem; }
+.ledger-form { max-width: 46rem; }
+.ledger-form .ledger-field { margin-block: .85rem; }
+.ledger-result { margin-block-start: 1rem; }
+.ledger-table { overflow-x: auto; }
+.ledger-table td { min-width: 6rem; }
+.ledger-table td:last-child { min-width: 9rem; }
+.ledger-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .65rem 1rem; max-width: 48rem; }
+.ledger-summary dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.ledger-photos { display: flex; flex-wrap: wrap; gap: .7rem; margin-block: .75rem; }
+.ledger-photos img { display: block; width: 7rem; height: 7rem; object-fit: cover; border-radius: .55rem; }
+.ledger-zoom { overflow: auto; margin-block-start: 1rem; }
+.ledger-zoom img { display: block; max-width: 100%; max-height: 75vh; object-fit: contain; }
+.ledger-zoom.expanded img { max-width: none; max-height: none; }
+[data-customer-results] { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .4rem; }
+[data-opening-balances] > div { display: flex; align-items: end; gap: .5rem; margin-block: .5rem; }
+[data-evidence] input[type="file"] { display: block; width: 100%; margin-top: .5rem; }
+[data-trade-entry] details { margin-block: .75rem; }
+[data-trade-entry] summary { cursor: pointer; font-weight: 700; }
+@media (max-width: 900px) { .ledger-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) {
+    .ledger-kpis .panel { padding: .7rem; }
+    .ledger-summary { gap: .45rem .6rem; }
+}

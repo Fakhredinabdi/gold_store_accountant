@@ -2,16 +2,20 @@
 set -euo pipefail
 cd -- "$(dirname -- "$0")/.."
 
-: "${BACKUP_MOUNT:?Set BACKUP_MOUNT to the mounted second device}"
 : "${BACKUP_RECIPIENT:?Set BACKUP_RECIPIENT to the age public recipient}"
-mountpoint -q -- "$BACKUP_MOUNT"
+if [[ -n ${BACKUP_MOUNT:-} ]]; then
+    mountpoint -q -- "$BACKUP_MOUNT"
+fi
 umask 077
-destination="$BACKUP_MOUNT/ganjineh"
+destination="${BACKUP_DIRECTORY:-${BACKUP_MOUNT:?Set BACKUP_MOUNT or BACKUP_DIRECTORY}/ganjineh}"
 mkdir -p -- "$destination"
 work=$(mktemp -d)
 partial=$(mktemp "$destination/.backup.XXXXXXXX")
 trap 'rm -rf -- "$work"; rm -f -- "$partial"' EXIT
 compose=(docker compose --env-file "${SHOP_ENV:-.env}")
+if [[ -n ${SHOP_COMPOSE_OVERRIDE:-} ]]; then
+    compose+=(-f compose.yaml -f "$SHOP_COMPOSE_OVERRIDE")
+fi
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 
 # Originals use unique names and remain available after a photo is replaced.

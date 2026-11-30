@@ -16,6 +16,10 @@ from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from accounting.access import allowed, audit, is_owner, owner_id, require
+from accounting.forms import EvidenceForm
+from accounting.models import Activation
+
 from . import services
 from .forms import (
     AliasForm, CategoryForm, CheckoutForm, CustomerForm, LocationForm, MoveForm,
@@ -23,7 +27,7 @@ from .forms import (
 )
 from .models import Category, Customer, Location, Observation, Piece, Receipt, Stocktake
 from .photos import render_photo
-from .presentation import digits, jalali_date, key, local_minute, manager
+from .presentation import TEHRAN, digits, jalali_date, key, local_minute, manager
 from .query import inventory_queryset, location_queryset, numeric_id, receipt_queryset
 
 
@@ -140,7 +144,9 @@ def piece_detail(request, code):
     return render(request, "shop/piece.html", {
         "piece": piece, "members": Piece.objects.filter(group_id=piece.group_id).exclude(pk=piece.pk) if piece.group_id else [],
         "movements": piece.movements.select_related("from_location", "to_location", "actor")[:40],
-        "sale_lines": piece.sale_lines.select_related("receipt").order_by("-receipt__purchased_at", "-pk"),
+        "sale_lines": piece.sale_lines.select_related("receipt", "receipt__return_event").order_by(
+            "-receipt__purchased_at", "-pk",
+        ) if allowed(request.user, "read_customers", legacy=True) else [],
         "aliases": piece.code_set.filter(is_alias=True),
     })
 
@@ -336,6 +342,7 @@ def serialize_piece(piece):
 
 @never_cache
 @require_GET
+@require("use_checkout", "read_customers", legacy=True)
 def checkout_piece(request):
     record = services.resolve_code(request.GET.get("code", ""))
     if not record or not record.piece:
@@ -349,6 +356,7 @@ def checkout_piece(request):
 
 @never_cache
 @require_GET
+@require("use_checkout", "read_customers", legacy=True)
 def buyer_lookup(request):
     national_id = digits(request.GET.get("national_id", "")).strip()
     if not re.fullmatch(r"[0-9]{10}", national_id):
@@ -378,9 +386,12 @@ def checkout_seed(raw):
 
 @never_cache
 @require_http_methods(["GET", "POST"])
+@require("use_checkout", "read_customers", legacy=True)
 def checkout(request):
     now = timezone.now()
     seed = []
+    ledger_active = Activation.objects.exists()
+    evidence = EvidenceForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
         try:
             request_key = uuid.UUID(request.POST.get("request_key", ""))
@@ -391,9 +402,11 @@ def checkout(request):
             if existing:
                 return redirect("receipt", pk=existing.pk)
         form = CheckoutForm(request.POST)
-        if form.is_valid():
+        if form.is_valid() and (not ledger_active or evidence.is_valid()):
             try:
-                receipt = services.confirm_sale(form.cleaned_data, request.user)
+                receipt = services.confirm_sale(
+                    form.cleaned_data, request.user, evidence.posting_extras() if ledger_active else None,
+                )
             except ValidationError as error:
                 form.add_error(None, error)
             else:
@@ -403,15 +416,16 @@ def checkout(request):
     else:
         form = CheckoutForm(initial={
             "request_key": uuid.uuid4(), "selection": "[]",
-            "purchase_date": jalali_date(now), "purchase_time": local_minute(now),
+            "purchase_date": jalali_date(now), "purchase_time": now.astimezone(TEHRAN).strftime("%H:%M:%S") if ledger_active else local_minute(now),
         })
     return render(request, "shop/checkout.html", {
-        "form": form, "seed": seed, "initial_code": request.GET.get("code", "")[:40],
+        "form": form, "seed": seed, "ledger_active": ledger_active, "evidence": evidence, "initial_code": request.GET.get("code", "")[:40],
     })
 
 
 @never_cache
 @require_GET
+@require("read_customers", legacy=True)
 def customers(request):
     term = request.GET.get("q", "").strip()[:100]
     rows = Customer.objects.annotate(receipt_count=Count("receipts")).order_by("full_name", "pk")
@@ -422,6 +436,7 @@ def customers(request):
 
 @never_cache
 @require_http_methods(["GET", "POST"])
+@require("read_customers", legacy=True)
 def customer_detail(request, public_id):
     customer = get_object_or_404(Customer, public_id=public_id)
     form = CustomerForm(request.POST if request.method == "POST" else None, initial={
@@ -434,6 +449,7 @@ def customer_detail(request, public_id):
         except ValidationError as error:
             form.add_error("national_id", error)
         else:
+            audit("customer_updated", request.user, customer=customer.pk)
             messages.success(request, "اطلاعات مشتری ذخیره شد.")
             return redirect("customer", public_id=customer.public_id)
     return render(request, "shop/customer.html", {
@@ -443,6 +459,7 @@ def customer_detail(request, public_id):
 
 @never_cache
 @require_GET
+@require("read_customers", legacy=True)
 def sales(request):
     matches = receipt_queryset(request.GET).order_by().values("pk")
     sales = Receipt.objects.filter(pk__in=matches).annotate(line_count=Count("lines")).order_by("-purchased_at", "-pk")
@@ -453,22 +470,28 @@ def sales(request):
 
 @never_cache
 @require_GET
+@require("read_customers", legacy=True)
 def receipt_detail(request, pk):
-    receipt = get_object_or_404(Receipt.objects.select_related("customer", "restock_location"), pk=pk)
-    return render(request, "shop/receipt.html", {"receipt": receipt, "lines": receipt.lines.all()})
+    receipt = get_object_or_404(Receipt.objects.select_related("customer", "return_event__location", "ledger_trade"), pk=pk)
+    return render(request, "shop/receipt.html", {"receipt": receipt, "lines": receipt.lines.all(), "can_return": is_owner(request.user) if owner_id() else manager(request.user)})
 
 
-@manager_required
 @require_http_methods(["GET", "POST"])
 def receipt_reverse(request, pk):
+    if not (is_owner(request.user) if owner_id() else manager(request.user)):
+        raise PermissionDenied
     receipt = get_object_or_404(Receipt, pk=pk)
     if receipt.reversed_at:
         return redirect("receipt", pk=pk)
     form = ReverseForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        services.reverse_receipt(pk, form.cleaned_data["location"], form.cleaned_data["reason"], request.user)
-        messages.success(request, "فروش برگشت خورد و قطعه‌ها به موجودی بازگشتند.")
-        return redirect("receipt", pk=pk)
+        try:
+            services.reverse_receipt(pk, form.cleaned_data["location"], form.cleaned_data["reason"], request.user)
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "فروش برگشت خورد و قطعه‌ها به موجودی بازگشتند.")
+            return redirect("receipt", pk=pk)
     return form_page(request, form, "برگشت فروش", "تأیید برگشت", object_code=pk)
 
 

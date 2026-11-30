@@ -1,0 +1,47 @@
+{% extends 'accounting/base.html' %}{% load shop_ui %}
+{% block workspace %}
+<div class="heading"><h1>
+{% if section == 'trades' %}معامله‌ها{% elif section == 'customers' %}مشتریان{% elif section == 'open' %}حساب‌های باز{% elif section == 'cash' %}دریافت و پرداخت{% elif section == 'profit' %}سود و گردش موجودی{% elif section == 'rates' %}تاریخچهٔ قیمت{% elif section == 'photos' %}بایگانی عکس{% else %}خروجی حسابداری{% endif %}
+</h1>{% if ledger_export %}<a class="button secondary" href="{% url 'accounting:report' 'export' %}?{{ query }}">دریافت اکسل</a>{% endif %}</div>
+<form method="get" class="panel simple-panel no-print" data-report-filter>
+  {{ form.non_field_errors }}
+  <div class="field-grid ledger-filter">
+    {% for field in form %}
+      {% if field.name == 'period' or field.name == 'start' or field.name == 'end' or section == 'trades' or section == 'photos' or field.name == 'q' and section == 'customers' or field.name == 'q' and section == 'open' %}
+      <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+      {% endif %}
+    {% endfor %}
+  </div>
+  <button class="button primary">اعمال فیلتر</button>
+</form>
+{% if not form.errors %}
+<section class="panel simple-panel ledger-result">
+{% if section == 'trades' %}{% include 'accounting/trade_table.html' with rows=page %}
+{% elif section == 'cash' %}{% include 'accounting/cash_table.html' with rows=page %}
+{% elif section == 'customers' or section == 'open' %}
+  <div class="table-wrap"><table><thead><tr><th>مشتری</th><th>تلفن</th><th>ابتدای بازه</th><th>ماندهٔ پایان بازه</th></tr></thead><tbody>
+  {% for row in page %}<tr><td><a class="text-link" href="{% url 'accounting:statement' row.public_id %}?{{ query }}">{{ row.full_name }}</a></td><td dir="ltr">{{ row.mobile|fa }}</td><td><bdi>{{ row.opening_balance|toman }}</bdi> تومان</td><td>{% if row.balance > 0 %}دریافتنی{% elif row.balance < 0 %}پرداختنی{% else %}تسویه شده{% endif %} · <bdi>{{ row.balance|toman }}</bdi> تومان</td></tr>{% empty %}<tr><td colspan="4">حسابی پیدا نشد.</td></tr>{% endfor %}
+  </tbody></table></div>
+{% elif section == 'profit' %}
+  <div class="table-wrap"><table><thead><tr><th>حساب</th><th>ابتدای دوره (سوت)</th><th>گردش (سوت)</th><th>پایان دوره (سوت)</th></tr></thead><tbody>
+  {% for key, row in stock.items %}<tr><td>{% if key == 'physical' %}طلای فیزیکی{% else %}آب‌شده{% endif %}</td><td>{{ row.opening|toman }}</td><td>{{ row.movement|toman }}</td><td>{{ row.closing|toman }}</td></tr>{% endfor %}
+  </tbody></table></div>
+  <dl class="ledger-summary">
+    <dt>کل موجودی طلا</dt><dd>{{ gold_total|grams }} گرم · {{ gold_total|toman }} سوت</dd>
+    <dt>سود طلای تطبیق‌یافته</dt><dd>{{ matched|toman }} سوت</dd>
+    <dt>نتیجهٔ طلای معاملات مختلط</dt><dd>{{ mixed|toman }} سوت</dd>
+    <dt>اختلاف نقدی معاملات مختلط</dt><dd>{{ residual|toman }} تومان</dd>
+    <dt>ارزش در پایان بازه</dt><dd>{% if rate %}{{ valuation|toman }} تومان · نرخ {{ rate.tomans|toman }} تومان بر گرم{% else %}قیمت ثبت نشده{% endif %}</dd>
+    <dt>دریافتنی</dt><dd>{{ receivables|toman }} تومان</dd>
+    <dt>پرداختنی</dt><dd>{{ payables|toman }} تومان</dd>
+  </dl>
+{% elif section == 'rates' %}
+  {% if ledger_owner %}<a class="button primary" href="{% url 'accounting:setting' 'rate' %}">ثبت نرخ</a>{% endif %}
+  {% for row in page %}<div class="list-row"><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><strong>{{ row.tomans|toman }} تومان بر گرم</strong><span>{{ row.actor_name }}</span></div>{% empty %}<p>قیمت ثبت نشده</p>{% endfor %}
+{% elif section == 'photos' %}
+  {% for row in page %}<article><a class="text-link" href="{% url 'accounting:trade' row.code %}"><bdi>{{ row.code }}</bdi> · {{ row.customer_name }}</a>{% include 'accounting/photo_grid.html' with photos=row.evidence.all code=row.code %}</article>{% empty %}<p>عکسی پیدا نشد.</p>{% endfor %}
+{% endif %}
+</section>
+{% include 'shop/pagination.html' %}
+{% endif %}
+{% endblock %}

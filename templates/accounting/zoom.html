@@ -1,0 +1,9 @@
+{% extends 'accounting/base.html' %}
+{% block workspace %}
+<div class="heading"><h1>عکس معامله <bdi>{{ code }}</bdi></h1><a class="button secondary" href="{% url 'accounting:photo' code evidence.upload_id 'original' %}" download>دریافت اصل</a></div>
+{% if evidence.upload.format == 'HEIC' or evidence.upload.format == 'HEIF' %}
+<p>برای دیدن اصل HEIC آن را دریافت کنید.</p>
+{% endif %}
+<button type="button" class="button secondary" data-zoom-toggle aria-pressed="false">نمایش در اندازهٔ واقعی</button>
+<div class="ledger-zoom" data-zoom><img alt="عکس معامله {{ code }}" src="{% if evidence.upload.format == 'HEIC' or evidence.upload.format == 'HEIF' %}{% url 'accounting:photo' code evidence.upload_id 'preview' %}{% else %}{% url 'accounting:photo' code evidence.upload_id 'original' %}{% endif %}"></div>
+{% endblock %}

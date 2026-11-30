@@ -1,6 +1,6 @@
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
@@ -8,7 +8,7 @@ from django.utils import timezone
 from .forms import PieceForm
 from .models import (
     Category, Code, Customer, DisplayGroup, InventoryState, Location, Movement,
-    Observation, Piece, Receipt, SaleLine, Stocktake,
+    Observation, Piece, Receipt, ReceiptReturn, SaleLine, Stocktake,
 )
 from .presentation import code_label, key, manager
 
@@ -183,7 +183,7 @@ class SaleConflict(ValidationError):
         super().__init__("قطعه‌های زیر دیگر برای فروش موجود نیستند · " + "، ".join(codes))
 
 
-def line_estimate(weight, method, amount, rate):
+def line_value(weight, method, amount, rate):
     with localcontext() as ctx:
         ctx.prec = 60
         metal = weight * rate
@@ -192,12 +192,21 @@ def line_estimate(weight, method, amount, rate):
             Piece.Fee.PER_GRAM: weight * amount,
             Piece.Fee.FIXED: amount,
         }[method]
-        return (metal + fee).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
+        return metal + fee
+
+
+def line_estimate(weight, method, amount, rate):
+    return line_value(weight, method, amount, rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
 
 
 @transaction.atomic
-def confirm_sale(data, actor):
+def confirm_sale(data, actor, ledger_extras=None):
+    from accounting.access import allowed
+    from accounting.services import post_checkout
+
     lock_inventory()
+    if not allowed(actor, "use_checkout", "read_customers", legacy=True):
+        raise PermissionDenied
     existing = Receipt.objects.filter(request_key=data["request_key"]).first()
     if existing:
         if existing.seller_id != actor.pk:
@@ -219,7 +228,7 @@ def confirm_sale(data, actor):
 
     selected = {}
     groups = set()
-    total = Decimal(0)
+    values = []
     rate = data["gram_rate"]
     seller_name = actor.get_full_name() or actor.get_username()
     for row in data["selection"]:
@@ -232,11 +241,15 @@ def confirm_sale(data, actor):
             piece.fee_method, piece.fee_amount = row["fee_method"], row["fee_amount"]
         if piece.net_weight is None or not piece.fee_method or piece.fee_amount is None:
             raise ValidationError(f"وزن خالص و اجرت قطعهٔ {piece.code} را کامل کنید.")
-        estimate = line_estimate(piece.net_weight, piece.fee_method, piece.fee_amount, rate)
-        total += estimate
+        value = line_value(piece.net_weight, piece.fee_method, piece.fee_amount, rate)
+        values.append(value)
+        estimate = value.quantize(Decimal("1"), rounding=ROUND_HALF_UP)
         if piece.group_id:
             groups.add(piece.group_id)
         selected[piece.pk] = (piece, estimate)
+    with localcontext() as ctx:
+        ctx.prec = 60
+        total = sum(values, Decimal(0)).quantize(Decimal("1"), rounding=ROUND_HALF_UP)
     if total >= 10 ** 28:
         raise ValidationError("برآورد فروش از محدودهٔ قابل ثبت بیشتر است.")
 
@@ -274,28 +287,33 @@ def confirm_sale(data, actor):
         record_movement(piece, Movement.Kind.SALE, actor, source=previous, receipt=receipt)
     for group_id in groups:
         close_small_group(group_id)
+    post_checkout(receipt, actor, ledger_extras or {})
     return receipt
 
 
 @transaction.atomic
 def reverse_receipt(receipt_id, location, reason, actor):
+    from accounting.access import audit, is_owner, owner_id
+    from accounting.services import correct, lock_ledger
+
     lock_inventory()
-    if not manager(actor) or not reason:
+    if not (is_owner(actor) if owner_id() else manager(actor)) or not reason:
         raise ValidationError("برگشت فروش به مدیر و دلیل نیاز دارد.")
-    receipt = Receipt.objects.select_for_update().get(pk=receipt_id)
+    receipt = Receipt.objects.get(pk=receipt_id)
     if receipt.reversed_at:
         return receipt
+    lock_ledger()
+    now = timezone.now()
+    if hasattr(receipt, "ledger_trade"):
+        correct(actor, receipt.ledger_trade, receipt.request_key, now, reason, returning=True)
     restored = Piece.objects.select_for_update().filter(sale_lines__receipt=receipt)
     for piece in restored:
         piece.available = True
         piece.location = location
         piece.save(update_fields=["available", "location"])
         record_movement(piece, Movement.Kind.REVERSAL, actor, destination=location, receipt=receipt, reason=reason)
-    receipt.reversed_at = timezone.now()
-    receipt.reversal_reason = reason
-    receipt.restock_location = location
-    receipt.reversed_by = actor
-    receipt.save(update_fields=["reversed_at", "reversal_reason", "restock_location", "reversed_by"])
+    ReceiptReturn.objects.create(receipt=receipt, event_at=now, reason=reason, location=location, actor=actor)
+    audit("receipt_returned", actor, receipt=receipt.pk, reason=reason)
     return receipt
 
 
@@ -370,6 +388,6 @@ def close_stocktake(count_id, actor):
 @transaction.atomic
 def update_customer(customer_id, data):
     lock_inventory()
-    if Customer.objects.filter(national_id=data["national_id"]).exclude(pk=customer_id).exists():
+    if data["national_id"] and Customer.objects.filter(national_id=data["national_id"]).exclude(pk=customer_id).exists():
         raise ValidationError("این کد ملی به مشتری دیگری تعلق دارد.")
-    Customer.objects.filter(pk=customer_id).update(**data)
+    Customer.objects.filter(pk=customer_id).update(**{**data, "national_id": data["national_id"] or None})

@@ -1,0 +1,18 @@
+{% extends 'shop/base.html' %}{% load static %}
+{% block title %}{{ title|default:"حسابداری" }} | گنجینه{% endblock %}
+{% block section %}حسابداری{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{% static 'accounting/workspace.css' %}"><script src="{% static 'accounting/workspace.js' %}" defer></script>{% endblock %}
+{% block content %}
+<nav class="ledger-nav no-print" aria-label="حسابداری">
+  <a href="{% url 'accounting:dashboard' %}">پیشخوان</a>
+  <a href="{% url 'accounting:report' 'trades' %}">معامله‌ها</a>
+  <a href="{% url 'accounting:report' 'customers' %}">مشتریان</a>
+  <a href="{% url 'accounting:report' 'open' %}">حساب‌های باز</a>
+  <a href="{% url 'accounting:report' 'cash' %}">دریافت و پرداخت</a>
+  <a href="{% url 'accounting:report' 'profit' %}">سود و موجودی</a>
+  <a href="{% url 'accounting:report' 'rates' %}">تاریخچهٔ قیمت</a>
+  {% if ledger_photos %}<a href="{% url 'accounting:report' 'photos' %}">بایگانی عکس</a>{% endif %}
+  {% if ledger_owner %}<a href="{% url 'accounting:settings' %}">تنظیمات</a>{% endif %}
+</nav>
+{% block workspace %}{% endblock %}
+{% endblock %}

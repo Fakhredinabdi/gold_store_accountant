@@ -13,6 +13,7 @@ RUN install -d -o shop -g shop /srv/run
 COPY --chown=shop:shop manage.py /app/
 COPY --chown=shop:shop ganjineh /app/ganjineh
 COPY --chown=shop:shop shop /app/shop
+COPY --chown=shop:shop accounting /app/accounting
 COPY --chown=shop:shop templates /app/templates
 COPY --chown=shop:shop static /app/static
 COPY --chown=shop:shop demo /app/demo

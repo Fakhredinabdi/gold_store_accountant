@@ -13,6 +13,9 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 compose=(docker compose --env-file "$SHOP_ENV")
+if [[ -n ${SHOP_COMPOSE_OVERRIDE:-} ]]; then
+    compose+=(-f compose.yaml -f "$SHOP_COMPOSE_OVERRIDE")
+fi
 
 age -d -i "$identity" -o "$work/backup.tar" "$archive"
 tar -C "$work" -xf "$work/backup.tar" -- database.dump photos.tar SHA256SUMS
@@ -39,4 +42,5 @@ fi
 "${compose[@]}" exec -T db sh -ec \
     'exec pg_restore --exit-on-error --single-transaction --no-owner --no-acl --username="$POSTGRES_USER" --dbname="$POSTGRES_DB"' \
     < "$work/database.dump"
+SHOP_ENV="$SHOP_ENV" deploy/migrate.sh
 printf '%s\n' "Restore complete. Start the target project with docker compose --env-file $SHOP_ENV up -d --wait."

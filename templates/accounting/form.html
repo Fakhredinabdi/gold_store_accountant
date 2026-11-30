@@ -1,0 +1,20 @@
+{% extends 'accounting/base.html' %}{% load shop_ui %}
+{% block workspace %}
+<div class="heading"><h1>{{ title }}</h1>{% if code %}<a class="text-link" href="{% url 'accounting:trade' code %}"><bdi>{{ code }}</bdi></a>{% endif %}</div>
+<form method="post" class="panel simple-panel ledger-form">
+  {% csrf_token %}{{ form.non_field_errors }}
+  {% if balance != None %}<p>{% if balance > 0 %}دریافت از مشتری{% elif balance < 0 %}پرداخت به مشتری{% else %}تسویه شده{% endif %} · مانده <bdi>{{ balance|toman }}</bdi> تومان</p>{% endif %}
+  {% include 'accounting/fields.html' with fields=form %}
+  {% if activation %}
+    <section data-opening data-lookup="{% url 'accounting:lookup' %}">
+      <h2>مانده‌های افتتاحیهٔ مشتریان</h2>
+      <label for="opening-customer">نام یا تلفن مشتری</label>
+      <input id="opening-customer" type="search" data-customer-query autocomplete="off">
+      <div data-customer-results></div><div data-opening-balances></div>
+      <p class="muted">مبلغ مثبت برای دریافتنی و مبلغ منفی برای پرداختنی، به تومان.</p>
+    </section>
+  {% endif %}
+  {% if form.day and form.clock %}<p class="muted">برای ثبت در زمان فعلی، تاریخ و ساعت را خالی بگذارید.</p>{% endif %}
+  <button class="button primary" type="submit">{{ submit }}</button>
+</form>
+{% endblock %}

@@ -4,7 +4,7 @@
 {% block content %}
 <div class="heading no-print">
   <div><a class="back" href="{% url 'sales' %}">فروش‌ها</a><h1>رسید فروش</h1></div>
-  <div class="actions"><button type="button" class="button primary" data-print>چاپ رسید</button>{% if is_manager and not receipt.reversed_at %}<a class="button secondary" href="{% url 'receipt-reverse' receipt.pk %}">برگشت فروش</a>{% endif %}</div>
+  <div class="actions">{% if ledger_read and receipt.ledger_trade %}<a class="button secondary" href="{% url 'accounting:trade' receipt.ledger_trade.code %}">معاملهٔ حسابداری</a>{% endif %}<button type="button" class="button primary" data-print>چاپ رسید</button>{% if can_return and not receipt.reversed_at %}<a class="button secondary" href="{% url 'receipt-reverse' receipt.pk %}">برگشت فروش</a>{% endif %}</div>
 </div>
 <article class="panel receipt">
   <header class="simple-panel">
@@ -21,6 +21,6 @@
   <div class="table-wrap"><table><thead><tr><th scope="col">قطعه</th><th scope="col">وزن خالص</th><th scope="col">اجرت</th><th scope="col">محل پیش از فروش</th><th scope="col">برآورد ردیف</th></tr></thead><tbody>
   {% for line in lines %}<tr><td><a href="{% url 'piece' line.code %}"><bdi class="code">{{ line.code }}</bdi></a>{% if line.piece_name %}<br>{{ line.piece_name }}{% endif %}</td><td>{{ line.net_weight|weight }} گرم</td><td>{{ line.fee_amount|amount }} · {{ line.get_fee_method_display }}</td><td>{{ line.previous_location_name|default:'—' }} {% if line.previous_location_code %}<bdi class="code">{{ line.previous_location_code }}</bdi>{% endif %}</td><td class="nowrap">{{ line.estimate|toman }} تومان</td></tr>{% endfor %}
   </tbody></table></div>
-  <div class="simple-panel receipt-total"><dl class="facts"><div><dt>برآورد فروش</dt><dd>{{ receipt.estimate|toman }} تومان</dd></div><div><dt>مبلغ دریافت‌شده</dt><dd><strong>{{ receipt.final_amount|toman }} تومان</strong></dd></div><div><dt>اختلاف با برآورد</dt><dd><bdi>{{ receipt.difference|toman }}</bdi> تومان</dd></div></dl></div>
+  <div class="simple-panel receipt-total"><dl class="facts"><div><dt>برآورد فروش</dt><dd>{{ receipt.estimate|toman }} تومان</dd></div><div><dt>مبلغ توافق‌شده</dt><dd><strong>{{ receipt.final_amount|toman }} تومان</strong></dd></div><div><dt>اختلاف با برآورد</dt><dd><bdi>{{ receipt.difference|toman }}</bdi> تومان</dd></div></dl></div>
 </article>
 {% endblock %}

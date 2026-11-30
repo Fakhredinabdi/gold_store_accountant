@@ -1,0 +1,41 @@
+{% extends 'accounting/base.html' %}
+{% block workspace %}
+<div class="heading"><h1>ثبت معامله</h1></div>
+<form method="post" class="ledger-stack" data-trade-entry>
+  {% csrf_token %}{{ form.non_field_errors }}{{ form.request_key }}{{ form.request_key.errors }}
+  <section class="panel simple-panel">
+    <h2>مشتری و توافق</h2>
+    <div data-customer-search data-lookup="{% url 'accounting:lookup' %}">
+      <label for="customer-query">نام یا تلفن مشتری موجود</label>
+      <input id="customer-query" autocomplete="off" type="search" data-customer-query value="{{ selected.full_name }}">
+      {{ form.customer }}{{ form.customer.errors }}
+      <div data-customer-results></div><p data-customer-selected role="status">{% if selected %}{{ selected.full_name }} · {{ selected.mobile }}{% endif %}</p>
+    </div>
+    <details {% if form.full_name.value or form.phone.value %}open{% endif %}><summary>مشتری جدید</summary>
+      <div class="field-grid">
+        <div>{{ form.full_name.label_tag }}{{ form.full_name }}{{ form.full_name.errors }}</div>
+        <div>{{ form.phone.label_tag }}{{ form.phone }}{{ form.phone.errors }}</div>
+        <div>{{ form.national_id.label_tag }}{{ form.national_id }}{{ form.national_id.errors }}</div>
+      </div>
+    </details>
+    <div class="field-grid">
+      <div>{{ form.direction.label_tag }}{{ form.direction }}{{ form.direction.errors }}</div>
+      <div>{{ form.weight.label_tag }}{{ form.weight }}{{ form.weight.errors }}</div>
+      <div>{{ form.rate.label_tag }}{{ form.rate }}{{ form.rate.errors }}</div>
+      <div>{{ form.agreed.label_tag }}{{ form.agreed }}{{ form.agreed.errors }}</div>
+    </div>
+    <details {% if form.day.value or form.clock.value %}open{% endif %}><summary>تغییر زمان رویداد</summary>
+      <div class="field-grid"><div>{{ form.day.label_tag }}{{ form.day }}{{ form.day.errors }}</div><div>{{ form.clock.label_tag }}{{ form.clock }}{{ form.clock.errors }}</div></div>
+    </details>
+  </section>
+  <section class="panel simple-panel">
+    <h2>تسویه، اجرای آب‌شده و عکس</h2>
+    {% include 'accounting/evidence_fields.html' with evidence=form.evidence_fields %}
+  </section>
+  <section class="panel simple-panel">
+    <h2>خلاصهٔ معامله</h2>
+    <dl id="signed-summary" class="ledger-summary" aria-live="polite"></dl>
+    <button class="button primary" type="submit">تأیید و ثبت معامله</button>
+  </section>
+</form>
+{% endblock %}

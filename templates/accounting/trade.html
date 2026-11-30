@@ -1,0 +1,42 @@
+{% extends 'accounting/base.html' %}{% load shop_ui %}
+{% block workspace %}
+<div class="heading"><div><h1>{{ trade.get_direction_display }} · <bdi>{{ trade.code }}</bdi></h1><p>{{ trade.event_at|jalali }} · {{ trade.event_at|minute }} · {{ trade.actor_name }}</p></div>
+  {% if trade.receipt_id and customer_read %}<a class="button secondary" href="{% url 'receipt' trade.receipt_id %}">رسید فروش</a>{% endif %}
+</div>
+<div class="ledger-stack">
+<section class="panel simple-panel">
+  <h2>توافق و مانده</h2>
+  <dl class="ledger-summary">
+    <dt>مشتری</dt><dd><a class="text-link" href="{% url 'accounting:statement' trade.customer.public_id %}">{{ trade.customer_name }}</a> · <bdi>{{ trade.customer_phone|fa }}</bdi></dd>
+    <dt>وزن</dt><dd>{{ trade.current_weight|grams }} گرم · {{ trade.current_weight|toman }} سوت</dd>
+    <dt>برآورد</dt><dd>{{ trade.current_quote|toman }} تومان</dd>
+    <dt>توافق</dt><dd>{{ trade.current_agreed|toman }} تومان</dd>
+    <dt>تسویه</dt><dd>{% if trade.balance > 0 %}دریافتنی{% if trade.cash_total %} · تسویهٔ جزئی{% endif %}{% elif trade.balance < 0 %}{% if trade.returned %}بازپرداخت به مشتری{% else %}پرداختنی{% if trade.cash_total %} · تسویهٔ جزئی{% endif %}{% endif %}{% else %}تسویه شده{% endif %} · <bdi>{{ trade.balance|toman }}</bdi> تومان</dd>
+    <dt>آب‌شده</dt><dd>{{ app_status }}</dd>
+    {% if trade.result_kind %}<dt>نتیجهٔ طلا</dt><dd><bdi>{{ trade.result_sots|toman }}</bdi> سوت</dd><dt>اختلاف نقدی</dt><dd><bdi>{{ trade.result_residual|toman }}</bdi> تومان</dd>{% endif %}
+    <dt>زمان ثبت</dt><dd>{{ trade.recorded_at|jalali }} · {{ trade.recorded_at|minute }}</dd>
+  </dl>
+  <div class="actions">
+    {% if ledger_post and trade.balance %}<a class="button primary" href="{% url 'accounting:action' trade.code 'payment' %}">ثبت تسویه</a>{% endif %}
+    {% if ledger_post and not trade.returned and not trade.result_kind %}<a class="button secondary" href="{% url 'accounting:action' trade.code 'execution' %}">ثبت اجرای آب‌شده</a>{% endif %}
+    {% if ledger_owner and not trade.returned %}
+      {% if not trade.receipt_id %}<a class="button secondary" href="{% url 'accounting:action' trade.code 'correction' %}">اصلاح معامله</a>{% endif %}
+      {% if not trade.result_kind %}<a class="button secondary" href="{% url 'accounting:action' trade.code 'mixed' %}">بستن با اختلاف نقدی</a>{% endif %}
+    {% endif %}
+  </div>
+</section>
+<section class="panel simple-panel">
+  <h2>گردش حساب مشتری</h2>
+  {% for row in entries %}<div class="list-row"><span>{{ row.get_kind_display }} {{ row.get_method_display }}</span><bdi>{{ row.tomans|toman }} تومان</bdi><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><span>{{ row.actor_name }}</span></div>{% endfor %}
+  <h2>اجراهای آب‌شده</h2>
+  {% for row in executions %}<div class="list-row"><span>{{ row.weight|grams }} گرم · {{ row.weight|toman }} سوت</span><span>{{ row.tomans|toman }} تومان</span><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><span>{{ row.actor_name }}</span></div>{% empty %}<p>اجرایی ثبت نشده است.</p>{% endfor %}
+</section>
+<section class="panel simple-panel">
+  <h2>گردش طلا و اصلاحات</h2>
+  {% for row in movements %}<div class="list-row"><span>{{ row.get_account_display }} · {% if row.reverses_id %}برگشت{% elif row.correction %}جایگزین{% else %}ثبت اولیه{% endif %}</span><bdi>{{ row.sots|toman }} سوت</bdi><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><bdi>{{ row.correction.code|default:trade.code }}</bdi></div>{% endfor %}
+  {% for row in corrections %}<div class="list-row"><bdi>{{ row.code }}</bdi><span>{{ row.reason }}</span><span>{{ row.actor_name }}</span><span>ثبت در {{ row.recorded_at|jalali }} · {{ row.recorded_at|minute }}</span></div>{% endfor %}
+  {% for row in results %}<div class="list-row"><span>{% if row.reverses_id %}برگشت نتیجه{% else %}{{ row.get_kind_display }}{% endif %}</span><bdi>{{ row.sots|toman }} سوت · {{ row.residual|toman }} تومان</bdi><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><span>{{ row.reason }}</span></div>{% endfor %}
+</section>
+{% if ledger_photos %}<section class="panel simple-panel"><h2>عکس‌های معامله</h2>{% if trade.photo_waiver %}<p>دلیل استثنا · {{ trade.photo_waiver }}</p>{% endif %}{% include 'accounting/photo_grid.html' with code=trade.code %}</section>{% endif %}
+</div>
+{% endblock %}

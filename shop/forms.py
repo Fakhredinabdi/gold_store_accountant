@@ -179,7 +179,7 @@ class JalaliDateField(forms.CharField):
 
 
 class CustomerForm(forms.Form):
-    national_id = NationalID(label="کد ملی", widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "maxlength": 10}))
+    national_id = NationalID(label="کد ملی", required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "maxlength": 10}))
     full_name = forms.CharField(label="نام و نام خانوادگی", max_length=150)
     mobile = forms.CharField(label="موبایل", max_length=20, required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel"}))
     birthday = JalaliDateField(label="تاریخ تولد شمسی", required=False)
@@ -192,6 +192,7 @@ class CustomerForm(forms.Form):
 
 
 class CheckoutForm(CustomerForm):
+    national_id = NationalID(label="کد ملی", widget=CustomerForm.base_fields["national_id"].widget)
     full_name = forms.CharField(label="نام و نام خانوادگی", max_length=150, required=False)
     request_key = forms.UUIDField(widget=forms.HiddenInput)
     selection = forms.CharField(widget=forms.HiddenInput, max_length=180_000)
@@ -203,9 +204,9 @@ class CheckoutForm(CustomerForm):
 
     def clean_purchase_time(self):
         raw = digits(self.cleaned_data["purchase_time"])
-        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", raw, flags=re.ASCII):
+        if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?", raw, flags=re.ASCII):
             raise ValidationError("ساعت را به صورت ۱۱:۲۰ وارد کنید.")
-        return datetime.strptime(raw, "%H:%M").time()
+        return datetime.strptime(raw, "%H:%M:%S" if len(raw) == 8 else "%H:%M").time()
 
     def clean_selection(self):
         try:

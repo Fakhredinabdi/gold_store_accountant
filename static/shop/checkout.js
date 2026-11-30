@@ -70,6 +70,8 @@ function decimalInput(value, handler) {
   return node;
 }
 
+const amountDenominator = 100000000n;
+
 function rowSubtotal(item, gramRate) {
   if (!item.available || gramRate === null || gramRate <= 0n) return null;
   const weight = decimal(item.net_weight || item.draft.net_weight, 3, 10);
@@ -78,7 +80,6 @@ function rowSubtotal(item, gramRate) {
   if (weight === null || weight <= 0n || fee === null || !choices.some(([key]) => key === method)) return null;
 
   // Every amount uses the same denominator, including percentage fees.
-  const denominator = 100000000n;
   const metal = weight * gramRate * 100000n;
   let workmanship;
   switch (method) {
@@ -86,7 +87,11 @@ function rowSubtotal(item, gramRate) {
     case "per_gram": workmanship = weight * fee * 100n; break;
     case "fixed": workmanship = fee * 100000n; break;
   }
-  return (metal + workmanship + denominator / 2n) / denominator;
+  return metal + workmanship;
+}
+
+function roundAmount(value) {
+  return value === null ? null : (value + amountDenominator / 2n) / amountDenominator;
 }
 
 function money(value) {
@@ -107,9 +112,9 @@ function refreshTotals() {
     const subtotal = rowSubtotal(item, gramRate);
     if (subtotal === null) complete = false;
     else total += subtotal;
-    if (item.lineTotal) item.lineTotal.textContent = money(subtotal);
+    if (item.lineTotal) item.lineTotal.textContent = money(roundAmount(subtotal));
   });
-  currentEstimate = complete ? total : null;
+  currentEstimate = complete ? roundAmount(total) : null;
   const final = decimal(finalAmount.value, 0, 15);
   document.getElementById("sale-estimate").textContent = money(currentEstimate);
   document.getElementById("sale-total").textContent = money(final);

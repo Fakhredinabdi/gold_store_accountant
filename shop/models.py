@@ -114,12 +114,13 @@ class Code(models.Model):
 class Customer(models.Model):
     public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     full_name = models.CharField(max_length=150)
-    national_id = models.CharField(max_length=10, unique=True)
+    national_id = models.CharField(max_length=10, unique=True, null=True, blank=True)
     mobile = models.CharField(max_length=20, blank=True)
     birthday = models.DateField(null=True, blank=True)
 
     class Meta:
         ordering = ["full_name", "id"]
+        indexes = [models.Index(fields=["mobile"], name="shop_customer_phone_idx")]
 
     def __str__(self):
         return self.full_name
@@ -137,16 +138,33 @@ class Receipt(models.Model):
     estimate = models.DecimalField(max_digits=28, decimal_places=0)
     final_amount = models.DecimalField(max_digits=28, decimal_places=0)
     difference = models.DecimalField(max_digits=29, decimal_places=0)
-    reversed_at = models.DateTimeField(null=True, blank=True)
-    reversal_reason = models.CharField(max_length=300, blank=True)
-    restock_location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT)
-    reversed_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT,
-        related_name="reversed_receipts",
-    )
+    @property
+    def reversed_at(self):
+        return self.return_event.event_at if hasattr(self, "return_event") else None
+
+    @property
+    def reversal_reason(self):
+        return self.return_event.reason if hasattr(self, "return_event") else ""
+
+    @property
+    def restock_location(self):
+        return self.return_event.location if hasattr(self, "return_event") else None
+
+    @property
+    def reversed_by(self):
+        return self.return_event.actor if hasattr(self, "return_event") else None
 
     class Meta:
         ordering = ["-purchased_at", "-pk"]
+
+
+class ReceiptReturn(models.Model):
+    receipt = models.OneToOneField(Receipt, on_delete=models.PROTECT, related_name="return_event")
+    event_at = models.DateTimeField()
+    recorded_at = models.DateTimeField(db_default=models.functions.Now())
+    reason = models.CharField(max_length=300)
+    location = models.ForeignKey(Location, null=True, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.PROTECT)
 
 
 class SaleLine(models.Model):

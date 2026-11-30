@@ -22,10 +22,15 @@
   <nav class="nav" aria-label="ناوبری اصلی">
     {% with name=request.resolver_match.url_name %}
     <a href="{% url 'inventory' %}" class="{% if name == 'inventory' or name == 'search' or name == 'piece' or name == 'piece-create' or name == 'piece-edit' or name == 'piece-move' or name == 'category-create' %}active{% endif %}">{% include 'shop/icon.html' with name='box' %}<span>موجودی</span></a>
-    <a href="{% url 'locations' %}" class="{% if name == 'locations' or name == 'location' or name == 'location-create' or name == 'location-edit' %}active{% endif %}">{% include 'shop/icon.html' with name='pin' %}<span>مانکن‌ها و گاوصندوق‌ها</span></a>
-    <a href="{% url 'checkout' %}" class="{% if name == 'checkout' %}active{% endif %}">{% include 'shop/icon.html' with name='bag' %}<span>ثبت فروش</span></a>
-    <a href="{% url 'customers' %}" class="{% if name == 'customers' or name == 'customer' or name == 'sales' or name == 'receipt' or name == 'receipt-reverse' %}active{% endif %}">{% include 'shop/icon.html' with name='users' %}<span>مشتریان و فروش‌ها</span></a>
-    <a href="{% url 'counts' %}" class="{% if name == 'count' or name == 'counts' %}active{% endif %}">{% include 'shop/icon.html' with name='count' %}<span>شمارش موجودی</span></a>
+    <a href="{% url 'locations' %}" class="desktop-nav {% if name == 'locations' or name == 'location' or name == 'location-create' or name == 'location-edit' %}active{% endif %}">{% include 'shop/icon.html' with name='pin' %}<span>مانکن‌ها و گاوصندوق‌ها</span></a>
+    {% if checkout_write %}<a href="{% url 'checkout' %}" class="{% if name == 'checkout' %}active{% endif %}">{% include 'shop/icon.html' with name='bag' %}<span>ثبت فروش</span></a>{% endif %}
+    {% if customer_read %}<a href="{% url 'customers' %}" class="{% if name == 'customers' or name == 'customer' or name == 'sales' or name == 'receipt' or name == 'receipt-reverse' %}active{% endif %}">{% include 'shop/icon.html' with name='users' %}<span>مشتریان و فروش‌ها</span></a>{% endif %}
+    {% if ledger_read %}<a href="{% url 'accounting:dashboard' %}" class="{% if request.resolver_match.namespace == 'accounting' %}active{% endif %}">{% include 'shop/icon.html' with name='count' %}<span>حسابداری</span></a>{% endif %}
+    <a href="{% url 'counts' %}" class="{% if ledger_read %}desktop-nav {% endif %}{% if name == 'count' or name == 'counts' %}active{% endif %}">{% include 'shop/icon.html' with name='count' %}<span>شمارش موجودی</span></a>
+    <details class="nav-more">
+      <summary>{% include 'shop/icon.html' with name='pin' %}<span>بیشتر</span></summary>
+      <div><a href="{% url 'locations' %}">مانکن‌ها و گاوصندوق‌ها</a>{% if ledger_read %}<a href="{% url 'counts' %}">شمارش موجودی</a>{% endif %}</div>
+    </details>
     {% endwith %}
   </nav>
   <div class="rail-footer">

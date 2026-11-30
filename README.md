@@ -1,19 +1,22 @@
 # گنجینه · Ganjineh
 
-Ganjineh is a Persian, right-to-left inventory and sales app for a gold shop. It runs on one shop computer with Python 3.12, Django 5.2 LTS, PostgreSQL, Gunicorn and Caddy. Counter computers and phones use a browser on the shop LAN.
+Ganjineh is a Persian, right-to-left inventory, sales, and accounting app for a gold shop. It runs on one shop computer with Python 3.12, Django 5.2 LTS, PostgreSQL, Gunicorn and Caddy. Counter computers and phones use a browser on the shop LAN.
 
 ## Start the live installation
 
 1. On the always-on shop computer, install Docker Engine with the Compose plugin. Copy `.env.example` to `.env` and restrict its permissions with `chmod 600 .env`.
-2. Generate separate values for `POSTGRES_PASSWORD` and `DJANGO_SECRET_KEY` with `openssl rand -hex 40`. Set `SHOP_HOST` to the name or private IP staff will use. Set `BIND_ADDRESS` to the shop computer's reserved LAN IP and keep `HTTPS_PORT=443` if available.
+2. Generate separate values for `POSTGRES_PASSWORD`, `POSTGRES_MIGRATION_PASSWORD`, `POSTGRES_WEB_PASSWORD`, and `DJANGO_SECRET_KEY` with `openssl rand -hex 40`. Set `SHOP_HOST` to the name or private IP staff will use. Set `BIND_ADDRESS` to the shop computer's reserved LAN IP and keep `HTTPS_PORT=443` if available.
 3. Start the stack and make the manager's individual login.
 
    ```sh
-   docker compose up -d --build --wait
-   docker compose exec app python manage.py shop_user manager --manager
+   docker compose build app
+   ./deploy/migrate.sh
+   docker compose run --rm --no-deps migrate python manage.py shop_user manager --manager
+   docker compose run --rm --no-deps migrate python manage.py accounting_owner manager
+   docker compose up -d --wait
    ```
 
-4. Open the shop HTTPS address after trusting the local certificate. The manager's first screen offers **ساخت اولین دسته**. Add individual counter logins with `docker compose exec app python manage.py shop_user clerk1`.
+4. Open the shop HTTPS address after trusting the local certificate. The manager's first screen offers **ساخت اولین دسته**. Add individual accounts and grant access under **حسابداری → تنظیمات**.
 
 On Linux hosts where Docker bridge port publishing is filtered, set `COMPOSE_FILE=compose.yaml:deploy/compose.host-network.yaml` in `.env`. The proxy then listens on `BIND_ADDRESS` and reaches Gunicorn through a shared Unix socket.
 The live stack starts with empty categories, pieces, locations and customers. Database, photo and certificate data live in separate Docker volumes. The first image build needs internet access to fetch dependencies. Staff use the LAN for checkout, QR scanning and exports after installation.
@@ -63,6 +66,12 @@ docker compose --env-file .deploy/demo-default.env --project-name ganjineh-demo-
 3. Reopen the left mannequin, start a count and scan `zj0003` twice. The chain remains in stock and the count records one observation. Search `nims۰۰۱۲` to open the sold piece and its receipt.
 4. In a fresh demo instance, add both linked pieces and confirm a two-line sale. Start another instance with a new name and unused port to repeat either scenario.
 
+## Accounting
+
+The primary manager opens **حسابداری → تنظیمات → ثبت افتتاحیه و فعال‌سازی** and supplies the effective Tehran date and time, physical and app gold in grams, each customer's signed opening balance in tomans, and the first valuation rate. Positive customer balances are receivables. Negative balances are payables. Create a customer profile first if it does not exist. Activation enables ledger posting from checkout.
+
+The trade records the agreement, cash installments, and actual app executions. The main manager can correct an entry, approve a trade-specific photo exception or intentional cash difference, and temporarily reopen a closed business day. Customers can settle an opening balance from their statement. Each trade has a private evidence archive and a link in the Excel export.
+
 ## Backup and restore
 
 Install `age` and mount a second device on the shop computer. Generate a backup identity with `age-keygen -o ganjineh-recovery-key.txt`. Store that private identity in a separate protected location. Set `BACKUP_RECIPIENT` to its public recipient and `BACKUP_MOUNT` to the actual mount point.
@@ -83,11 +92,11 @@ SHOP_ENV=.env.restore ./deploy/restore.sh /path/to/ganjineh-backup.tar.age /path
 docker compose --env-file .env.restore up -d --wait
 ```
 
-The restore verifies the archive and requires a database and photo volume with no existing records. Sign in using a user from the backup. Verify a mannequin photo, a piece record, a customer, a receipt and a stocktake report. A fresh Caddy volume issues a new root certificate, which recovered clients can trust using the certificate procedure above.
+The restore verifies the archive, requires an empty database and photo volume, and provisions migration and web roles after restoring the dump. For a public Compose override, set `SHOP_COMPOSE_OVERRIDE` for backup, restore, and migration. `deploy/pull-backups.sh` transfers new archives over SSH and decrypts and verifies them on the receiving workstation before saving them. Sign in using a user from the backup. Verify a mannequin photo, a piece record, a customer, a receipt and a stocktake report. A fresh Caddy volume issues a new root certificate, which recovered clients can trust using the certificate procedure above.
 
 ## Verification
 
-Run the PostgreSQL integration tests with `docker compose exec -e BEHIND_HTTPS_PROXY=0 app python manage.py test --noinput`. The suite covers inventory codes under concurrency, one sale per piece, duplicate confirmation, buyer identity, pricing and history, stocktake discrepancies, uploads, code-named ZIP photos and a 520-piece filtered export.
+Run the PostgreSQL integration tests in a disposable Compose project using a test role with `CREATEDB`. Use `docker compose run --no-deps --rm -e BEHIND_HTTPS_PROXY=0 -e POSTGRES_USER=ganjineh_test -e POSTGRES_PASSWORD migrate python manage.py test --noinput` after provisioning that role and exporting its password locally. The suite covers inventory codes under concurrency, one sale per piece, duplicate confirmation, buyer identity, pricing and history, stocktake discrepancies, uploads, code-named ZIP photos and a 520-piece filtered export.
 
 A browser release script uses Chromium and a test camera with a QR code, and blocks requests to anything outside the selected demo origin. Install Playwright in a local development environment alongside the Python dependencies and install its Chromium browser. Use a fresh demo for each run.
 
@@ -96,8 +105,15 @@ python -m pip install -r requirements.txt playwright
 python -m playwright install chromium
 python demo/browser_check.py https://localhost:8443 --screenshots docs/screenshots
 python demo/browser_check.py https://localhost:8444 --both
+python demo/accounting_browser_check.py https://localhost:8455
 ```
 
 [Empty live installation](docs/screenshots/live-first-run.png) · [Desktop inventory](docs/screenshots/desktop-inventory.png) · [Desktop mannequin](docs/screenshots/desktop-mannequin.png) · [Mobile checkout](docs/screenshots/mobile-checkout.png) · [Mobile receipt](docs/screenshots/mobile-receipt.png) · [Mobile stocktake](docs/screenshots/mobile-stocktake.png)
 
 [Demo photo sources](demo/photos/SOURCES.md)
+
+## Release and recovery
+
+Build the image from the commit approved for release. Keep the current image available by ID and test an encrypted pre-migration snapshot in an isolated project. Stop the live app while migrating, run `deploy/migrate.sh` with the live environment and Compose override, then start the new image. The migration role owns the schema. Gunicorn connects using the web role.
+
+Before activation, the prior application image and the isolated restore of the pre-release database and photos are the rollback point. Preserve any intervening inventory and customer activity for reconciliation before restoring. After activation, stop checkout and accounting writes together by stopping the app. Preserve the current database, originals, and audit history. Restore a verified snapshot into an isolated project, reconcile the movements and any commits after the snapshot, then resume writes only after the balances and evidence agree.

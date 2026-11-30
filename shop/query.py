@@ -51,7 +51,7 @@ def receipt_queryset(params):
             | Q(lines__piece_id__in=Subquery(code_pieces)),
         ).distinct()
     if params.get("status") == "reversed":
-        sales = sales.filter(reversed_at__isnull=False)
+        sales = sales.filter(return_event__isnull=False)
     elif params.get("status") == "valid":
-        sales = sales.filter(reversed_at__isnull=True)
+        sales = sales.filter(return_event__isnull=True)
     return sales

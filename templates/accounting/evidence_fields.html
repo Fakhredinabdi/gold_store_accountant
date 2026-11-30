@@ -1,0 +1,8 @@
+<div data-evidence data-upload-url="{% url 'accounting:upload' %}">
+  
+  <div class="field-grid">
+    {% for field in evidence %}{% if field.name != 'waiver' or ledger_owner %}{% if field.is_hidden %}{{ field }}{{ field.errors }}{% else %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endif %}{% endfor %}
+  </div>
+  <label>عکس‌های معامله <input type="file" accept="image/*" multiple data-upload-input></label>
+  <p data-upload-status role="status"></p><ul data-upload-list></ul>
+</div>

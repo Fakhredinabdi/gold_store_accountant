@@ -11,6 +11,8 @@ from openpyxl.cell import WriteOnlyCell
 from openpyxl.styles import Font, PatternFill
 from openpyxl.utils import get_column_letter
 
+from accounting.access import require
+
 from .models import Observation, SaleLine, Stocktake
 from .photos import render_photo
 from .presentation import jalali_date, local_minute, manager
@@ -122,6 +124,7 @@ def location_export(request, code, include_photos=False):
 
 
 @require_GET
+@require("read_customers", legacy=True)
 def sales_export(request):
     identifying = request.GET.get("identifying") == "1"
     if identifying and not manager(request.user):

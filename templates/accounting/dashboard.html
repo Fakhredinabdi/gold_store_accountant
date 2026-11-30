@@ -1,0 +1,25 @@
+{% extends 'accounting/base.html' %}{% load shop_ui %}
+{% block workspace %}
+<div class="heading">
+  <div><h1>حسابداری</h1>{% if rate %}<p>ارزش طلا · {{ valuation|toman }} تومان</p>{% else %}<p>قیمت ثبت نشده</p>{% endif %}</div>
+  {% if ledger_post and active %}<a class="button primary" href="{% url 'accounting:new' %}">ثبت معامله</a>{% endif %}
+</div>
+{% if not active %}<div class="notice warning">دفتر حسابداری در انتظار ثبت افتتاحیه است. {% if ledger_owner %}<a class="text-link" href="{% url 'accounting:setting' 'activate' %}">ثبت مانده‌های افتتاحیه</a>{% endif %}</div>{% endif %}
+<div class="ledger-kpis">
+  <div class="panel"><span>کل موجودی طلا</span><strong>{{ gold_total|grams }} گرم</strong><small>{{ gold_total|toman }} سوت</small></div>
+  <div class="panel"><span>سود طلای تطبیق‌یافته امروز</span><strong>{{ matched|toman }} سوت</strong></div>
+  <div class="panel"><span>دریافتنی مشتریان</span><strong>{{ receivables|toman }} تومان</strong></div>
+  <div class="panel"><span>پرداختنی مشتریان</span><strong>{{ payables|toman }} تومان</strong></div>
+</div>
+<div class="ledger-kpis ledger-today">
+  <div class="panel"><span>خرید امروز · {{ purchase_count|fa }} معامله</span><strong>{{ purchases_total|toman }} تومان</strong></div>
+  <div class="panel"><span>فروش امروز · {{ sale_count|fa }} معامله</span><strong>{{ sales_total|toman }} تومان</strong></div>
+  <div class="panel"><span>دریافت و پرداخت امروز</span><strong>+{{ inflow|toman }} / −{{ outflow|toman }}</strong><small>تومان</small></div>
+  <a class="panel" href="{% url 'accounting:report' 'trades' %}?status=pending"><span>در انتظار تکمیل آب‌شده</span><strong>{{ pending|fa }} معامله</strong></a>
+</div>
+<div class="ledger-stack">
+  <section class="panel simple-panel"><h2>معامله‌های اخیر</h2>{% include 'accounting/trade_table.html' with rows=recent %}</section>
+  <section class="panel simple-panel"><h2>در انتظار تکمیل آب‌شده</h2>{% include 'accounting/trade_table.html' with rows=pending_rows %}</section>
+  <section class="panel simple-panel"><h2>تسویه‌های امروز</h2>{% include 'accounting/cash_table.html' with rows=today_cash %}</section>
+</div>
+{% endblock %}
