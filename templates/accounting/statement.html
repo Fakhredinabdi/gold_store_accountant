@@ -9,8 +9,8 @@
 {% if not form.errors %}
 <div class="panel simple-panel ledger-result">
   <dl class="ledger-summary"><dt>ماندهٔ ابتدای بازه</dt><dd><bdi>{{ opening|toman }}</bdi> تومان</dd><dt>ماندهٔ پایان بازه</dt><dd><bdi>{{ balance|toman }}</bdi> تومان</dd></dl>
-  <div class="table-wrap"><table><thead><tr><th>تاریخ</th><th>رویداد</th><th>معامله</th><th>گردش</th><th>ثبت‌کننده</th></tr></thead><tbody>
-  {% for row in page %}<tr><td>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</td><td>{{ row.get_kind_display }} {{ row.get_method_display }}</td><td>{% if row.trade %}<a class="text-link" href="{% url 'accounting:trade' row.trade.code %}"><bdi>{{ row.trade.code }}</bdi></a>{% endif %}{% if row.correction %} · <bdi>{{ row.correction.code }}</bdi>{% endif %}</td><td><bdi>{{ row.tomans|toman }}</bdi> تومان</td><td>{{ row.actor_name }}</td></tr>{% empty %}<tr><td colspan="5">رویدادی در این بازه نیست.</td></tr>{% endfor %}
+  <div class="table-wrap"><table class="responsive-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">تاریخ</th><th scope="col" role="columnheader">رویداد</th><th scope="col" role="columnheader">معامله</th><th scope="col" role="columnheader">گردش</th><th scope="col" role="columnheader">ثبت‌کننده</th></tr></thead><tbody role="rowgroup">
+  {% for row in page %}<tr role="row"><td role="cell" data-label="تاریخ">{{ row.event_at|jalali }} · {{ row.event_at|minute }}</td><td role="cell" data-label="رویداد">{{ row.get_kind_display }} {{ row.get_method_display }}</td><td role="cell" data-label="معامله">{% if row.trade %}<a class="text-link" href="{% url 'accounting:trade' row.trade.code %}"><bdi>{{ row.trade.code }}</bdi></a>{% endif %}{% if row.correction %} · <bdi>{{ row.correction.code }}</bdi>{% endif %}</td><td role="cell" data-label="گردش"><bdi>{{ row.tomans|toman }}</bdi> تومان</td><td role="cell" data-label="ثبت‌کننده">{{ row.actor_name }}</td></tr>{% empty %}<tr role="row"><td colspan="5" role="cell">رویدادی در این بازه نیست.</td></tr>{% endfor %}
   </tbody></table></div>
 </div>
 {% include 'shop/pagination.html' %}

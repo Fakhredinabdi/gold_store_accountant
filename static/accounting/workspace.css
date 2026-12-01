@@ -1,32 +1,75 @@
-.ledger-nav { display: flex; flex-wrap: wrap; gap: .45rem .85rem; margin-block-end: 1.4rem; }
-.ledger-nav a { padding: .45rem .55rem; border-radius: .45rem; color: var(--ink); font-weight: 650; }
-.ledger-nav a:hover, .ledger-nav a:focus-visible { background: #e9dfc7; }
-.ledger-stack { display: grid; gap: 1rem; margin-block: 1rem; }
+.ledger-nav { position: relative; z-index: 4; display: flex; align-items: stretch; gap: .35rem; margin-block-end: 1.15rem; }
+.ledger-nav a, .ledger-nav summary {
+    display: flex; align-items: center; justify-content: center; min-height: 44px;
+    padding: .4rem .65rem; border-radius: .55rem; color: var(--ink); font-size: .9rem; font-weight: 680;
+    text-align: center;
+}
+.ledger-nav summary::after { content: ""; width: .38rem; height: .38rem; border: solid currentColor; border-width: 0 0 1.5px 1.5px; transform: rotate(-45deg); margin: -.25rem .4rem 0 0; }
+.ledger-nav details[open] summary::after { transform: rotate(135deg); margin-block-start: .2rem; }
+.ledger-nav a:hover, .ledger-nav summary:hover { background: var(--soft); }
+.ledger-nav [aria-current="page"], .ledger-nav .selected, .ledger-nav details[open] summary { background: #eae0c8; color: var(--gold-ink); }
+.ledger-nav-menu {
+    position: absolute; inset-block-start: calc(100% + .35rem); inset-inline-end: 0;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: min(100%, 24rem); gap: .25rem;
+    padding: .45rem; border: 1px solid var(--line); border-radius: .7rem; background: var(--surface); box-shadow: 0 .45rem 1.5rem #31261125;
+}
+.ledger-nav-menu a { justify-content: flex-start; }
+.ledger-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; margin-block: 1rem; }
+.ledger-stack > .panel, .ledger-kpis > .panel { margin-block-start: 0; }
 .ledger-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; margin-block: 1rem; }
-.ledger-kpis .panel { display: grid; align-content: start; gap: .45rem; padding: 1rem; overflow-wrap: anywhere; min-width: 0; }
-.ledger-kpis strong { font-size: clamp(1.05rem, 2vw, 1.55rem); }
+.ledger-kpis .panel { display: grid; align-content: start; gap: .28rem; padding: 1rem; overflow-wrap: anywhere; }
+.ledger-kpis strong { font-size: clamp(1.05rem, 2vw, 1.55rem); line-height: 1.32; }
 .ledger-kpis small, .ledger-kpis span { color: #675e50; }
+.ledger-kpis span { font-size: .85rem; }
 .ledger-today strong { font-size: 1.03rem; }
 .ledger-form { max-width: 46rem; }
-.ledger-form .ledger-field { margin-block: .85rem; }
+.ledger-field { margin-block: .7rem; }
+.ledger-field > label, [data-customer-search] > label, [data-opening] > label { display: block; }
+.ledger-field > :is(input:not([type="checkbox"]), select, textarea), [data-customer-query] { display: block; width: 100%; }
 .ledger-result { margin-block-start: 1rem; }
-.ledger-table { overflow-x: auto; }
-.ledger-table td { min-width: 6rem; }
-.ledger-table td:last-child { min-width: 9rem; }
 .ledger-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: .65rem 1rem; max-width: 48rem; }
 .ledger-summary dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
-.ledger-photos { display: flex; flex-wrap: wrap; gap: .7rem; margin-block: .75rem; }
-.ledger-photos img { display: block; width: 7rem; height: 7rem; object-fit: cover; border-radius: .55rem; }
+.ledger-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 6rem), 1fr)); max-width: 46rem; gap: .65rem; margin-block: .75rem; }
+.ledger-photos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .55rem; background: var(--soft); }
 .ledger-zoom { overflow: auto; margin-block-start: 1rem; }
 .ledger-zoom img { display: block; max-width: 100%; max-height: 75vh; object-fit: contain; }
 .ledger-zoom.expanded img { max-width: none; max-height: none; }
 [data-customer-results] { display: flex; flex-wrap: wrap; gap: .4rem; margin-block: .4rem; }
 [data-opening-balances] > div { display: flex; align-items: end; gap: .5rem; margin-block: .5rem; }
-[data-evidence] input[type="file"] { display: block; width: 100%; margin-top: .5rem; }
+[data-opening-balances] label { min-width: 0; overflow-wrap: anywhere; }
+[data-opening-balances] input { display: block; width: 100%; }
 [data-trade-entry] details { margin-block: .75rem; }
 [data-trade-entry] summary { cursor: pointer; font-weight: 700; }
-@media (max-width: 900px) { .ledger-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 420px) {
-    .ledger-kpis .panel { padding: .7rem; }
+[data-trade-entry] .field-grid > div { display: flex; flex-direction: column; justify-content: flex-end; }
+.report-options > .field-grid { margin-block-start: .5rem; }
+.filter-submit { margin-block-start: .65rem; }
+.evidence-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+.evidence-groups fieldset { min-width: 0; margin: 0; padding: .5rem .65rem .65rem; border: 1px solid var(--line); border-radius: .65rem; }
+.evidence-groups legend { padding-inline: .3rem; font-size: .9rem; font-weight: 700; }
+.evidence-groups .field-grid > div { display: flex; flex-direction: column; justify-content: flex-end; }
+.evidence-photos { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block-start: .85rem; }
+.evidence-picker { position: relative; }
+.evidence-picker:focus-within { outline: 3px solid #a27329; outline-offset: 3px; }
+[data-upload-status], [data-upload-list] { overflow-wrap: anywhere; }
+[data-upload-list] { padding-inline-start: 1.25rem; }
+[data-upload-list]:empty { display: none; }
+.checkout-evidence { margin-block-start: .85rem; }
+
+@media screen and (max-width: 900px) {
+    .ledger-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .evidence-groups { grid-template-columns: minmax(0, 1fr); }
+}
+@media screen and (max-width: 600px) {
+    .ledger-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .2rem; }
+    .ledger-nav a, .ledger-nav summary { padding-inline: .15rem; font-size: .85rem; }
+    .ledger-nav-menu { width: 100%; }
+    .ledger-nav-menu a { padding-inline: .45rem; }
+    .ledger-kpis { gap: .5rem; }
+    .ledger-kpis .panel { padding: .65rem; }
     .ledger-summary { gap: .45rem .6rem; }
+    [data-trade-entry] button[type="submit"], .ledger-form button[type="submit"] { width: 100%; }
+    [data-trade-entry] .field-grid { gap: .55rem; }
+}
+@media screen and (max-width: 360px) {
+    .evidence-groups .field-grid { grid-template-columns: minmax(0, 1fr); }
 }

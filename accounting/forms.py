@@ -196,9 +196,9 @@ class AccountForm(forms.Form):
 
 
 PRESETS = [
-    ("today", "امروز"), ("yesterday", "دیروز"), ("week", "این هفته"),
+    ("all", "همه"), ("today", "امروز"), ("yesterday", "دیروز"), ("week", "این هفته"),
     ("last-week", "هفتهٔ قبل"), ("month", "این ماه"), ("last-month", "ماه قبل"),
-    ("year", "امسال"), ("all", "همه"), ("custom", "بازهٔ دلخواه"),
+    ("year", "امسال"), ("custom", "بازهٔ دلخواه"),
 ]
 
 

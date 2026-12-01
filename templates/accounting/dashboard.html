@@ -14,7 +14,7 @@
 <div class="ledger-kpis ledger-today">
   <div class="panel"><span>خرید امروز · {{ purchase_count|fa }} معامله</span><strong>{{ purchases_total|toman }} تومان</strong></div>
   <div class="panel"><span>فروش امروز · {{ sale_count|fa }} معامله</span><strong>{{ sales_total|toman }} تومان</strong></div>
-  <div class="panel"><span>دریافت و پرداخت امروز</span><strong>+{{ inflow|toman }} / −{{ outflow|toman }}</strong><small>تومان</small></div>
+  <div class="panel"><span>دریافت و پرداخت امروز</span><strong><bdi>+{{ inflow|toman }}</bdi> / <bdi>−{{ outflow|toman }}</bdi></strong><small>تومان</small></div>
   <a class="panel" href="{% url 'accounting:report' 'trades' %}?status=pending"><span>در انتظار تکمیل آب‌شده</span><strong>{{ pending|fa }} معامله</strong></a>
 </div>
 <div class="ledger-stack">

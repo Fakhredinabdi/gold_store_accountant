@@ -11,7 +11,7 @@
   <script src="{% static 'shop/app.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <a class="skip" href="#main">رفتن به محتوا</a>
 {% if user.is_authenticated %}
 <aside class="rail">
@@ -27,7 +27,7 @@
     {% if customer_read %}<a href="{% url 'customers' %}" class="{% if name == 'customers' or name == 'customer' or name == 'sales' or name == 'receipt' or name == 'receipt-reverse' %}active{% endif %}">{% include 'shop/icon.html' with name='users' %}<span>مشتریان و فروش‌ها</span></a>{% endif %}
     {% if ledger_read %}<a href="{% url 'accounting:dashboard' %}" class="{% if request.resolver_match.namespace == 'accounting' %}active{% endif %}">{% include 'shop/icon.html' with name='count' %}<span>حسابداری</span></a>{% endif %}
     <a href="{% url 'counts' %}" class="{% if ledger_read %}desktop-nav {% endif %}{% if name == 'count' or name == 'counts' %}active{% endif %}">{% include 'shop/icon.html' with name='count' %}<span>شمارش موجودی</span></a>
-    <details class="nav-more">
+    <details class="nav-more" data-nav-menu>
       <summary>{% include 'shop/icon.html' with name='pin' %}<span>بیشتر</span></summary>
       <div><a href="{% url 'locations' %}">مانکن‌ها و گاوصندوق‌ها</a>{% if ledger_read %}<a href="{% url 'counts' %}">شمارش موجودی</a>{% endif %}</div>
     </details>

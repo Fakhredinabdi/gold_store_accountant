@@ -6,25 +6,34 @@
 <form method="get" class="panel simple-panel no-print" data-report-filter>
   {{ form.non_field_errors }}
   <div class="field-grid ledger-filter">
-    {% for field in form %}
-      {% if field.name == 'period' or field.name == 'start' or field.name == 'end' or section == 'trades' or section == 'photos' or field.name == 'q' and section == 'customers' or field.name == 'q' and section == 'open' %}
-      <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
-      {% endif %}
-    {% endfor %}
+    <div>{{ form.period.label_tag }}{{ form.period }}{{ form.period.errors }}</div>
+    {% if section == 'trades' or section == 'photos' or section == 'customers' or section == 'open' %}
+    <div>{{ form.q.label_tag }}{{ form.q }}{{ form.q.errors }}</div>
+    {% endif %}
   </div>
-  <button class="button primary">اعمال فیلتر</button>
+  <details class="disclosure report-options" data-report-options {% if form.period.value == 'custom' or form.start.value or form.end.value or form.direction.value or form.status.value or form.actor.value or form.amount.value or form.weight.value or form.errors %}open{% endif %}>
+    <summary>{% if section == 'trades' or section == 'photos' %}فیلترهای بیشتر{% else %}بازهٔ دلخواه{% endif %}</summary>
+    <div class="field-grid ledger-filter">
+      {% for field in form %}
+        {% if field.name == 'start' or field.name == 'end' or section == 'trades' and field.name != 'period' and field.name != 'q' or section == 'photos' and field.name != 'period' and field.name != 'q' %}
+        <div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </details>
+  <button class="button primary filter-submit">اعمال فیلتر</button>
 </form>
 {% if not form.errors %}
 <section class="panel simple-panel ledger-result">
 {% if section == 'trades' %}{% include 'accounting/trade_table.html' with rows=page %}
 {% elif section == 'cash' %}{% include 'accounting/cash_table.html' with rows=page %}
 {% elif section == 'customers' or section == 'open' %}
-  <div class="table-wrap"><table><thead><tr><th>مشتری</th><th>تلفن</th><th>ابتدای بازه</th><th>ماندهٔ پایان بازه</th></tr></thead><tbody>
-  {% for row in page %}<tr><td><a class="text-link" href="{% url 'accounting:statement' row.public_id %}?{{ query }}">{{ row.full_name }}</a></td><td dir="ltr">{{ row.mobile|fa }}</td><td><bdi>{{ row.opening_balance|toman }}</bdi> تومان</td><td>{% if row.balance > 0 %}دریافتنی{% elif row.balance < 0 %}پرداختنی{% else %}تسویه شده{% endif %} · <bdi>{{ row.balance|toman }}</bdi> تومان</td></tr>{% empty %}<tr><td colspan="4">حسابی پیدا نشد.</td></tr>{% endfor %}
+  <div class="table-wrap"><table class="responsive-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">مشتری</th><th scope="col" role="columnheader">تلفن</th><th scope="col" role="columnheader">ابتدای بازه</th><th scope="col" role="columnheader">ماندهٔ پایان بازه</th></tr></thead><tbody role="rowgroup">
+  {% for row in page %}<tr role="row"><td role="cell" data-label="مشتری"><a class="text-link" href="{% url 'accounting:statement' row.public_id %}?{{ query }}">{{ row.full_name }}</a></td><td dir="ltr" role="cell" data-label="تلفن">{{ row.mobile|fa }}</td><td role="cell" data-label="ابتدای بازه"><bdi>{{ row.opening_balance|toman }}</bdi> تومان</td><td role="cell" data-label="ماندهٔ پایان بازه">{% if row.balance > 0 %}دریافتنی{% elif row.balance < 0 %}پرداختنی{% else %}تسویه شده{% endif %} · <bdi>{{ row.balance|toman }}</bdi> تومان</td></tr>{% empty %}<tr role="row"><td colspan="4" role="cell">حسابی پیدا نشد.</td></tr>{% endfor %}
   </tbody></table></div>
 {% elif section == 'profit' %}
-  <div class="table-wrap"><table><thead><tr><th>حساب</th><th>ابتدای دوره (سوت)</th><th>گردش (سوت)</th><th>پایان دوره (سوت)</th></tr></thead><tbody>
-  {% for key, row in stock.items %}<tr><td>{% if key == 'physical' %}طلای فیزیکی{% else %}آب‌شده{% endif %}</td><td>{{ row.opening|toman }}</td><td>{{ row.movement|toman }}</td><td>{{ row.closing|toman }}</td></tr>{% endfor %}
+  <div class="table-wrap"><table class="responsive-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">حساب</th><th scope="col" role="columnheader">ابتدای دوره (سوت)</th><th scope="col" role="columnheader">گردش (سوت)</th><th scope="col" role="columnheader">پایان دوره (سوت)</th></tr></thead><tbody role="rowgroup">
+  {% for key, row in stock.items %}<tr role="row"><td role="cell" data-label="حساب">{% if key == 'physical' %}طلای فیزیکی{% else %}آب‌شده{% endif %}</td><td role="cell" data-label="ابتدای دوره (سوت)">{{ row.opening|toman }}</td><td role="cell" data-label="گردش (سوت)">{{ row.movement|toman }}</td><td role="cell" data-label="پایان دوره (سوت)">{{ row.closing|toman }}</td></tr>{% endfor %}
   </tbody></table></div>
   <dl class="ledger-summary">
     <dt>کل موجودی طلا</dt><dd>{{ gold_total|grams }} گرم · {{ gold_total|toman }} سوت</dd>

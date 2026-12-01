@@ -27,9 +27,9 @@ def verify(browser, base):
             if width == 390:
                 visible_targets = page.locator(".nav > a:visible, .nav > details > summary:visible")
                 expect(visible_targets).to_have_count(5)
-                page.get_by_text("بیشتر", exact=True).click()
+                page.locator(".nav-more summary").click()
                 expect(page.locator(".nav-more").get_by_role("link", name="شمارش موجودی")).to_be_visible()
-                page.get_by_text("بیشتر", exact=True).click()
+                page.locator(".nav-more summary").click()
                 page.get_by_role("link", name="ثبت مانده‌های افتتاحیه").click()
                 page.locator("#id_physical").fill("۷۷٫۴۵۰")
                 page.locator("#id_app").fill("۱۰")

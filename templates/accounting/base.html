@@ -1,18 +1,26 @@
 {% extends 'shop/base.html' %}{% load static %}
 {% block title %}{{ title|default:"حسابداری" }} | گنجینه{% endblock %}
+{% block body_class %}accounting-page{% endblock %}
 {% block section %}حسابداری{% endblock %}
 {% block scripts %}<link rel="stylesheet" href="{% static 'accounting/workspace.css' %}"><script src="{% static 'accounting/workspace.js' %}" defer></script>{% endblock %}
 {% block content %}
 <nav class="ledger-nav no-print" aria-label="حسابداری">
-  <a href="{% url 'accounting:dashboard' %}">پیشخوان</a>
-  <a href="{% url 'accounting:report' 'trades' %}">معامله‌ها</a>
-  <a href="{% url 'accounting:report' 'customers' %}">مشتریان</a>
-  <a href="{% url 'accounting:report' 'open' %}">حساب‌های باز</a>
-  <a href="{% url 'accounting:report' 'cash' %}">دریافت و پرداخت</a>
-  <a href="{% url 'accounting:report' 'profit' %}">سود و موجودی</a>
-  <a href="{% url 'accounting:report' 'rates' %}">تاریخچهٔ قیمت</a>
-  {% if ledger_photos %}<a href="{% url 'accounting:report' 'photos' %}">بایگانی عکس</a>{% endif %}
-  {% if ledger_owner %}<a href="{% url 'accounting:settings' %}">تنظیمات</a>{% endif %}
+  {% with name=request.resolver_match.url_name %}
+  <a href="{% url 'accounting:dashboard' %}"{% if name == 'dashboard' %} aria-current="page"{% endif %}>پیشخوان</a>
+  <a href="{% url 'accounting:report' 'trades' %}"{% if section == 'trades' %} aria-current="page"{% endif %}>معامله‌ها</a>
+  <a href="{% url 'accounting:report' 'customers' %}"{% if section == 'customers' %} aria-current="page"{% endif %}>مشتریان</a>
+  <details data-nav-menu>
+    <summary{% if section and section != 'trades' and section != 'customers' or name == 'settings' or name == 'setting' %} class="selected"{% endif %}>بیشتر</summary>
+    <div class="ledger-nav-menu">
+      <a href="{% url 'accounting:report' 'open' %}"{% if section == 'open' %} aria-current="page"{% endif %}>حساب‌های باز</a>
+      <a href="{% url 'accounting:report' 'cash' %}"{% if section == 'cash' %} aria-current="page"{% endif %}>دریافت و پرداخت</a>
+      <a href="{% url 'accounting:report' 'profit' %}"{% if section == 'profit' %} aria-current="page"{% endif %}>سود و موجودی</a>
+      <a href="{% url 'accounting:report' 'rates' %}"{% if section == 'rates' %} aria-current="page"{% endif %}>تاریخچهٔ قیمت</a>
+      {% if ledger_photos %}<a href="{% url 'accounting:report' 'photos' %}"{% if section == 'photos' %} aria-current="page"{% endif %}>بایگانی عکس</a>{% endif %}
+      {% if ledger_owner %}<a href="{% url 'accounting:settings' %}"{% if name == 'settings' %} aria-current="page"{% endif %}>تنظیمات</a>{% endif %}
+    </div>
+  </details>
+  {% endwith %}
 </nav>
 {% block workspace %}{% endblock %}
 {% endblock %}

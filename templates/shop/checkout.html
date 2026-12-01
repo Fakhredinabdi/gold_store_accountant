@@ -1,7 +1,8 @@
 {% extends 'shop/base.html' %}{% load static %}
 {% block title %}ثبت فروش | گنجینه{% endblock %}
+{% block body_class %}checkout-page{% endblock %}
 {% block section %}فروش / ثبت فروش{% endblock %}
-{% block scripts %}{% if ledger_active %}<script src="{% static 'accounting/workspace.js' %}" defer></script>{% endif %}<script src="{% static 'shop/checkout.js' %}" defer></script>{% endblock %}
+{% block scripts %}{% if ledger_active %}<link rel="stylesheet" href="{% static 'accounting/workspace.css' %}"><script src="{% static 'accounting/workspace.js' %}" defer></script>{% endif %}<script src="{% static 'shop/checkout.js' %}" defer></script>{% endblock %}
 {% block content %}
 <div class="heading"><div><h1>ثبت فروش</h1><p>قطعه‌ها، نرخ روز و اطلاعات خریدار را وارد کنید.</p></div><a class="button secondary" href="{% url 'sales' %}">فروش‌های ثبت‌شده</a></div>
 <form method="post" id="checkout" data-piece-url="{% url 'checkout-piece' %}" data-buyer-url="{% url 'buyer-lookup' %}" data-initial-code="{{ initial_code }}">
@@ -50,7 +51,7 @@
     </section>
   </div>
   {% if ledger_active %}
-  <section class="panel simple-panel">
+  <section class="panel simple-panel checkout-evidence">
     <h2>تسویه، اجرای آب‌شده و عکس</h2>
     {{ evidence.non_field_errors }}
     {% include 'accounting/evidence_fields.html' %}
