@@ -169,35 +169,45 @@ for (const box of document.querySelectorAll("[data-customer-search], [data-openi
 
 const entry = document.querySelector("[data-trade-entry]");
 if (entry) {
-    const summary = entry.querySelector("#signed-summary");
+    const contacts = entry.querySelector("[data-contact]");
+    const matches = contacts.querySelector("[data-contact-results]");
+    let timer, controller;
+    entry.elements.full_name.addEventListener("input", () => {
+        controller?.abort();
+        clearTimeout(timer);
+        matches.replaceChildren();
+        const q = entry.elements.full_name.value.trim();
+        if (q.length < 2) return;
+        timer = setTimeout(async () => {
+            controller = new AbortController();
+            try {
+                const response = await fetch(contacts.dataset.lookup + "?" + new URLSearchParams({q}), {signal: controller.signal});
+                const {customers} = await response.json();
+                for (const customer of customers) {
+                    const button = document.createElement("button");
+                    button.type = "button";
+                    button.className = "button secondary";
+                    button.textContent = customer.name + " · " + customer.phone;
+                    button.onclick = () => {
+                        entry.elements.full_name.value = customer.name;
+                        entry.elements.phone.value = customer.phone;
+                        matches.replaceChildren();
+                    };
+                    matches.append(button);
+                }
+            } catch (error) {
+                if (error.name !== "AbortError") matches.replaceChildren();
+            }
+        }, 220);
+    });
     function refresh() {
         const sale = entry.elements.direction.value === "sale";
-        const direction = sale ? 1n : -1n;
         const weight = exactNumber(entry.elements.weight.value, 3);
-        const rate = exactNumber(entry.elements.rate.value);
-        const agreed = exactNumber(entry.elements.agreed.value);
-        const cash = exactNumber(entry.elements.payment_amount.value);
-        const appWeight = exactNumber(entry.elements.app_weight.value, 3);
-        const appAmount = exactNumber(entry.elements.app_amount.value);
-        const signedWeight = value => value == null ? "—" :
-            (value > 0n ? "+" : value < 0n ? "−" : "") + persianNumber.format(value < 0n ? -value : value) + " سوت";
-        const tomans = value => value == null ? "—" : persianNumber.format(value) + " تومان";
-        const entries = [
-            ["گردش طلای فیزیکی", signedWeight(weight == null ? null : -direction * weight)],
-            ["برآورد", tomans(weight == null || rate == null ? null : (weight * rate + 500n) / 1000n)],
-            ["مبلغ توافق", tomans(agreed)],
-            ["ماندهٔ مشتری", tomans(agreed == null ? null : (agreed - (cash ?? 0n)) * direction)],
-            [sale ? "خرید آب‌شده" : "فروش آب‌شده", signedWeight(appWeight == null ? null : direction * appWeight)],
-            ["وضعیت آب‌شده", agreed != null && agreed === appAmount && appWeight ? "تکمیل آب‌شده" : "در انتظار تکمیل آب‌شده"],
-        ];
-        summary.replaceChildren();
-        for (const [label, value] of entries) {
-            const term = document.createElement("dt");
-            const description = document.createElement("dd");
-            term.textContent = label;
-            description.textContent = value;
-            summary.append(term, description);
-        }
+        const app = exactNumber(entry.elements.app_weight.value, 3);
+        entry.querySelector("[data-app-label]").textContent = sale ? "وزن خرید در اپ آب‌شده (گرم)" : "وزن فروش در اپ آب‌شده (گرم)";
+        entry.querySelector("[data-paid-label]").textContent = sale ? "پول را از مشتری گرفتم" : "پول را به مشتری دادم";
+        entry.querySelector("[data-profit]").textContent = weight === null || app === null ? "—" :
+            persianNumber.format(sale ? app - weight : weight - app) + " سوت";
     }
     entry.addEventListener("input", refresh);
     refresh();

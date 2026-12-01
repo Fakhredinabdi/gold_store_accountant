@@ -200,9 +200,8 @@ def line_estimate(weight, method, amount, rate):
 
 
 @transaction.atomic
-def confirm_sale(data, actor, ledger_extras=None):
+def confirm_sale(data, actor):
     from accounting.access import allowed
-    from accounting.services import post_checkout
 
     lock_inventory()
     if not allowed(actor, "use_checkout", "read_customers", legacy=True):
@@ -287,14 +286,12 @@ def confirm_sale(data, actor, ledger_extras=None):
         record_movement(piece, Movement.Kind.SALE, actor, source=previous, receipt=receipt)
     for group_id in groups:
         close_small_group(group_id)
-    post_checkout(receipt, actor, ledger_extras or {})
     return receipt
 
 
 @transaction.atomic
 def reverse_receipt(receipt_id, location, reason, actor):
     from accounting.access import audit, is_owner, owner_id
-    from accounting.services import correct, lock_ledger
 
     lock_inventory()
     if not (is_owner(actor) if owner_id() else manager(actor)) or not reason:
@@ -302,10 +299,7 @@ def reverse_receipt(receipt_id, location, reason, actor):
     receipt = Receipt.objects.get(pk=receipt_id)
     if receipt.reversed_at:
         return receipt
-    lock_ledger()
     now = timezone.now()
-    if hasattr(receipt, "ledger_trade"):
-        correct(actor, receipt.ledger_trade, receipt.request_key, now, reason, returning=True)
     restored = Piece.objects.select_for_update().filter(sale_lines__receipt=receipt)
     for piece in restored:
         piece.available = True

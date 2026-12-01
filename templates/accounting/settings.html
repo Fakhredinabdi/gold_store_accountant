@@ -6,11 +6,10 @@
   <h2>افتتاحیه و روزهای حسابداری</h2>
   {% if active %}<p>افتتاحیه · {{ active.event_at|jalali }} · {{ active.event_at|minute }}</p>{% else %}<a href="{% url 'accounting:setting' 'activate' %}" class="button primary">ثبت افتتاحیه و فعال‌سازی</a>{% endif %}
   <div class="actions">
-    <a class="button secondary" href="{% url 'accounting:setting' 'customer' %}">پروندهٔ مشتری جدید</a>
+    <a class="button secondary" href="{% url 'accounting:setting' 'customer' %}">ثبت مشتری</a>
     {% if active %}<a class="button secondary" href="{% url 'accounting:setting' 'rate' %}">ثبت نرخ</a>
-    <a class="button secondary" href="{% url 'accounting:setting' 'reopen' %}">بازگشایی روز بسته</a>{% endif %}
+    {% endif %}{% if import_open %}<a class="button secondary" href="{% url 'accounting:setting' 'finish-import' %}">پایان ورود حساب‌های قبلی</a>{% endif %}
   </div>
-  {% for row in reopenings %}<div class="list-row"><span>{{ row.day|jalali }}</span><span>{{ row.reason }}</span><span>انقضا {{ row.expires_at|jalali }} · {{ row.expires_at|minute }}</span></div>{% endfor %}
 </section>
 <section class="panel simple-panel">
   <div class="panel-heading"><h2>حساب‌های کاربری</h2><a class="button secondary" href="{% url 'accounting:account-new' %}">حساب جدید</a></div>

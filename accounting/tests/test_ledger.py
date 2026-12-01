@@ -19,9 +19,9 @@ from PIL import Image
 
 from accounting import reports, services
 from accounting.forms import TradeForm
-from accounting.models import Activation, AppExecution, Audit, Correction, CustomerEntry, Direction, Gold, Owner, Rate, Result, Trade
+from accounting.models import Activation, AppExecution, Audit, Correction, Customer, CustomerEntry, Direction, Gold, Owner, Rate, Result, Trade
 from shop.forms import CheckoutForm
-from shop.models import Customer, Location, Piece, Receipt
+from shop.models import Location, Piece, Receipt
 from shop.presentation import jalali_date, local_minute
 from shop.services import confirm_sale, create_category, intake, reverse_receipt
 
@@ -97,7 +97,7 @@ class LedgerTests(LedgerFixtures, TestCase):
         self.assertEqual(services.quote_for(1, 499), 0)
         for value in ("۴٫۸۰۰", "٤٫٨٠٠", "4.800"):
             form = TradeForm({"request_key": uuid4(), "direction": "sale", "weight": value,
-                              "rate": "۶٬۸۰۰٬۰۰۰", "agreed": "۳۲۶۴۰۰۰۰"})
+                              "full_name": "مشتری", "phone": "09123456789", "app_weight": value, "agreed": "۳۲۶۴۰۰۰۰"})
             self.assertTrue(form.is_valid(), form.errors)
             self.assertEqual(services.sots(form.cleaned_data["weight"]), 4800)
         self.assertFalse(TradeForm({"weight": "۴٫۸۰۰۱"}).is_valid())
@@ -116,17 +116,17 @@ class LedgerTests(LedgerFixtures, TestCase):
         self.assertEqual((historical.current_weight, current.current_weight), (5000, 4800))
         self.assertEqual((historical.result_sots, current.result_sots), (200, 400))
 
-    def test_day_close_boundary_and_expired_reopening(self):
+    def test_day_close_boundary_and_final_import(self):
         trade = self.trade()
         close = self.open_date + timedelta(days=2)
         services.assert_event(trade.event_at, now=close - timedelta(microseconds=1))
         with self.assertRaisesMessage(ValidationError, "روز حسابداری بسته است"):
             services.assert_event(trade.event_at, now=close)
-        with patch("accounting.services.timezone.now", return_value=close):
-            approval = services.reopen(self.owner, services.business_day(trade.event_at), "تطبیق دفتر")
-        services.assert_event(trade.event_at, now=approval.expires_at - timedelta(microseconds=1))
-        with self.assertRaises(ValidationError):
-            services.assert_event(trade.event_at, now=approval.expires_at)
+        with patch("accounting.services.timezone.now", return_value=close + timedelta(minutes=5)):
+            services.assert_event(trade.event_at, actor=self.owner)
+            services.finish_import(self.owner)
+            with self.assertRaises(ValidationError):
+                services.assert_event(trade.event_at, actor=self.owner)
         with patch("accounting.services.timezone.now", return_value=close + timedelta(days=1)):
             services.settle(self.owner, trade, uuid4(), close + timedelta(days=1), 100, "cash")
 
@@ -141,26 +141,37 @@ class LedgerTests(LedgerFixtures, TestCase):
             "mobile": "", "birthday": None, "purchased_at": self.now,
         }
 
-    def test_checkout_return_paid_and_atomic_evidence_requirement(self):
+    def test_checkout_and_return_are_independent(self):
         location, piece, data = self.checkout_data()
-        with self.assertRaises(ValidationError):
-            confirm_sale(data, self.owner)
-        piece.refresh_from_db()
-        self.assertTrue(piece.available)
-        self.assertEqual(Receipt.objects.count(), 0)
-        extras = {"waiver": "استثنا برای رسید", "payment": {"amount": 14000000, "method": "card"}}
-        receipt = confirm_sale(data, self.owner, extras)
-        self.assertEqual(confirm_sale(data, self.owner, extras).pk, receipt.pk)
-        self.assertEqual(receipt.ledger_trade.weight, 10000)
-        reverse_receipt(receipt.pk, location, "بازگشت", self.owner)
+        receipt = confirm_sale(data, self.owner)
+        self.assertEqual(confirm_sale(data, self.owner).pk, receipt.pk)
         reverse_receipt(receipt.pk, location, "بازگشت", self.owner)
         piece.refresh_from_db()
-        trade = receipt.ledger_trade
         self.assertTrue(piece.available)
+        self.assertFalse(Trade.objects.exists())
+        self.assertEqual(Customer.objects.count(), 1)
+        self.assertFalse(CustomerEntry.objects.exists())
+
+    def test_full_reversal_keeps_original_and_cancels_both_sides(self):
+        trade = self.trade(execution={"weight": 10200, "amount": 14000000},
+                           payment={"amount": 14000000, "method": "card"})
+        now = timezone.now()
+        key = uuid4()
+        self.client.post(reverse("accounting:action", args=[trade.code, "reverse"]),
+                         {"request_key": key, "reason": "ثبت اشتباه"})
+        services.correct(self.owner, trade, key, timezone.now(), "ثبت اشتباه", returning=True)
+        end = services.midnight(self.today + timedelta(days=1))
         self.assertEqual(trade.corrections.count(), 1)
-        self.assertEqual(services.total(trade.customer_entries.all(), "tomans"), -14000000)
-        services.settle(self.owner, trade, uuid4(), timezone.now(), 14000000, "card")
+        self.assertEqual(services.total(trade.gold_entries.all(), "sots"), 0)
         self.assertEqual(services.total(trade.customer_entries.all(), "tomans"), 0)
+        self.assertEqual(services.total(trade.results.all(), "sots"), 0)
+        self.assertEqual(reports.overview(None, end)["inflow"], 0)
+        self.assertEqual(reports.overview(None, now)["inflow"], 14000000)
+        self.assertEqual(reports.overview(services.midnight(self.today), end)["matched"], -200)
+        self.assertTrue(reports.trades({}, None, end).get(pk=trade.pk).returned)
+        self.assertEqual(self.client.get(reverse("accounting:action", args=[trade.code, "correction"])).status_code, 404)
+        with self.assertRaises(ValidationError):
+            services.correct(self.owner, trade, uuid4(), timezone.now(), "تکرار", returning=True)
 
     def test_evidence_excel_and_permissions(self):
         original = photo_bytes()
@@ -188,8 +199,10 @@ class LedgerTests(LedgerFixtures, TestCase):
             export_url = reverse("accounting:report", args=["export"])
             response = self.client.get(export_url)
             book = load_workbook(io.BytesIO(b"".join(response.streaming_content)))
-            self.assertEqual(len(book.sheetnames), 4)
+            self.assertEqual(len(book.sheetnames), 5)
             self.assertTrue(all(sheet.sheet_view.rightToLeft for sheet in book))
+            valuation_sheet = book["سود و موجودی"]
+            self.assertEqual(valuation_sheet.cell(valuation_sheet.max_row, 2).data_type, "f")
             self.assertEqual(book.active["E2"].value, "09123456789")
             self.assertEqual(book.active["G2"].data_type, "n")
             self.assertTrue(book.active["A2"].hyperlink.target.endswith(receipt_url))
@@ -257,8 +270,8 @@ class ConcurrentLedgerTests(LedgerFixtures, TransactionTestCase):
         }
         form = CheckoutForm(payload)
         self.assertTrue(form.is_valid(), form.errors)
-        ids = self.concurrent(lambda: confirm_sale(form.cleaned_data, self.owner, {"waiver": "تأیید مدیر"}).pk)
+        ids = self.concurrent(lambda: confirm_sale(form.cleaned_data, self.owner).pk)
         self.assertIsNotNone(ids[0])
         self.assertEqual(ids[0], ids[1])
         self.assertEqual(Receipt.objects.count(), 1)
-        self.assertEqual(Trade.objects.count(), 1)
+        self.assertEqual(Trade.objects.count(), 0)

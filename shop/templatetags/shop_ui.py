@@ -51,3 +51,8 @@ def page_query(context, number):
 @register.filter
 def grams(value):
     return weight(Decimal(value) / 1000)
+
+
+@register.filter
+def absolute(value):
+    return abs(value)

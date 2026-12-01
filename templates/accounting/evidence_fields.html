@@ -1,27 +1,10 @@
 <div data-evidence data-upload-url="{% url 'accounting:upload' %}">
-  {% for field in evidence %}{% if field.is_hidden %}{{ field }}{{ field.errors }}{% endif %}{% endfor %}
-  <div class="evidence-groups">
-    <fieldset><legend>تسویهٔ مشتری</legend>
-      <div class="field-grid">
-        {% for field in evidence %}{% if field.name == 'payment_amount' or field.name == 'payment_method' %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}
-      </div>
-    </fieldset>
-    <fieldset><legend>اجرای آب‌شده</legend>
-      <div class="field-grid">
-        {% for field in evidence %}{% if field.name == 'app_weight' or field.name == 'app_amount' %}<div>{{ field.label_tag }}{{ field }}{{ field.errors }}</div>{% endif %}{% endfor %}
-      </div>
-    </fieldset>
-  </div>
+  {{ form.uploads }}{{ form.uploads.errors }}
   <div class="evidence-photos">
-    <div><h3>عکس‌های معامله</h3><small>حداکثر ۱۵ مگابایت برای هر عکس</small></div>
+    <div><h3>عکس جنس و فاکتور</h3><small>حداکثر ۱۵ مگابایت برای هر عکس</small></div>
     <label class="button secondary evidence-picker">{% include 'shop/icon.html' with name='plus' %} انتخاب عکس
-      <input class="sr-only" type="file" accept="image/*" multiple data-upload-input aria-label="انتخاب عکس‌های معامله">
+      <input class="sr-only" type="file" accept="image/*" multiple data-upload-input aria-label="انتخاب عکس جنس و فاکتور">
     </label>
   </div>
   <p data-upload-status role="status"></p><ul data-upload-list></ul>
-  {% if ledger_owner %}{% for field in evidence %}{% if field.name == 'waiver' %}
-    <details class="disclosure" {% if field.value or field.errors %}open{% endif %}><summary>استثنای عکس</summary>
-      <div class="ledger-field">{{ field.label_tag }}{{ field }}{{ field.errors }}</div>
-    </details>
-  {% endif %}{% endfor %}{% endif %}
 </div>

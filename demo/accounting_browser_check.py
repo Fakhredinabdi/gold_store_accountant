@@ -30,39 +30,35 @@ def verify(browser, base):
                 page.locator(".nav-more summary").click()
                 expect(page.locator(".nav-more").get_by_role("link", name="شمارش موجودی")).to_be_visible()
                 page.locator(".nav-more summary").click()
-                page.get_by_role("link", name="ثبت مانده‌های افتتاحیه").click()
-                page.locator("#id_physical").fill("۷۷٫۴۵۰")
-                page.locator("#id_app").fill("۱۰")
+                page.get_by_role("link", name="ثبت موجودی اول دوره").click()
+                page.locator("#id_physical").fill("۸۷٫۴۵۰")
                 page.locator("#id_rate").fill("۶٬۸۰۰٬۰۰۰")
                 page.get_by_role("button", name="ثبت", exact=True).click()
-                expect(page.get_by_role("heading", name="تنظیمات حسابداری")).to_be_visible()
-                navigate(page, base + "/accounting/")
                 expect(page.get_by_text("۵۹۴٬۶۶۰٬۰۰۰ تومان", exact=False)).to_be_visible()
             page.get_by_role("link", name="ثبت معامله").click()
+            page.locator("#id_full_name").fill("مشتری آزمون")
             if width == 390:
-                page.get_by_text("مشتری جدید", exact=True).click()
-                page.locator("#id_full_name").fill("مشتری آزمون")
                 page.locator("#id_phone").fill("۰۹۱۲۰۰۰۰۰۰۰")
             else:
-                page.locator("#customer-query").press_sequentially("۰۹۱۲", delay=35)
-                result = page.locator("[data-customer-results]").get_by_role("button", name="مشتری آزمون", exact=False)
-                expect(result).to_be_visible()
-                result.focus()
-                page.keyboard.press("Enter")
-                expect(page.locator("[data-customer-selected]")).to_contain_text("مشتری آزمون")
-            page.locator("#id_weight").fill("١٠٫٠٠٠")
-            agreed = "۱۴٬۰۰۰٬۰۰۰" if width != 1440 else "۹۹٬۰۰۰٬۰۰۰٬۰۰۰٬۰۰۰"
-            page.locator("#id_agreed").fill(agreed)
-            page.locator("#id_payment_amount").fill("۱۳٬۹۰۰٬۰۰۰")
-            page.locator("#id_payment_method").select_option("card")
-            page.locator("#id_app_weight").fill("۱۰٫۲۰۰")
-            page.locator("#id_app_amount").fill(agreed)
+                page.locator("[data-contact-results] button").first.click()
+                expect(page.locator("#id_phone")).to_have_value("09120000000")
+            sale = width != 820
+            page.get_by_label("فروش به مشتری" if sale else "خرید از مشتری", exact=True).check()
+            page.locator("#id_weight").fill("۱۰" if sale else "۱۴")
+            page.locator("#id_agreed").fill("۲۶۰٬۰۰۰٬۰۰۰" if sale else "۱۳٬۹۰۰٬۰۰۰")
+            page.locator("#id_app_weight").fill("۱۰٫۲۰۰" if sale else "۱۳٫۹۰۰")
+            if sale:
+                page.locator("#id_paid").check()
+            expect(page.locator("[data-profit]")).to_contain_text("۲۰۰ سوت" if sale else "۱۰۰ سوت")
             page.locator("[data-upload-input]").set_input_files([str(photo), str(photo)])
             expect(page.locator("[data-upload-list] li")).to_have_count(2)
-            expect(page.locator("#signed-summary")).to_contain_text("۱۰٬۰۰۰ سوت")
             page.get_by_role("button", name="تأیید و ثبت معامله").click()
             page.wait_for_url("**/trades/TR-*/")
-            expect(page.locator("dd").filter(has_text="تکمیل آب‌شده")).to_be_visible()
+            expect(page.locator(".ledger-summary dd").filter(has_text="۲۰۰ سوت" if sale else "۱۰۰ سوت")).to_be_visible()
+            if not sale:
+                page.get_by_role("link", name="تأیید پرداخت به مشتری").click()
+                page.get_by_role("button", name="تأیید پرداخت به مشتری").click()
+                expect(page.get_by_text("به مشتری پرداخت شد", exact=True)).to_be_visible()
             expect(page.locator(".ledger-photos img")).to_have_count(2)
             assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
             detail = page.url
@@ -82,9 +78,9 @@ def verify(browser, base):
                 assert book["مشتریان"].max_row == 2
                 assert book["دریافت و پرداخت"].max_row == 4
                 totals = {metric: value for metric, value, _ in list(book["سود و موجودی"].values)[1:]}
-                assert totals["کل موجودی طلا"] == 88050 and totals["سود طلای تطبیق‌یافته"] == 600
+                assert totals["کل موجودی طلا"] == 87950 and totals["سود طلا در بازه"] == 500
                 navigate(page, base + "/accounting/reports/profit/")
-                expect(page.get_by_text("۸۸٫۰۵۰ گرم", exact=False)).to_be_visible()
+                expect(page.get_by_text("۸۷٫۹۵۰ گرم", exact=False)).to_be_visible()
             assert not errors, errors
             context.close()
             print(f"Accounting and originals verified at {width}×{height}")
@@ -95,5 +91,5 @@ if __name__ == "__main__":
     parser.add_argument("base")
     args = parser.parse_args()
     with sync_playwright() as playwright:
-        browser = playwright.chromium.launch()
+        browser = playwright.chromium.launch(args=["--no-proxy-server"])
         verify(browser, args.base.rstrip("/"))

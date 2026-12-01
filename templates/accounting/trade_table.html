@@ -1,13 +1,13 @@
 {% load shop_ui %}
 <div class="table-wrap ledger-table"><table class="responsive-table" role="table">
-  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">معامله</th><th scope="col" role="columnheader">مشتری</th><th scope="col" role="columnheader">تاریخ</th><th scope="col" role="columnheader">وزن</th><th scope="col" role="columnheader">توافق</th><th scope="col" role="columnheader">مانده</th><th scope="col" role="columnheader">آب‌شده</th></tr></thead>
+  <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">معامله</th><th scope="col" role="columnheader">مشتری</th><th scope="col" role="columnheader">تاریخ</th><th scope="col" role="columnheader">وزن</th><th scope="col" role="columnheader">توافق</th><th scope="col" role="columnheader">مانده</th><th scope="col" role="columnheader">سود / زیان</th></tr></thead>
   <tbody role="rowgroup">{% for row in rows %}<tr role="row">
     <td role="cell" data-label="معامله"><a class="text-link" href="{% url 'accounting:trade' row.code %}"><bdi>{{ row.code }}</bdi></a><br>{{ row.get_direction_display }}</td>
     <td role="cell" data-label="مشتری">{{ row.customer_name }}{% if row.customer_phone %}<br><bdi>{{ row.customer_phone|fa }}</bdi>{% endif %}</td>
     <td role="cell" data-label="تاریخ">{{ row.event_at|jalali }}<br><bdi>{{ row.event_at|minute }}</bdi></td>
-    <td role="cell" data-label="وزن">{{ row.current_weight|grams }} گرم<br>{{ row.current_weight|toman }} سوت</td>
-    <td role="cell" data-label="توافق">{{ row.current_agreed|toman }} تومان</td>
-    <td role="cell" data-label="مانده">{% if row.balance > 0 %}دریافتنی{% elif row.balance < 0 %}پرداختنی{% else %}تسویه شده{% endif %}<br><bdi>{{ row.balance|toman }}</bdi> تومان</td>
-    <td role="cell" data-label="آب‌شده">{% if row.returned %}برگشت خورده{% elif row.result_kind == 'matched' %}تکمیل آب‌شده{% elif row.result_kind == 'mixed' %}تکمیل با اختلاف نقدی{% else %}در انتظار تکمیل آب‌شده{% endif %}</td>
+    <td role="cell" data-label="وزن">{% if row.returned %}{{ row.weight|grams }}{% else %}{{ row.current_weight|grams }}{% endif %} گرم</td>
+    <td role="cell" data-label="توافق">{% if row.returned %}{{ row.agreed|toman }}{% else %}{{ row.current_agreed|toman }}{% endif %} تومان</td>
+    <td role="cell" data-label="مانده">{% if row.balance > 0 %}دریافتنی{% elif row.balance < 0 %}پرداختنی{% else %}تسویه شده{% endif %}<br><bdi>{{ row.balance|absolute|toman }}</bdi> تومان</td>
+    <td role="cell" data-label="سود / زیان">{% if row.returned %}ثبت معکوس{% elif row.result_kind %}<bdi>{{ row.result_sots|toman }}</bdi> سوت{% else %}در انتظار تکمیل آب‌شده{% endif %}</td>
   </tr>{% empty %}<tr role="row"><td colspan="7" role="cell">معامله‌ای پیدا نشد.</td></tr>{% endfor %}</tbody>
 </table></div>

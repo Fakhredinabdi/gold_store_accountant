@@ -68,9 +68,17 @@ docker compose --env-file .deploy/demo-default.env --project-name ganjineh-demo-
 
 ## Accounting
 
-The primary manager opens **حسابداری → تنظیمات → ثبت افتتاحیه و فعال‌سازی** and supplies the effective Tehran date and time, physical and app gold in grams, each customer's signed opening balance in tomans, and the first valuation rate. Positive customer balances are receivables. Negative balances are payables. Create a customer profile first if it does not exist. Activation enables ledger posting from checkout.
+### شروع روز اول
 
-The trade records the agreement, cash installments, and actual app executions. The main manager can correct an entry, approve a trade-specific photo exception or intentional cash difference, and temporarily reopen a closed business day. Customers can settle an opening balance from their statement. Each trade has a private evidence archive and a link in the Excel export.
+۱. از «حسابداری» وارد «ثبت موجودی اول دوره» شوید. وزن کل طلای فیزیکی و آب‌شده را پیش از اولین معامله، همراه با قیمت هر گرم وارد کنید. اگر چند روز قبل را هم وارد می‌کنید، تاریخ شروع و موجودی ابتدای همان روز را بنویسید. مدیر تا پایان روز بعد از راه‌اندازی برای ورود اولیه فرصت دارد و می‌تواند در تنظیمات زودتر آن را تمام کند.
+
+۲. در «ثبت معامله»، خرید از مشتری یا فروش به مشتری را انتخاب کنید. نام و تلفن، وزن طلا، مبلغ واقعی توافق به تومان و وزن خرید یا فروش انجام‌شده در اپ آب‌شده را وارد کنید. عکس جنس و فاکتور را انتخاب کنید. فقط پس از جابه‌جایی پول، تیک تسویه را بزنید. مشتریان و معامله‌های این دفتر مستقل از انبار هستند.
+
+۳. برای پرداخت یا دریافت بعدی از «در انتظار تسویه» روی «ثبت تسویه» بزنید. این دکمه جابه‌جایی واقعی پول را ثبت می‌کند. سود خرید برابر وزن دریافتی منهای وزن فروخته‌شده در اپ است. سود فروش برابر وزن خریده‌شده در اپ منهای وزن تحویلی است. هر گرم هزار سوت است.
+
+۴. «دفتر طلا» سود امروز و دارایی را نشان می‌دهد. با «ثبت قیمت هر گرم» ارزش تومانی را به‌روز کنید. در «معامله‌ها» بازه را انتخاب و «دریافت اکسل» را بزنید. کد هر معامله در اکسل، صفحهٔ عکس‌ها و تاریخچه را باز می‌کند.
+
+هر روز در پایان فردای آن روز به وقت تهران بسته می‌شود. برای اشتباه، مدیر از صفحهٔ همان معامله «ثبت معکوس معامله» را می‌زند. این سند در تاریخ ثبت خود، اثر طلا، سود و ثبت‌های تسویه را خنثی می‌کند. اصل و دلیل اصلاح باقی می‌مانند. برای ثبت درست، معاملهٔ تازه‌ای وارد کنید.
 
 ## Backup and restore
 

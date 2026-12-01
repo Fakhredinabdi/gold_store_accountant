@@ -5,29 +5,25 @@
 </div>
 <div class="ledger-stack">
 <section class="panel simple-panel">
-  <h2>توافق و مانده</h2>
+  <h2>{{ trade.customer_name }} · <a class="text-link" href="{% url 'accounting:statement' trade.customer.public_id %}">حساب مشتری</a></h2>
   <dl class="ledger-summary">
-    <dt>مشتری</dt><dd><a class="text-link" href="{% url 'accounting:statement' trade.customer.public_id %}">{{ trade.customer_name }}</a> · <bdi>{{ trade.customer_phone|fa }}</bdi></dd>
-    <dt>وزن</dt><dd>{{ trade.current_weight|grams }} گرم · {{ trade.current_weight|toman }} سوت</dd>
-    <dt>برآورد</dt><dd>{{ trade.current_quote|toman }} تومان</dd>
-    <dt>توافق</dt><dd>{{ trade.current_agreed|toman }} تومان</dd>
-    <dt>تسویه</dt><dd>{% if trade.balance > 0 %}دریافتنی{% if trade.cash_total %} · تسویهٔ جزئی{% endif %}{% elif trade.balance < 0 %}{% if trade.returned %}بازپرداخت به مشتری{% else %}پرداختنی{% if trade.cash_total %} · تسویهٔ جزئی{% endif %}{% endif %}{% else %}تسویه شده{% endif %} · <bdi>{{ trade.balance|toman }}</bdi> تومان</dd>
-    <dt>آب‌شده</dt><dd>{{ app_status }}</dd>
-    {% if trade.result_kind %}<dt>نتیجهٔ طلا</dt><dd><bdi>{{ trade.result_sots|toman }}</bdi> سوت</dd><dt>اختلاف نقدی</dt><dd><bdi>{{ trade.result_residual|toman }}</bdi> تومان</dd>{% endif %}
-    <dt>زمان ثبت</dt><dd>{{ trade.recorded_at|jalali }} · {{ trade.recorded_at|minute }}</dd>
+    <dt>شماره تماس</dt><dd><bdi>{{ trade.customer_phone|fa }}</bdi></dd>
+    <dt>وزن طلای معامله</dt><dd>{% if trade.returned %}{{ trade.weight|grams }}{% else %}{{ trade.current_weight|grams }}{% endif %} گرم</dd>
+    <dt>{% if trade.direction == 'sale' %}خرید در{% else %}فروش در{% endif %} اپ آب‌شده</dt><dd>{{ trade.app_weight|grams }} گرم</dd>
+    <dt>مبلغ واقعی معامله</dt><dd>{% if trade.returned %}{{ trade.agreed|toman }}{% else %}{{ trade.current_agreed|toman }}{% endif %} تومان</dd>
+    <dt>سود یا زیان</dt><dd>{% if trade.returned %}اثر معامله با ثبت معکوس خنثی شد{% elif trade.result_kind %}<bdi>{{ trade.result_sots|toman }}</bdi> سوت{% else %}در انتظار تکمیل آب‌شده{% endif %}</dd>
+    <dt>حساب مشتری</dt><dd>{% if trade.balance > 0 %}دریافتنی · {{ trade.balance|toman }} تومان{% elif trade.balance < 0 %}پرداختنی · {{ trade.balance|absolute|toman }} تومان{% elif trade.returned %}بسته شد{% else %}{% if trade.direction == 'sale' %}از مشتری دریافت شد{% else %}به مشتری پرداخت شد{% endif %}{% endif %}</dd>
   </dl>
   <div class="actions">
-    {% if ledger_post and trade.balance %}<a class="button primary" href="{% url 'accounting:action' trade.code 'payment' %}">ثبت تسویه</a>{% endif %}
-    {% if ledger_post and not trade.returned and not trade.result_kind %}<a class="button secondary" href="{% url 'accounting:action' trade.code 'execution' %}">ثبت اجرای آب‌شده</a>{% endif %}
-    {% if ledger_owner and not trade.returned %}
-      {% if not trade.receipt_id %}<a class="button secondary" href="{% url 'accounting:action' trade.code 'correction' %}">اصلاح معامله</a>{% endif %}
-      {% if not trade.result_kind %}<a class="button secondary" href="{% url 'accounting:action' trade.code 'mixed' %}">بستن با اختلاف نقدی</a>{% endif %}
-    {% endif %}
+    {% if ledger_post and trade.balance %}<a class="button primary" href="{% url 'accounting:action' trade.code 'payment' %}">{% if trade.balance > 0 %}تأیید دریافت از مشتری{% else %}تأیید پرداخت به مشتری{% endif %}</a>{% endif %}
+    {% if ledger_owner and not trade.returned %}<a class="button secondary" href="{% url 'accounting:action' trade.code 'reverse' %}">ثبت معکوس معامله</a>{% endif %}
   </div>
 </section>
+{% if ledger_photos %}<section class="panel simple-panel"><h2>عکس جنس و فاکتور</h2>{% if trade.photo_waiver %}<p>{{ trade.photo_waiver }}</p>{% endif %}{% include 'accounting/photo_grid.html' with code=trade.code %}</section>{% endif %}
+<details class="panel simple-panel"><summary>تاریخچهٔ ثبت و تسویه</summary>
 <section class="panel simple-panel">
   <h2>گردش حساب مشتری</h2>
-  {% for row in entries %}<div class="list-row"><span>{{ row.get_kind_display }} {{ row.get_method_display }}</span><bdi>{{ row.tomans|toman }} تومان</bdi><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><span>{{ row.actor_name }}</span></div>{% endfor %}
+  {% for row in entries %}<div class="list-row"><span>{% if row.reverses_id %}ثبت معکوس{% elif row.kind == "cash" %}{% if row.tomans > 0 %}پرداخت به مشتری{% else %}دریافت از مشتری{% endif %}{% else %}{{ row.get_kind_display }}{% endif %}</span><bdi>{{ row.tomans|toman }} تومان</bdi><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><span>{{ row.actor_name }}</span></div>{% endfor %}
   <h2>اجراهای آب‌شده</h2>
   {% for row in executions %}<div class="list-row"><span>{{ row.weight|grams }} گرم · {{ row.weight|toman }} سوت</span><span>{{ row.tomans|toman }} تومان</span><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><span>{{ row.actor_name }}</span></div>{% empty %}<p>اجرایی ثبت نشده است.</p>{% endfor %}
 </section>
@@ -37,6 +33,5 @@
   {% for row in corrections %}<div class="list-row"><bdi>{{ row.code }}</bdi><span>{{ row.reason }}</span><span>{{ row.actor_name }}</span><span>ثبت در {{ row.recorded_at|jalali }} · {{ row.recorded_at|minute }}</span></div>{% endfor %}
   {% for row in results %}<div class="list-row"><span>{% if row.reverses_id %}برگشت نتیجه{% else %}{{ row.get_kind_display }}{% endif %}</span><bdi>{{ row.sots|toman }} سوت · {{ row.residual|toman }} تومان</bdi><span>{{ row.event_at|jalali }} · {{ row.event_at|minute }}</span><span>{{ row.reason }}</span></div>{% endfor %}
 </section>
-{% if ledger_photos %}<section class="panel simple-panel"><h2>عکس‌های معامله</h2>{% if trade.photo_waiver %}<p>دلیل استثنا · {{ trade.photo_waiver }}</p>{% endif %}{% include 'accounting/photo_grid.html' with code=trade.code %}</section>{% endif %}
-</div>
+</details></div>
 {% endblock %}

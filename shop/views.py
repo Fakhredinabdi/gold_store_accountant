@@ -17,8 +17,6 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
 from accounting.access import allowed, audit, is_owner, owner_id, require
-from accounting.forms import EvidenceForm
-from accounting.models import Activation
 
 from . import services
 from .forms import (
@@ -27,7 +25,7 @@ from .forms import (
 )
 from .models import Category, Customer, Location, Observation, Piece, Receipt, Stocktake
 from .photos import render_photo
-from .presentation import TEHRAN, digits, jalali_date, key, local_minute, manager
+from .presentation import digits, jalali_date, key, local_minute, manager
 from .query import inventory_queryset, location_queryset, numeric_id, receipt_queryset
 
 
@@ -390,8 +388,6 @@ def checkout_seed(raw):
 def checkout(request):
     now = timezone.now()
     seed = []
-    ledger_active = Activation.objects.exists()
-    evidence = EvidenceForm(request.POST if request.method == "POST" else None)
     if request.method == "POST":
         try:
             request_key = uuid.UUID(request.POST.get("request_key", ""))
@@ -402,11 +398,9 @@ def checkout(request):
             if existing:
                 return redirect("receipt", pk=existing.pk)
         form = CheckoutForm(request.POST)
-        if form.is_valid() and (not ledger_active or evidence.is_valid()):
+        if form.is_valid():
             try:
-                receipt = services.confirm_sale(
-                    form.cleaned_data, request.user, evidence.posting_extras() if ledger_active else None,
-                )
+                receipt = services.confirm_sale(form.cleaned_data, request.user)
             except ValidationError as error:
                 form.add_error(None, error)
             else:
@@ -416,10 +410,10 @@ def checkout(request):
     else:
         form = CheckoutForm(initial={
             "request_key": uuid.uuid4(), "selection": "[]",
-            "purchase_date": jalali_date(now), "purchase_time": now.astimezone(TEHRAN).strftime("%H:%M:%S") if ledger_active else local_minute(now),
+            "purchase_date": jalali_date(now), "purchase_time": local_minute(now),
         })
     return render(request, "shop/checkout.html", {
-        "form": form, "seed": seed, "ledger_active": ledger_active, "evidence": evidence, "initial_code": request.GET.get("code", "")[:40],
+        "form": form, "seed": seed, "initial_code": request.GET.get("code", "")[:40],
     })
 
 

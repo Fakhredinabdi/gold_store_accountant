@@ -8,10 +8,9 @@ from django.contrib.auth import get_user_model, password_validation
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from shop.forms import JalaliDateField, NationalID, PersianDecimal, PhotoField
-from shop.models import Customer
-from shop.presentation import TEHRAN, digits, jalali_date
-from .models import CustomerEntry, Direction
+from shop.forms import JalaliDateField, PersianDecimal, PhotoField
+from shop.presentation import TEHRAN, digits
+from .models import Customer, CustomerEntry, Direction
 from .services import normalized_phone, sots
 
 
@@ -51,15 +50,36 @@ class RequestForm(DatedForm):
     request_key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
 
 
-class EvidenceForm(forms.Form):
+class BusinessDateForm(forms.Form):
+    day = JalaliDateField(label="تاریخ معامله", required=False)
+
+    def event_time(self):
+        day = self.cleaned_data["day"]
+        now = timezone.localtime(timezone.now(), TEHRAN)
+        if day is None or day == now.date():
+            return now
+        return datetime.combine(day, datetime.min.time(), tzinfo=TEHRAN)
+
+
+class ContactForm(forms.Form):
+    full_name = forms.CharField(label="نام و نام خانوادگی مشتری", max_length=150)
+    phone = forms.CharField(label="شماره تماس", max_length=20, widget=forms.TextInput(
+        attrs={"dir": "ltr", "inputmode": "tel"},
+    ))
+
+    def clean_phone(self):
+        return normalized_phone(self.cleaned_data["phone"])
+
+
+class TradeForm(BusinessDateForm, ContactForm):
+    request_key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
+    direction = forms.ChoiceField(label="نوع معامله", choices=Direction.choices, widget=forms.RadioSelect)
+    weight = grams("وزن طلای معامله (گرم)")
+    app_weight = grams("وزن معامله در اپ آب‌شده (گرم)")
+    agreed = money("مبلغ واقعی توافق با مشتری (تومان)", minimum=1)
+    paid = forms.BooleanField(label="تسویه با مشتری انجام شد", required=False)
     uploads = forms.CharField(required=False, widget=forms.HiddenInput, max_length=1500)
-    waiver = forms.CharField(label="دلیل استثنای عکس", required=False, max_length=300)
-    payment_amount = money("تسویهٔ تأییدشده (تومان)", required=False, minimum=1)
-    payment_method = forms.ChoiceField(
-        label="روش تسویه", required=False, choices=[("", "انتخاب روش"), *CustomerEntry.Method.choices],
-    )
-    app_weight = grams("وزن اجرای آب‌شده (گرم)", required=False)
-    app_amount = money("مبلغ خالص اجرای آب‌شده (تومان)", required=False, minimum=1)
+    waiver = forms.CharField(label="دلیل نداشتن عکس قدیمی", required=False, max_length=300)
 
     def clean_uploads(self):
         try:
@@ -67,46 +87,13 @@ class EvidenceForm(forms.Form):
         except ValueError as error:
             raise ValidationError("شناسهٔ عکس معتبر نیست.") from error
 
-    def clean(self):
-        data = super().clean()
-        amount, method = data.get("payment_amount"), data.get("payment_method")
-        weight, app_amount = data.get("app_weight"), data.get("app_amount")
-        if bool(amount) != bool(method):
-            self.add_error("payment_amount", "مبلغ و روش تسویه را با هم وارد کنید.")
-        if bool(weight) != bool(app_amount):
-            self.add_error("app_weight", "وزن و مبلغ اجرای آب‌شده را با هم وارد کنید.")
-        return data
 
-    def posting_extras(self):
-        data = self.cleaned_data
-        return dict(
-            uploads=data["uploads"], waiver=data["waiver"],
-            payment={"amount": data["payment_amount"], "method": data["payment_method"]} if data["payment_amount"] else None,
-            execution={"weight": sots(data["app_weight"]), "amount": data["app_amount"]} if data["app_weight"] else None,
-        )
+class ConfirmForm(forms.Form):
+    request_key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid4)
 
 
-class TradeForm(RequestForm, EvidenceForm):
-    direction = forms.ChoiceField(label="نوع معامله", choices=Direction.choices)
-    customer = forms.ModelChoiceField(
-        queryset=Customer.objects.all(), to_field_name="public_id", required=False,
-        widget=forms.HiddenInput,
-    )
-    full_name = forms.CharField(label="نام مشتری جدید", required=False, max_length=150)
-    phone = forms.CharField(label="تلفن مشتری جدید", required=False, max_length=20, widget=forms.TextInput(
-        attrs={"dir": "ltr", "inputmode": "tel"},
-    ))
-    national_id = NationalID(label="کد ملی مشتری جدید", required=False, max_length=10)
-    weight = grams("وزن معادل ۱۸ عیار (گرم)")
-    rate = money("نرخ هر گرم طلای ۱۸ عیار (تومان)", minimum=1)
-    agreed = money("مبلغ توافق‌شده (تومان)")
-
-    @property
-    def evidence_fields(self):
-        return [self[name] for name in EvidenceForm.base_fields]
-
-    def clean_phone(self):
-        return normalized_phone(self.cleaned_data["phone"])
+class ReverseForm(ConfirmForm):
+    reason = forms.CharField(label="دلیل ثبت معکوس", max_length=300)
 
 
 class UploadForm(forms.Form):
@@ -118,32 +105,14 @@ class PaymentForm(RequestForm):
     method = forms.ChoiceField(label="روش پرداخت", choices=CustomerEntry.Method.choices)
 
 
-class ExecutionForm(RequestForm):
-    weight = grams("وزن اجرای آب‌شده (گرم)")
-    amount = money("مبلغ خالص (تومان)", minimum=1)
-
-
-class ReasonForm(DatedForm):
-    reason = forms.CharField(label="دلیل", max_length=300, widget=forms.Textarea(attrs={"rows": 2}))
-
-
-class CorrectionForm(RequestForm, ReasonForm):
-    weight = grams("وزن درست (گرم)")
-    agreed = money("مبلغ توافق درست (تومان)")
-
-
-class ReopenForm(forms.Form):
-    day = JalaliDateField(label="روز حسابداری (شمسی)")
-    reason = forms.CharField(label="دلیل بازگشایی", max_length=300, widget=forms.Textarea(attrs={"rows": 2}))
-
-
-class RateForm(DatedForm):
-    rate = money("نرخ هر گرم طلای ۱۸ عیار (تومان)", minimum=1)
+class RateForm(forms.Form):
+    rate = money("قیمت فعلی هر گرم طلای ۱۸ عیار (تومان)", minimum=1)
 
 
 class ActivationForm(RateForm):
-    physical = grams("طلای فیزیکی افتتاحیه (گرم)", minimum="0")
-    app = grams("طلای آب‌شده افتتاحیه (گرم)", minimum="0")
+    day = JalaliDateField(label="اولین روز دفتر (شمسی)", required=False,
+                          help_text="برای شروع از امروز خالی بگذارید. برای ورود حساب‌های قبلی، اولین روز آن‌ها را بنویسید.")
+    physical = grams("کل طلای شما پیش از اولین معامله (فیزیکی و آب‌شده، به گرم)", minimum="0")
     balances = forms.CharField(label="مانده‌های افتتاحیهٔ مشتریان", widget=forms.HiddenInput, required=False, max_length=120000)
 
     def clean_balances(self):

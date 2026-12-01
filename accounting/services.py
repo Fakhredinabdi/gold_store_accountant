@@ -8,12 +8,11 @@ from django.db import connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
-from shop.models import Customer, Receipt
 from shop.presentation import TEHRAN, digits
 from .access import actor_name, allowed, audit, is_owner
 from .models import (
-    Activation, AppExecution, CodeCounter, Correction, CustomerEntry, Direction, Evidence,
-    Gold, Rate, Reopening, Result, Trade, Upload,
+    Activation, AppExecution, Audit, Customer, CodeCounter, Correction, CustomerEntry, Direction, Evidence,
+    Gold, Rate, Result, Trade, Upload,
 )
 
 
@@ -65,7 +64,26 @@ def identify_code(prefix, event_at):
     return code
 
 
-def assert_event(event_at, *, at_least=None, now=None):
+def initial_import_open(opening, now):
+    if not opening:
+        return False
+    started = business_day(opening.recorded_at)
+    return (
+        business_day(opening.event_at) < started
+        and now < midnight(started + timedelta(days=2))
+        and not Audit.objects.filter(action="initial_import_closed").exists()
+    )
+
+
+@transaction.atomic
+def finish_import(actor):
+    require_owner(actor)
+    lock_ledger()
+    if initial_import_open(Activation.objects.first(), timezone.now()):
+        audit("initial_import_closed", actor)
+
+
+def assert_event(event_at, *, at_least=None, now=None, actor=None):
     now = now or timezone.now()
     opening = Activation.objects.first()
     if not opening:
@@ -73,10 +91,10 @@ def assert_event(event_at, *, at_least=None, now=None):
     day = business_day(event_at)
     if event_at > now or event_at < opening.event_at or (at_least and event_at < at_least):
         raise ValidationError("زمان رویداد باید از زمان افتتاحیه و رویداد مرتبط تا اکنون باشد.")
-    if now >= midnight(day + timedelta(days=2)) and not Reopening.objects.filter(
-        day=day, event_at__lte=now, expires_at__gt=now,
-    ).exists():
-        raise ValidationError("روز حسابداری بسته است.")
+    if now >= midnight(day + timedelta(days=2)):
+        if not (actor and is_owner(actor) and day < business_day(opening.recorded_at)
+                and initial_import_open(opening, now)):
+            raise ValidationError("روز حسابداری بسته است.")
     return opening
 
 
@@ -93,16 +111,12 @@ def require_poster(actor):
 @transaction.atomic
 def activate(*, actor, event_at, physical, app, rate, balances):
     require_owner(actor)
-    # This is the same lock order used during checkout and checkout returns.
-    from shop.services import lock_inventory
-
-    lock_inventory()
     lock_ledger()
     if Activation.objects.exists():
         raise ValidationError("دفتر پیش از این فعال شده است.")
     event_at = event_at.replace(microsecond=0)
-    if event_at > timezone.now() or Receipt.objects.filter(purchased_at__gte=event_at).exists():
-        raise ValidationError("زمان افتتاحیه باید تا اکنون و پس از تمام رسیدهای قبلی باشد.")
+    if event_at > timezone.now():
+        raise ValidationError("تاریخ شروع دفتر نمی‌تواند در آینده باشد.")
     values = event_fields(actor, event_at)
     opening = Activation.objects.create(**values)
     for account, weight in [(Gold.Account.PHYSICAL, physical), (Gold.Account.APP, app)]:
@@ -115,22 +129,6 @@ def activate(*, actor, event_at, physical, app, rate, balances):
     Rate.objects.create(tomans=whole(rate, minimum=1, maximum=10**15), **values)
     audit("activation", actor, cutoff=event_at.isoformat())
     return opening
-
-
-@transaction.atomic
-def reopen(actor, day, reason):
-    require_owner(actor)
-    lock_ledger()
-    now = timezone.now()
-    opening = Activation.objects.first()
-    reason = reason.strip()
-    if not reason or not opening or day < business_day(opening.event_at) or now < midnight(day + timedelta(days=2)):
-        raise ValidationError("یک روز بسته پس از افتتاحیه و دلیل بازگشایی را مشخص کنید.")
-    row = Reopening.objects.create(
-        day=day, expires_at=now + timedelta(minutes=30), reason=reason, **event_fields(actor, now),
-    )
-    audit("day_reopened", actor, day=day.isoformat(), reason=reason, expires=row.expires_at.isoformat())
-    return row
 
 
 @transaction.atomic
@@ -186,37 +184,33 @@ def bind_evidence(trade, actor, uploads, waiver):
 @transaction.atomic
 def post_trade(
     *, actor, request_key, event_at, direction, weight, rate, agreed, customer=None,
-    full_name="", phone="", national_id=None, receipt=None, quote=None,
+    full_name="", phone="", quote=None,
     uploads=(), waiver="", payment=None, execution=None,
 ):
-    if receipt is None:
-        require_poster(actor)
-    elif not allowed(actor, "use_checkout", "read_customers", legacy=True):
-        raise PermissionDenied
+    require_poster(actor)
     lock_ledger()
     if existing := Trade.objects.filter(request_key=request_key).first():
-        if existing.receipt_id != (receipt.pk if receipt else None):
-            raise ValidationError("شناسهٔ درخواست معتبر نیست.")
         return same_actor(existing, actor)
-    assert_event(event_at)
+    assert_event(event_at, actor=actor)
     if direction not in Direction.values:
         raise ValidationError("نوع معامله معتبر نیست.")
     if customer is None:
         phone = normalized_phone(phone)
         if not full_name.strip() or not phone:
             raise ValidationError("مشتری موجود را انتخاب کنید یا نام و تلفن مشتری جدید را وارد کنید.")
-        if Customer.objects.filter(mobile=phone).exists():
-            raise ValidationError("این شماره در پروندهٔ مشتریان هست. مشتری موردنظر را انتخاب کنید.")
-        if national_id and Customer.objects.filter(national_id=national_id).exists():
-            raise ValidationError("مشتری را از میان پرونده‌های موجود انتخاب کنید.")
-        customer = Customer.objects.create(full_name=full_name, mobile=phone, national_id=national_id or None)
+        matches = Customer.objects.filter(mobile=phone)
+        customer = matches.filter(full_name=full_name.strip()).first()
+        if customer is None and matches.exists():
+            raise ValidationError("این شماره با نام دیگری ثبت شده است. نام و شماره را بررسی کنید.")
+        if customer is None:
+            customer = Customer.objects.create(full_name=full_name.strip(), mobile=phone)
     weight = whole(weight, minimum=1, maximum=10**15)
     rate = whole(rate, minimum=1, maximum=10**15)
     waiver = waiver.strip()
     trade = Trade.objects.create(
-        request_key=request_key, receipt=receipt, direction=direction,
+        request_key=request_key, direction=direction,
         code=identify_code("TR", event_at), customer=customer, customer_name=customer.full_name,
-        customer_phone=customer.mobile, customer_national_id=customer.national_id or "",
+        customer_phone=customer.mobile, customer_national_id="",
         weight=weight, rate=rate, quote=whole(quote if quote is not None else quote_for(weight, rate)),
         agreed=whole(agreed), photo_waiver=waiver, **event_fields(actor, event_at),
     )
@@ -230,29 +224,16 @@ def post_trade(
     return trade
 
 
-def post_checkout(receipt, actor, extras):
-    lock_ledger()
-    if not Activation.objects.exists():
-        audit("receipt_posted", actor, receipt=receipt.pk)
-        return None
-    return post_trade(
-        actor=actor, receipt=receipt, request_key=receipt.request_key, event_at=receipt.purchased_at,
-        customer=receipt.customer, direction=Direction.SALE,
-        weight=sots(sum(line.net_weight for line in receipt.lines.all())),
-        rate=receipt.gram_rate, quote=receipt.estimate, agreed=receipt.final_amount, **extras,
-    )
-
-
 def _settle(actor, trade, request_key, event_at, amount, method, customer=None):
     terms = (latest_correction(trade) or trade) if trade else None
-    assert_event(event_at, at_least=terms.event_at if terms else None)
+    assert_event(event_at, at_least=terms.event_at if terms else None, actor=actor)
     rows = CustomerEntry.objects.filter(trade=trade, customer=trade.customer if trade else customer)
     # A backdated payment must fit both the historical balance and today's remaining balance.
     balance = total(rows, "tomans")
     then = total(rows.filter(event_at__lte=event_at), "tomans")
     if method not in CustomerEntry.Method.values or not balance or not then or (balance > 0) != (then > 0):
         raise ValidationError("برای این زمان ماندهٔ قابل تسویه وجود ندارد.")
-    amount = whole(amount, minimum=1)
+    amount = whole(abs(balance) if amount is None else amount, minimum=1)
     if amount > min(abs(balance), abs(then)):
         raise ValidationError("مبلغ تسویه از مانده بیشتر است.")
     # Keep installments chronological within their obligation. Otherwise a past-dated
@@ -303,7 +284,7 @@ def recognize(actor, trade, terms, event_at, mixed_reason=""):
 
 def _execute(actor, trade, request_key, event_at, weight, amount):
     terms = latest_correction(trade) or trade
-    assert_event(event_at, at_least=terms.event_at)
+    assert_event(event_at, at_least=terms.event_at, actor=actor)
     if getattr(terms, "is_return", False) or active_result(trade):
         raise ValidationError("معامله بسته شده است.")
     if trade.executions.filter(event_at__gt=event_at).exists():
@@ -370,8 +351,6 @@ def correct(actor, trade, request_key, event_at, reason, *, weight=None, agreed=
     reason = reason.strip()
     if not reason or getattr(terms, "is_return", False):
         raise ValidationError("برای اصلاح معاملهٔ فعال دلیل وارد کنید.")
-    if (returning and not trade.receipt_id) or (trade.receipt_id and not returning):
-        raise ValidationError("تغییر رسید باید از صفحهٔ برگشت فروش انجام شود.")
     if not returning:
         weight = whole(weight, minimum=1, maximum=10**15)
         agreed = whole(agreed)
@@ -397,6 +376,14 @@ def correct(actor, trade, request_key, event_at, reason, *, weight=None, agreed=
             trade=trade, kind=result.kind, sots=-result.sots, residual=-result.residual, reverses=result,
             reason=reason, **values,
         )
+    if returning:
+        for entry in trade.gold_entries.filter(account=Gold.Account.APP, reverses__isnull=True, reversal__isnull=True):
+            Gold.objects.create(trade=trade, correction=correction, sots=-entry.sots, account=entry.account,
+                                reverses=entry, **values)
+        for entry in trade.customer_entries.filter(kind=CustomerEntry.Kind.CASH, reverses__isnull=True, reversal__isnull=True):
+            CustomerEntry.objects.create(trade=trade, customer=trade.customer, correction=correction,
+                                         kind=CustomerEntry.Kind.REVERSAL, reverses=entry,
+                                         tomans=-entry.tomans, **values)
     if not returning:
         post_terms(trade, correction, values, correction)
         if trade.executions.exists():

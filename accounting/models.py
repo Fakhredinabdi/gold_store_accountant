@@ -63,11 +63,24 @@ class Direction(models.TextChoices):
     PURCHASE = "purchase", "خرید از مشتری"
 
 
+class Customer(models.Model):
+    created_at = models.DateTimeField(db_default=Now())
+    public_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    full_name = models.CharField(max_length=150)
+    mobile = models.CharField(max_length=20, db_index=True)
+
+    class Meta:
+        ordering = ["full_name", "pk"]
+
+    def __str__(self):
+        return self.full_name
+
+
 class Trade(Event):
     code = models.CharField(max_length=30, unique=True)
     request_key = models.UUIDField(unique=True, editable=False)
     receipt = models.OneToOneField("shop.Receipt", null=True, on_delete=models.PROTECT, related_name="ledger_trade")
-    customer = models.ForeignKey("shop.Customer", on_delete=models.PROTECT, related_name="ledger_trades")
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="ledger_trades")
     customer_name = models.CharField(max_length=150)
     customer_phone = models.CharField(max_length=20, blank=True)
     customer_national_id = models.CharField(max_length=10, blank=True)
@@ -124,7 +137,7 @@ class CustomerEntry(Event):
         TRANSFER = "transfer", "انتقال بانکی"
         OTHER = "other", "سایر"
 
-    customer = models.ForeignKey("shop.Customer", on_delete=models.PROTECT, related_name="ledger_entries")
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="ledger_entries")
     trade = models.ForeignKey(Trade, null=True, on_delete=models.PROTECT, related_name="customer_entries")
     correction = models.ForeignKey(Correction, null=True, on_delete=models.PROTECT)
     reverses = models.OneToOneField("self", null=True, on_delete=models.PROTECT, related_name="reversal")

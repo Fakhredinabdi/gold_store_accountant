@@ -6,9 +6,8 @@ from django.db.models import BigIntegerField, DecimalField, OuterRef, Q, Subquer
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
-from shop.models import Customer
 from shop.presentation import digits
-from .models import Activation, Correction, CustomerEntry, Direction, Gold, Rate, Result, Trade
+from .models import Activation, AppExecution, Correction, Customer, CustomerEntry, Direction, Gold, Rate, Result, Trade
 from .services import business_day, midnight, quote_for, sots, total
 
 
@@ -53,7 +52,9 @@ def trades(data, start, end):
         Q(reversal__isnull=True) | Q(reversal__event_at__gte=end),
     )
     entries = CustomerEntry.objects.filter(trade=OuterRef("pk"), event_at__lt=end)
+    executions = AppExecution.objects.filter(trade=OuterRef("pk"), event_at__lt=end)
     rows = in_range(Trade.objects.all(), start, end).annotate(
+        app_weight=sum_subquery(executions, "trade", "weight"),
         current_weight=Coalesce(Subquery(corrections.values("weight")[:1]), "weight", output_field=BigIntegerField()),
         current_agreed=Coalesce(Subquery(corrections.values("agreed")[:1]), "agreed"),
         current_quote=Coalesce(Subquery(corrections.values("quote")[:1]), "quote"),
@@ -102,7 +103,7 @@ def trades(data, start, end):
 
 def customers(start, end):
     entries = CustomerEntry.objects.filter(customer=OuterRef("pk"), event_at__lt=end)
-    rows = Customer.objects.filter(pk__in=CustomerEntry.objects.filter(event_at__lt=end).values("customer_id"))
+    rows = Customer.objects.filter(Q(created_at__lt=end) | Q(pk__in=CustomerEntry.objects.filter(event_at__lt=end).values("customer_id")))
     return rows.annotate(
         balance=sum_subquery(entries, "customer", "tomans"),
         opening_balance=sum_subquery(entries.filter(event_at__lt=start), "customer", "tomans") if start else Value(0),
@@ -110,8 +111,8 @@ def customers(start, end):
 
 
 def cash(start, end):
-    return in_range(CustomerEntry.objects.filter(kind=CustomerEntry.Kind.CASH), start, end).select_related(
-        "customer", "trade",
+    return in_range(CustomerEntry.objects.filter(Q(kind=CustomerEntry.Kind.CASH) | Q(reverses__kind=CustomerEntry.Kind.CASH)), start, end).select_related(
+        "customer", "trade", "reverses", "correction",
     ).order_by("-event_at", "-pk")
 
 
@@ -123,7 +124,6 @@ def overview(start, end):
     result = in_range(Result.objects.all(), start, end)
     open_accounts = customers(start, end)
     paid = cash(start, end)
-    local_trades = in_range(Trade.objects.all(), start, end)
     period_trades = trades({}, start, end)
     stock = {}
     for account in Gold.Account:
@@ -143,16 +143,17 @@ def overview(start, end):
     )
     payables = sum(-amount for amount in balances.filter(net__lt=0).values_list("net", flat=True))
     receivables = sum(balances.filter(net__gt=0).values_list("net", flat=True))
+    received = Q(kind=CustomerEntry.Kind.CASH, tomans__lt=0) | Q(reverses__kind=CustomerEntry.Kind.CASH, reverses__tomans__lt=0)
     return {
         "active": active, "stock": stock, "gold_total": gold_total, "rate": rate,
         "valuation": quote_for(gold_total, rate.tomans) if rate else None,
         "matched": total(result.filter(kind=Result.Kind.MATCHED), "sots"),
         "mixed": total(mixed, "sots"), "residual": total(mixed, "residual"),
         "receivables": receivables, "payables": payables,
-        "inflow": -total(paid.filter(tomans__lt=0), "tomans"),
-        "outflow": total(paid.filter(tomans__gt=0), "tomans"),
-        "purchase_count": local_trades.filter(direction=Direction.PURCHASE).count(),
-        "sale_count": local_trades.filter(direction=Direction.SALE).count(),
+        "inflow": -total(paid.filter(received), "tomans"),
+        "outflow": total(paid.exclude(received), "tomans"),
+        "purchase_count": period_trades.filter(returned=False, direction=Direction.PURCHASE).count(),
+        "sale_count": period_trades.filter(returned=False, direction=Direction.SALE).count(),
         "sales_total": total(period_trades.filter(direction=Direction.SALE), "current_agreed"),
         "purchases_total": total(period_trades.filter(direction=Direction.PURCHASE), "current_agreed"),
         "pending": trades({"status": "pending"}, None, end).count(),

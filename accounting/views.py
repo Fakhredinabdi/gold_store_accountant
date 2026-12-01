@@ -1,7 +1,8 @@
 import hashlib
-from decimal import Decimal
 from io import BytesIO
+from datetime import timedelta
 
+from django import forms as django_forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model, update_session_auth_hash
 from django.contrib.auth.models import Permission
@@ -11,19 +12,16 @@ from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from PIL import Image, ImageOps
 
-from shop.forms import CustomerForm
-from shop.models import Customer
 from shop.photos import render_photo
 from shop.presentation import digits
 from . import exports, forms, reports, services
 from .access import allowed, audit, require
-from .models import Activation, CustomerEntry, Evidence, Owner, Rate, Reopening, Trade, Upload
+from .models import Activation, Customer, CustomerEntry, Evidence, Owner, Rate, Trade, Upload
 
 
 def page(request, rows):
@@ -42,8 +40,8 @@ def dashboard(request):
     return render(request, "accounting/dashboard.html", {
         **reports.overview(start, end),
         "recent": reports.trades({}, None, end)[:8],
-        "pending_rows": reports.trades({"status": "pending"}, None, end)[:5],
-        "today_cash": reports.cash(start, end)[:5],
+        "due_rows": reports.trades({"status": "due"}, None, end).order_by("event_at", "pk")[:6],
+        "yesterday_at_this_time": timezone.now() - timedelta(hours=24),
     })
 
 
@@ -51,24 +49,32 @@ def dashboard(request):
 @require_http_methods(["GET", "POST"])
 @never_cache
 def new_trade(request):
-    initial = {"rate": Rate.objects.order_by("-event_at", "-pk").values_list("tomans", flat=True).first()}
-    form = forms.TradeForm(request.POST if request.method == "POST" else None, initial=initial)
+    if not Activation.objects.exists():
+        return redirect("accounting:dashboard")
+    form = forms.TradeForm(request.POST if request.method == "POST" else None, initial={"direction": "sale"})
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
+        event_at = form.event_time()
         try:
+            if data["waiver"] and services.business_day(event_at) >= services.business_day(timezone.now()):
+                raise ValidationError("برای معاملهٔ امروز عکس جنس و فاکتور را انتخاب کنید.")
+            amount = data["agreed"]
+            rate = Rate.objects.filter(event_at__lte=event_at).order_by("-event_at", "-pk").first()
             trade = services.post_trade(
-                actor=request.user, request_key=data["request_key"], event_at=data["event_at"],
-                direction=data["direction"], weight=services.sots(data["weight"]), rate=data["rate"],
-                agreed=data["agreed"], customer=data["customer"], full_name=data["full_name"],
-                phone=data["phone"], national_id=data["national_id"], **form.posting_extras(),
+                actor=request.user, request_key=data["request_key"], event_at=event_at,
+                direction=data["direction"], weight=services.sots(data["weight"]),
+                rate=rate.tomans if rate else 0, agreed=amount, full_name=data["full_name"], phone=data["phone"],
+                uploads=data["uploads"], waiver=data["waiver"],
+                payment={"amount": amount, "method": CustomerEntry.Method.OTHER} if data["paid"] else None,
+                execution={"amount": amount, "weight": services.sots(data["app_weight"])},
             )
         except ValidationError as error:
             form.add_error(None, error)
         else:
             messages.success(request, "معامله ثبت شد.")
             return redirect("accounting:trade", code=trade.code)
-    selected = form.cleaned_data.get("customer") if form.is_bound and hasattr(form, "cleaned_data") else None
-    return render(request, "accounting/new.html", {"form": form, "selected": selected})
+    return render(request, "accounting/new.html", {"form": form})
+
 
 
 @require_GET
@@ -92,10 +98,7 @@ def lookup(request):
 @require_POST
 @never_cache
 def upload(request):
-    if not (
-        allowed(request.user, "read_ledger", "post_trade")
-        or allowed(request.user, "use_checkout", "read_customers", legacy=True)
-    ):
+    if not allowed(request.user, "read_ledger", "post_trade"):
         raise PermissionDenied
     form = forms.UploadForm(request.POST, request.FILES)
     if not form.is_valid():
@@ -156,7 +159,7 @@ def trade_detail(request, code):
     start, end = reports.date_window({})
     trade = get_object_or_404(reports.trades({}, start, end).select_related("customer"), code=code.upper())
     return render(request, "accounting/trade.html", {
-        "trade": trade, "app_status": exports.app_status(trade),
+        "trade": trade,
         "photos": trade.evidence.select_related("upload") if allowed(request.user, "read_evidence") else [],
         "entries": trade.customer_entries.order_by("event_at", "pk"),
         "executions": trade.executions.order_by("event_at", "pk"),
@@ -171,35 +174,32 @@ def trade_detail(request, code):
 @never_cache
 def trade_action(request, code, action):
     trade = get_object_or_404(Trade, code=code.upper())
-    actions = {
-        "payment": (forms.PaymentForm, services.settle, "ثبت تسویه"),
-        "execution": (forms.ExecutionForm, services.execute, "ثبت اجرای آب‌شده"),
-        "mixed": (forms.ReasonForm, services.close_mixed, "بستن معامله با اختلاف نقدی"),
-        "correction": (forms.CorrectionForm, services.correct, "اصلاح معامله"),
-    }
-    if action not in actions:
-        raise Http404
-    if action in {"mixed", "correction"}:
-        services.require_owner(request.user)
-    else:
+    balance = services.total(trade.customer_entries.all(), "tomans")
+    if action == "payment":
         services.require_poster(request.user)
-    form_class, service, title = actions[action]
-    terms = services.latest_correction(trade) or trade
-    initial = {"weight": f"{Decimal(terms.weight) / 1000:.3f}", "agreed": terms.agreed}
-    form = form_class(request.POST if request.method == "POST" else None, initial=initial)
+        form_class = forms.ConfirmForm
+        title = "تأیید دریافت از مشتری" if balance > 0 else "تأیید پرداخت به مشتری"
+    elif action == "reverse":
+        services.require_owner(request.user)
+        form_class = forms.ReverseForm
+        title = "ثبت معکوس معامله"
+    else:
+        raise Http404
+    form = form_class(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
-        data = {field: value for field, value in form.cleaned_data.items() if field not in {"day", "clock"}}
-        if "weight" in data:
-            data["weight"] = services.sots(data["weight"])
         try:
-            service(request.user, trade, **data)
+            key = form.cleaned_data["request_key"]
+            if action == "payment":
+                services.settle(request.user, trade, key, timezone.now(), None, CustomerEntry.Method.OTHER)
+            else:
+                services.correct(request.user, trade, key, timezone.now(), form.cleaned_data["reason"], returning=True)
         except ValidationError as error:
             form.add_error(None, error)
         else:
-            messages.success(request, "رویداد ثبت شد.")
+            messages.success(request, "ثبت شد.")
             return redirect("accounting:trade", code=trade.code)
-    balance = services.total(trade.customer_entries.all(), "tomans")
-    return form_page(request, form, title, code=trade.code, balance=balance if action == "payment" else None)
+    return form_page(request, form, title, submit=title, code=trade.code, trade=trade,
+                     balance=balance if action == "payment" else None)
 
 
 @require("read_ledger")
@@ -230,7 +230,12 @@ def report(request, section):
     if section in {"customers", "open"}:
         rows = reports.customers(start, end)
         if section == "open":
-            rows = rows.exclude(balance=0)
+            if data.get("status") == "receivable":
+                rows = rows.filter(balance__gt=0)
+            elif data.get("status") == "payable":
+                rows = rows.filter(balance__lt=0)
+            else:
+                rows = rows.exclude(balance=0)
         if data.get("q"):
             rows = rows.filter(Q(full_name__icontains=data["q"]) | Q(mobile__contains=digits(data["q"])))
         context["page"] = page(request, rows)
@@ -282,7 +287,7 @@ def settings_page(request):
     return render(request, "accounting/settings.html", {
         "active": Activation.objects.first(),
         "accounts": get_user_model().objects.order_by("username"),
-        "reopenings": Reopening.objects.order_by("-event_at")[:10],
+        "import_open": services.initial_import_open(Activation.objects.first(), timezone.now()),
     })
 
 
@@ -293,8 +298,8 @@ def setting_action(request, action):
     fields = {
         "activate": (forms.ActivationForm, "ثبت افتتاحیه و فعال‌سازی"),
         "rate": (forms.RateForm, "ثبت نرخ ارزش‌گذاری"),
-        "reopen": (forms.ReopenForm, "بازگشایی روز حسابداری"),
-        "customer": (CustomerForm, "ثبت پروندهٔ مشتری"),
+        "finish-import": (django_forms.Form, "پایان ورود حساب‌های قبلی"),
+        "customer": (forms.ContactForm, "ثبت پروندهٔ مشتری"),
     }
     if action not in fields:
         raise Http404
@@ -305,17 +310,20 @@ def setting_action(request, action):
         try:
             if action == "activate":
                 services.activate(
-                    actor=request.user, event_at=data["event_at"], physical=int(data["physical"] * 1000),
-                    app=int(data["app"] * 1000), rate=data["rate"], balances=data["balances"],
+                    actor=request.user, event_at=services.midnight(data["day"] or services.business_day(timezone.now())),
+                    physical=int(data["physical"] * 1000),
+                    app=0, rate=data["rate"], balances=data["balances"],
                 )
-            elif action == "reopen":
-                services.reopen(request.user, data["day"], data["reason"])
+            elif action == "finish-import":
+                services.finish_import(request.user)
             elif action == "rate":
-                services.rate_entry(request.user, data["event_at"], data["rate"])
+                services.rate_entry(request.user, timezone.now(), data["rate"])
             else:
                 with transaction.atomic():
                     services.lock_ledger()
-                    customer = Customer.objects.create(**{**data, "national_id": data["national_id"] or None})
+                    if Customer.objects.filter(mobile=data["phone"]).exists():
+                        raise ValidationError("این شماره در دفتر ثبت شده است.")
+                    customer = Customer.objects.create(full_name=data["full_name"], mobile=data["phone"])
                     audit("customer_created", request.user, customer=customer.pk)
         except ValidationError as error:
             form.add_error(None, error)
@@ -323,7 +331,7 @@ def setting_action(request, action):
             form.add_error(None, "شماره ملی قبلاً در پروندهٔ مشتری ثبت شده است.")
         else:
             messages.success(request, "اطلاعات ثبت شد.")
-            return redirect("accounting:settings")
+            return redirect("accounting:dashboard" if action in {"activate", "rate"} else "accounting:settings")
     return form_page(request, form, title, activation=action == "activate")
 
 
