@@ -12,8 +12,9 @@
 </div>
 <div class="detail-layout">
   <section class="panel photo-panel">
-    {% if place.photo %}<img src="{% url 'photo' place.code 'thumb' %}" alt="عکس {{ place.name }}">{% else %}<div class="photo-empty">{% include 'shop/icon.html' with name='image' %}<span>عکس ثبت نشده</span></div>{% endif %}
-    <div class="actions simple-panel"><a class="button secondary" href="{% url 'label' place.code %}">برچسب و QR</a>{% if place.photo %}<a class="button secondary" href="{% url 'photo' place.code 'stamp' %}">دریافت عکس کددار</a>{% endif %}</div>
+    {% if place.photo %}{% include 'shop/photo_link.html' with target=place name=place.name classes='photo-trigger detail-photo' is_location=True %}
+    {% else %}<div class="photo-empty">{% include 'shop/icon.html' with name='image' %}<span>عکس ثبت نشده</span></div>{% endif %}
+    <div class="actions simple-panel"><a class="button secondary" href="{% url 'label' place.code %}">برچسب و QR</a>{% if place.photo %}{% include 'shop/photo_link.html' with target=place name=place.name classes='button secondary' label='عکس با کد محل' labeled=True is_location=True %}{% endif %}</div>
   </section>
   <section class="panel simple-panel">
     <div class="inline-heading"><h2>مشخصات محل</h2>{% if is_manager %}<a class="text-link" href="{% url 'location-edit' place.code %}">ویرایش</a>{% endif %}</div>
@@ -36,6 +37,7 @@
   {% url 'location-export' place.code as workbook_url %}{% url 'location-bundle' place.code as bundle_url %}
   {% include 'shop/piece_exports.html' %}
 </div>
+{% include 'shop/inventory_filters.html' %}
 {% include 'shop/piece_table.html' %}
 </section>
 {% endblock %}

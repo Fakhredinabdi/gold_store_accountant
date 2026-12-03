@@ -80,12 +80,36 @@ document.addEventListener("click", async (event) => {
 
 for (const picker of document.querySelectorAll("[data-photo-pickers]")) {
   const inputs = [...picker.querySelectorAll("input[type=file]")];
+  const preview = picker.querySelector("[data-local-photo]");
+  const image = preview.querySelector("img");
+  const filename = preview.querySelector("[data-local-filename]");
+  let reader;
+  function reset() {
+    if (reader?.readyState === FileReader.LOADING) reader.abort();
+    image.removeAttribute("src");
+    image.hidden = true;
+    preview.hidden = true;
+  }
+  image.addEventListener("load", () => { image.hidden = false; });
+  image.addEventListener("error", () => { image.hidden = true; });
+  preview.querySelector("button").addEventListener("click", () => {
+    const selected = inputs.find(input => input.files.length);
+    inputs.forEach(input => { input.value = ""; });
+    reset();
+    selected?.focus();
+  });
   for (const input of inputs) {
     input.addEventListener("change", () => {
       if (!input.files.length) return;
-      inputs.filter((other) => other !== input).forEach((other) => { other.value = ""; });
+      inputs.filter(other => other !== input).forEach(other => { other.value = ""; });
       const clear = picker.querySelector("input[type=checkbox]");
       if (clear) clear.checked = false;
+      reset();
+      filename.textContent = input.files[0].name;
+      preview.hidden = false;
+      reader = new FileReader();
+      reader.addEventListener("load", event => { image.src = event.target.result; });
+      reader.readAsDataURL(input.files[0]);
     });
   }
 }
@@ -100,4 +124,21 @@ for (const menu of document.querySelectorAll("[data-nav-menu]")) {
             menu.querySelector("summary").focus();
         }
     });
+}
+
+for (const form of document.querySelectorAll("[data-inventory-controls]")) {
+  const sort = form.elements.sort;
+  const submit = form.querySelector("[data-sort-submit]");
+  submit.hidden = true;
+  sort.addEventListener("change", () => form.requestSubmit());
+}
+
+if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+  for (const banner of document.querySelectorAll(".hero-heading > :first-child")) {
+    banner.addEventListener("pointermove", event => {
+      const bounds = banner.getBoundingClientRect();
+      banner.style.setProperty("--reflection", `${(event.clientX - bounds.left) / bounds.width * 100}%`);
+    });
+    banner.addEventListener("pointerleave", () => banner.style.removeProperty("--reflection"));
+  }
 }

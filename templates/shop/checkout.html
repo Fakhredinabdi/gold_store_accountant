@@ -4,8 +4,8 @@
 {% block section %}فروش / ثبت فروش{% endblock %}
 {% block scripts %}<script src="{% static 'shop/checkout.js' %}" defer></script>{% endblock %}
 {% block content %}
-<div class="heading"><div><h1>ثبت فروش</h1><p>قطعه‌ها، نرخ روز و اطلاعات خریدار را وارد کنید.</p></div><a class="button secondary" href="{% url 'sales' %}">فروش‌های ثبت‌شده</a></div>
-<form method="post" id="checkout" data-piece-url="{% url 'checkout-piece' %}" data-buyer-url="{% url 'buyer-lookup' %}" data-initial-code="{{ initial_code }}">
+<div class="heading hero-heading"><div><h1>ثبت فروش</h1><p>قطعه‌ها، نرخ روز و اطلاعات خریدار را وارد کنید.</p></div><a class="button secondary" href="{% url 'sales' %}">فروش‌های ثبت‌شده</a></div>
+<form method="post" id="checkout" data-review-form="sale" data-piece-url="{% url 'checkout-piece' %}" data-buyer-url="{% url 'buyer-lookup' %}" data-initial-code="{{ initial_code }}">
   {% csrf_token %}
   {{ form.request_key }}{{ form.selection }}
   {% if form.errors %}<div class="notice error" role="alert"><strong>فروش ثبت نشد.</strong>
@@ -53,8 +53,9 @@
 
   <div class="checkout-bar">
     <div><span>مبلغ نهایی</span><strong id="sale-total">—</strong></div>
-    <button class="button primary" id="confirm-sale" type="submit" disabled>تأیید و ثبت فروش</button>
+    <button class="button primary" id="confirm-sale" type="submit" disabled>بررسی فروش</button>
   </div>
   <noscript><p class="notice error">برای انتخاب قطعه و محاسبهٔ مبلغ، جاوااسکریپت مرورگر را فعال کنید.</p></noscript>
 </form>
+{% include 'shop/review_dialog.html' with review_title='بررسی نهایی فروش' confirm_label='تأیید و ثبت فروش' %}
 {% endblock %}

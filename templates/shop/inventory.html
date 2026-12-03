@@ -3,26 +3,22 @@
 {% block section %}موجودی فروشگاه{% endblock %}
 {% block global_search %}{% endblock %}
 {% block content %}
-<div class="heading">
-  <div><h1>موجودی فروشگاه</h1><p>قطعه‌ها را پیدا کنید و محل و وضعیت هر کدام را ببینید.</p></div>
+<div class="heading hero-heading">
+  <div><span class="page-crumb">فروشگاه / موجودی</span><h1>موجودی فروشگاه</h1></div>
   <div class="actions">
     {% if is_manager and categories %}<a class="button secondary" href="{% url 'category-create' %}">ساخت دسته</a>{% endif %}
     {% if categories %}<a class="button primary" href="{% url 'piece-create' %}">{% include 'shop/icon.html' with name='plus' %} ثبت قطعه</a>{% endif %}
   </div>
 </div>
-<section class="search-panel" aria-label="جست‌وجو">
-  <form method="get" action="{% url 'search' %}" class="search-row" role="search">
-    <label class="search-input">
-      {% include 'shop/icon.html' with name='search' %}
-      <span class="sr-only">کد قطعه یا محل</span>
-      <input id="inventory-search" name="q" placeholder="کد یا نام قطعه و محل را وارد کنید" dir="auto" autocomplete="off"
-        hx-get="{% url 'search-hints' %}" hx-trigger="input changed delay:250ms" hx-target="#search-hints" hx-sync="this:replace">
-    </label>
-    {% include 'shop/scanbutton.html' with target='inventory-search' submit_scan=True %}
-    <button class="button primary" type="submit">جست‌وجو</button>
-  </form>
-  <div id="search-hints" aria-live="polite"></div>
-</section>
+{% if categories %}
+<div class="metrics inventory-metrics">
+  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='box' %}</span><div><span>قطعهٔ موجود</span><strong>{{ stats.in_stock|fa }}</strong></div></div>
+  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='weight' %}</span><div><span>وزن خالص موجودی</span><strong>{{ stats.weight|default_if_none:0|weight }} <small>گرم</small></strong></div></div>
+  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='pin' %}</span><div><span>محل نگهداری</span><strong>{{ location_count|fa }}</strong></div></div>
+  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='bag' %}</span><div><span>قطعهٔ فروخته شده</span><strong>{{ stats.sold|fa }}</strong></div></div>
+</div>
+{% endif %}
+{% include 'shop/inventory_search.html' %}
 {% if not categories %}
 <div class="panel empty start-empty">
   <span class="empty-icon">{% include 'shop/icon.html' with name='gem' %}</span>
@@ -32,18 +28,12 @@
   {% else %}<p>مدیر فروشگاه می‌تواند دستهٔ اول را بسازد.</p>{% endif %}
 </div>
 {% else %}
-<div class="metrics">
-  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='box' %}</span><div><span>قطعهٔ موجود</span><strong>{{ stats.in_stock|fa }}</strong></div></div>
-  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='weight' %}</span><div><span>وزن خالص موجودی</span><strong>{{ stats.weight|default_if_none:0|weight }} <small>گرم</small></strong></div></div>
-  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='pin' %}</span><div><span>محل نگهداری</span><strong>{{ location_count|fa }}</strong></div></div>
-  <div class="metric"><span class="metric-icon">{% include 'shop/icon.html' with name='bag' %}</span><div><span>قطعهٔ فروخته شده</span><strong>{{ stats.sold|fa }}</strong></div></div>
-</div>
+{% include 'shop/inventory_filters.html' %}
 <section class="panel">
   <div class="panel-heading"><div><h2>قطعه‌ها</h2><span class="muted">{{ page.paginator.count|fa }} نتیجه</span></div>
     {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
     {% include 'shop/piece_exports.html' %}
   </div>
-  {% include 'shop/inventory_filters.html' %}
   {% include 'shop/piece_table.html' with pieces=page.object_list %}
   {% include 'shop/pagination.html' %}
 </section>

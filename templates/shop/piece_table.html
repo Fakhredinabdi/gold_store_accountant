@@ -1,25 +1,25 @@
 {% load shop_ui %}
 {% if pieces %}
-<div class="table-wrap">
-<table class="piece-table">
-  <thead><tr><th scope="col">قطعه</th><th scope="col">دسته</th><th scope="col">وزن خالص</th><th scope="col">محل فعلی</th><th scope="col">وضعیت</th><th scope="col"><span class="sr-only">جزئیات</span></th></tr></thead>
-  <tbody>
+<ul class="piece-table piece-gallery" aria-label="قطعه‌ها">
   {% for piece in pieces %}
-  <tr>
-    <td><a class="piece-link" href="{% url 'piece' piece.code %}">
-      {% if piece.photo %}<img class="thumb" src="{% url 'photo' piece.code 'thumb' %}" alt="" loading="lazy">
-      {% else %}<span class="thumb placeholder">{% include 'shop/icon.html' with name='gem' %}</span>{% endif %}
-      <span><strong>{{ piece.name|default:piece.category.name }}</strong><bdi class="code">{{ piece.code }}</bdi></span>
-    </a></td>
-    <td data-label="دسته">{{ piece.category.name }}</td>
-    <td class="nowrap" data-label="وزن خالص">{% if piece.net_weight != None %}{{ piece.net_weight|weight }} <small>گرم</small>{% else %}—{% endif %}</td>
-    <td data-label="محل فعلی">{% if piece.location %}<a href="{% url 'location' piece.location.code %}">{{ piece.location.name }}</a>{% else %}—{% endif %}</td>
-    <td><span class="badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته شده{% endif %}</span>
-      {% if piece.missing %}<span class="badge gold">نیاز به تکمیل</span>{% endif %}</td>
-    <td><a class="arrow-link" href="{% url 'piece' piece.code %}" aria-label="جزئیات {{ piece.code }}">{% include 'shop/icon.html' with name='arrow' %}</a></td>
-  </tr>
+  <li class="piece-card">
+    {% with name=piece.name|default:piece.category.name %}
+    {% if piece.photo %}
+      {% include 'shop/photo_link.html' with target=piece name=name classes='photo-trigger gallery-photo' %}
+    {% else %}
+      <div class="gallery-photo photo-empty">{% include 'shop/icon.html' with name='image' %}<span>بدون عکس</span></div>
+    {% endif %}
+    <div class="piece-card-info">
+      <div class="piece-card-title"><a class="piece-link" href="{% url 'piece' piece.code %}"><strong>{{ name }}</strong></a>
+        <span class="badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته‌شده{% endif %}</span>
+      </div>
+      <div class="piece-card-meta"><bdi class="code">{{ piece.code }}</bdi><span>{% if piece.net_weight != None %}{{ piece.net_weight|weight }} گرم{% else %}وزن ثبت نشده{% endif %}</span></div>
+      <div class="piece-card-meta"><span>{{ piece.category.name }}</span>{% if piece.location and not place %}<a href="{% url 'location' piece.location.code %}">{{ piece.location.name }}</a>{% endif %}</div>
+      {% if piece.missing %}<span class="badge gold">نیاز به تکمیل</span>{% endif %}
+      <p class="edited">ویرایش · <bdi>{{ piece.last_edit|jalali }} · {{ piece.last_edit|minute }}</bdi></p>
+    </div>
+    {% endwith %}
+  </li>
   {% endfor %}
-  </tbody>
-</table>
-</div>
+</ul>
 {% else %}<div class="empty"><span class="empty-icon">{% include 'shop/icon.html' with name='box' %}</span><h3>قطعه‌ای پیدا نشد</h3></div>{% endif %}

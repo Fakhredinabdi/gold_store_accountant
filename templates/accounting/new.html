@@ -1,7 +1,7 @@
 {% extends 'accounting/base.html' %}
 {% block workspace %}
 <div class="heading"><h1>ثبت معامله</h1></div>
-<form method="post" class="panel simple-panel ledger-form" data-trade-entry>
+<form method="post" class="panel simple-panel ledger-form" data-trade-entry data-review-form="trade">
   {% csrf_token %}{{ form.non_field_errors }}{{ form.request_key }}{{ form.request_key.errors }}
   <fieldset class="trade-direction"><legend>نوع معامله</legend>{{ form.direction }}{{ form.direction.errors }}</fieldset>
   <div class="field-grid" data-contact data-lookup="{% url 'accounting:lookup' %}">
@@ -20,6 +20,7 @@
     {% if ledger_owner %}<div class="ledger-field">{{ form.waiver.label_tag }}{{ form.waiver }}{{ form.waiver.errors }}</div>{% endif %}
   </details>
   <p class="trade-profit" aria-live="polite">سود یا زیان معامله <strong data-profit>—</strong></p>
-  <button class="button primary" type="submit">تأیید و ثبت معامله</button>
+  <button class="button primary" type="submit">بررسی معامله</button>
 </form>
+{% include 'shop/review_dialog.html' with review_title='بررسی نهایی معامله' confirm_label='تأیید و ثبت معامله' %}
 {% endblock %}

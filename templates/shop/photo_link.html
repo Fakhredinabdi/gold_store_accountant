@@ -1,0 +1,7 @@
+<a class="{{ classes|default:'photo-trigger' }}" href="{% if labeled %}{% url 'photo' target.code 'labeled' %}{% else %}{% url 'photo' target.code 'preview' %}{% endif %}"
+   data-photo-raw="{% url 'photo' target.code 'preview' %}"
+   data-photo-preview data-photo-label="{% url 'photo' target.code 'labeled' %}"
+   data-photo-stamp="{% url 'photo' target.code 'stamp' %}" data-photo-original="{% url 'photo' target.code 'original' %}"
+   data-photo-title="{{ name }}" data-photo-code="{{ target.code }}"{% if labeled %} data-photo-mode="labeled"{% endif %}{% if is_location %} data-photo-location{% endif %}>
+  {% if label %}{{ label }}{% else %}<img src="{% url 'photo' target.code 'thumb' %}" alt="نمایش عکس {{ name }}" loading="lazy">{% endif %}
+</a>

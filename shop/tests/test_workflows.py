@@ -169,7 +169,7 @@ class Workflows(Fixture, TestCase):
         Piece.objects.bulk_create(items)
         Code.objects.bulk_create([Code(key=key(item.code), label=item.code, piece=item) for item in items])
         self.piece(services.create_category("زنجیر", "zj"))
-        response = self.client.get("/exports/inventory.xlsx", {"category": self.category.pk, "q": "nims"})
+        response = self.client.get("/exports/inventory.xlsx", {"category": self.category.pk, "q": "nims", "sort": "code"})
         sheet = self.xlsx(response).active
         self.assertTrue(sheet.sheet_view.rightToLeft)
         self.assertEqual(sheet.max_row, 521)
@@ -196,8 +196,8 @@ class Workflows(Fixture, TestCase):
             rendered = self.client.get(reverse("photo", args=[photographed.code, "stamp"]))
             expected_photo = b"".join(rendered.streaming_content)
             for endpoint, workbook_name, filters in (
-                ("inventory-bundle", "inventory.xlsx", {"location": self.left.pk}),
-                ("location-bundle", f"{self.left.code}.xlsx", {}),
+                ("inventory-bundle", "inventory.xlsx", {"location": self.left.pk, "sort": "code"}),
+                ("location-bundle", f"{self.left.code}.xlsx", {"sort": "code"}),
             ):
                 args = [self.left.code] if endpoint == "location-bundle" else None
                 response = self.client.get(reverse(endpoint, args=args), filters)
@@ -242,9 +242,29 @@ class Workflows(Fixture, TestCase):
             stamped = self.client.get(reverse("photo", args=[piece.code, "stamp"]))
             self.assertIn("attachment", stamped["Content-Disposition"])
             self.assertIn(piece.code, stamped["Content-Disposition"])
+            labeled = self.client.get(reverse("photo", args=[piece.code, "labeled"]))
+            self.assertIn("inline", labeled["Content-Disposition"])
+            self.assertEqual(b"".join(stamped.streaming_content), b"".join(labeled.streaming_content))
+            original_download = self.client.get(reverse("photo", args=[piece.code, "original"]))
+            self.assertIn("attachment", original_download["Content-Disposition"])
+            self.assertEqual(b"".join(original_download.streaming_content), original.getvalue())
             self.client.logout()
             self.assertEqual(self.client.get(thumb_url).status_code, 302)
             self.assertEqual(self.client.get("/exports/inventory.xlsx").status_code, 302)
+
+    def test_inventory_recency_and_weight_filters(self):
+        older = self.piece(net_weight=Decimal("3.500"))
+        recent = self.piece(net_weight=Decimal("2.450"))
+        unknown = self.piece(net_weight=None)
+        self.assertEqual(list(self.client.get("/").context["page"]), [unknown, recent, older])
+        self.assertEqual(
+            list(self.client.get("/", {"sort": "heavy", "min_weight": "۲٫۴۵۰"}).context["page"]),
+            [older, recent],
+        )
+        self.assertEqual(list(self.client.get("/", {"sort": "light"}).context["page"]), [recent, older, unknown])
+        older.name = "ویرایش شده"
+        older.save(update_fields=["name"])
+        self.assertEqual(self.client.get("/").context["page"][0], older)
 
     def test_rounding_each_line(self):
         self.assertEqual(services.line_estimate(Decimal("0.001"), "fixed", Decimal(0), Decimal(500)), 1)

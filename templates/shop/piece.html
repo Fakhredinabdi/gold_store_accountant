@@ -8,9 +8,9 @@
 </div>
 <div class="detail-layout">
   <section class="panel photo-panel">
-    {% if piece.photo %}<img src="{% url 'photo' piece.code 'thumb' %}" alt="عکس {{ piece.name|default:piece.category.name }}">
+    {% if piece.photo %}{% include 'shop/photo_link.html' with target=piece name=piece.name|default:piece.category.name classes='photo-trigger detail-photo' %}
     {% else %}<div class="photo-empty">{% include 'shop/icon.html' with name='image' %}<span>عکس ثبت نشده</span></div>{% endif %}
-    <div class="actions simple-panel"><a class="button secondary" href="{% url 'label' piece.code %}">برچسب و QR</a>{% if piece.photo %}<a class="button secondary" href="{% url 'photo' piece.code 'stamp' %}">دریافت عکس کددار</a>{% endif %}</div>
+    <div class="actions simple-panel"><a class="button secondary" href="{% url 'label' piece.code %}">برچسب و QR</a>{% if piece.photo %}{% include 'shop/photo_link.html' with target=piece name=piece.name|default:piece.category.name classes='button secondary' label='عکس با کد، وزن و اجرت' labeled=True %}{% endif %}</div>
   </section>
   <section class="panel simple-panel">
     <h2>مشخصات قطعه</h2>

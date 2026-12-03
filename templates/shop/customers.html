@@ -2,7 +2,7 @@
 {% block title %}مشتریان | گنجینه{% endblock %}
 {% block section %}مشتریان و فروش‌ها{% endblock %}
 {% block content %}
-<div class="heading"><div><h1>مشتریان و فروش‌ها</h1><p>سوابق خرید و مشخصات مشتریان فروشگاه.</p></div><a href="{% url 'checkout' %}" class="button primary">ثبت فروش</a></div>
+<div class="heading hero-heading"><div><h1>مشتریان و فروش‌ها</h1><p>سوابق خرید و مشخصات مشتریان فروشگاه.</p></div><a href="{% url 'checkout' %}" class="button primary">ثبت فروش</a></div>
 <nav class="tabs" aria-label="مشتریان و فروش‌ها"><a class="selected" href="{% url 'customers' %}">مشتریان</a><a href="{% url 'sales' %}">فروش‌ها</a></nav>
 <section class="panel simple-panel">
   <form method="get" class="search-row"><label class="search-input">{% include 'shop/icon.html' with name='search' %}<span class="sr-only">جست‌وجوی مشتری</span><input name="q" value="{{ term }}" placeholder="نام، کد ملی یا موبایل" dir="auto"></label><button class="button primary">جست‌وجو</button></form>

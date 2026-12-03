@@ -6,7 +6,11 @@
   </div>
   {% endif %}
   <div class="field-grid">
-    <label>انتخاب فایل <input type="{{ widget.type }}" name="{{ widget.name }}"{% include "django/forms/widgets/attrs.html" %}></label>
+    <label>انتخاب از گالری <input type="{{ widget.type }}" name="{{ widget.name }}"{% include "django/forms/widgets/attrs.html" %}></label>
     <label>گرفتن عکس <input type="file" name="{{ widget.name }}-camera" accept="image/*" capture="environment"></label>
   </div>
+  <figure class="local-photo" data-local-photo hidden>
+    <img alt="پیش‌نمایش عکس انتخاب‌شده" hidden>
+    <figcaption><bdi data-local-filename></bdi><button type="button" class="button secondary">حذف انتخاب</button></figcaption>
+  </figure>
 </div>

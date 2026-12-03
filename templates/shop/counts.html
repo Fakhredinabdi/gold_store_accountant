@@ -2,7 +2,7 @@
 {% block title %}شمارش موجودی | گنجینه{% endblock %}
 {% block section %}شمارش موجودی{% endblock %}
 {% block content %}
-<div class="heading"><div><h1>شمارش موجودی</h1><p>شمارش‌های در جریان و گزارش‌های بسته‌شده.</p></div><a class="button primary" href="{% url 'locations' %}">انتخاب محل شمارش</a></div>
+<div class="heading hero-heading"><div><h1>شمارش موجودی</h1><p>شمارش‌های در جریان و گزارش‌های بسته‌شده.</p></div><a class="button primary" href="{% url 'locations' %}">انتخاب محل شمارش</a></div>
 <section class="panel simple-panel">
 <form class="filters in-panel" method="get"><label>وضعیت <select name="status"><option value="">همه</option><option value="open" {% if request.GET.status == 'open' %}selected{% endif %}>در جریان</option><option value="closed" {% if request.GET.status == 'closed' %}selected{% endif %}>بسته شده</option></select></label><button class="button secondary">اعمال فیلتر</button></form>
 {% for count in page %}

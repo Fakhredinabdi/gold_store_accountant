@@ -100,7 +100,7 @@ def update_piece(piece_id, data, files):
     lock_inventory()
     piece = Piece.objects.select_for_update().get(pk=piece_id)
     form = PieceForm(data, files, instance=piece)
-    if form.is_valid():
+    if form.is_valid() and form.has_changed():
         piece = form.save(commit=False)
         piece.save(update_fields=["name", "photo", "net_weight", "non_gold_weight", "fee_method", "fee_amount"])
     return form
@@ -109,7 +109,7 @@ def update_piece(piece_id, data, files):
 def close_small_group(group_id):
     remaining = Piece.objects.filter(group_id=group_id)
     if remaining.count() < 2:
-        remaining.update(group=None)
+        remaining.update(group=None, modified_at=timezone.now())
         DisplayGroup.objects.filter(pk=group_id).update(closed_at=timezone.now())
 
 
@@ -124,7 +124,7 @@ def make_group(location, codes):
     if any(not piece.available or piece.location_id != location.id or piece.group_id for piece in pieces):
         raise ValidationError("همهٔ قطعه‌ها باید در همین محل، موجود و بدون گروه باشند.")
     group = DisplayGroup.objects.create()
-    pieces.update(group=group)
+    pieces.update(group=group, modified_at=timezone.now())
     return group
 
 

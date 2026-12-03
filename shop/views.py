@@ -24,9 +24,9 @@ from .forms import (
     PieceForm, ReverseForm,
 )
 from .models import Category, Customer, Location, Observation, Piece, Receipt, Stocktake
-from .photos import render_photo
+from .photos import open_original, render_photo
 from .presentation import digits, jalali_date, key, local_minute, manager
-from .query import inventory_queryset, location_queryset, numeric_id, receipt_queryset
+from .query import INVENTORY_SORTS, inventory_queryset, location_queryset, numeric_id, receipt_queryset, weight_limit
 
 
 def manager_required(view):
@@ -61,12 +61,40 @@ def page_for(request, rows, size=24):
     return Paginator(rows, size).get_page(request.GET.get("page"))
 
 
+def inventory_controls(request):
+    params = request.GET
+    selection = params.get("sort")
+    invalid_weight = any(params.get(k) and weight_limit(params[k]) is None for k in ("min_weight", "max_weight"))
+    low, high = (weight_limit(params.get(k, "")) for k in ("min_weight", "max_weight"))
+    filters = {name: params[name] for name in (
+        "sort", "category", "location", "status", "photo", "min_weight", "max_weight", "incomplete",
+    ) if params.get(name)}
+    chips = []
+    labels = {
+        "category": "دسته", "location": "محل نگهداری", "status": "وضعیت فروش", "photo": "عکس",
+        "min_weight": "حداقل وزن", "max_weight": "حداکثر وزن", "incomplete": "نیاز به تکمیل",
+    }
+    for name in labels.keys() & filters.keys():
+        query = params.copy()
+        query.pop(name, None)
+        query.pop("page", None)
+        chips.append((labels[name], query.urlencode()))
+    return {
+        "params": params,
+        "search_filters": filters,
+        "filter_chips": sorted(chips),
+        "sort_options": [(key, spec[0]) for key, spec in INVENTORY_SORTS.items()],
+        "selected_sort": selection if selection in INVENTORY_SORTS else "recent",
+        "weight_error": invalid_weight or (low is not None and high is not None and low > high),
+    }
+
+
 def inventory_context(request):
     return {
         "categories": Category.objects.all(),
         "places": Location.objects.all(),
         "page": page_for(request, inventory_queryset(request.GET)),
-        "params": request.GET,
+        **inventory_controls(request),
         "export_query": request.GET.urlencode(),
     }
 
@@ -87,7 +115,7 @@ def inventory(request):
 @require_GET
 def search(request):
     term = request.GET.get("q", "").strip()[:100]
-    if term and (record := services.resolve_code(term)):
+    if term and request.GET.get("match") != "list" and (record := services.resolve_code(term)):
         return detail_redirect(record.piece or record.location)
     if not term:
         return redirect("inventory")
@@ -253,6 +281,8 @@ def location_detail(request, code):
     for piece in pieces.filter(group__isnull=False):
         groups.setdefault(piece.group_id, []).append(piece)
     return render(request, "shop/location.html", {
+        **inventory_controls(request),
+        "categories": Category.objects.all(),
         "place": location, "pieces": pieces, "groups": groups.values(), "stats": stats,
         "active_count": location.stocktake_set.filter(closed_at__isnull=True).first(),
         "aliases": location.code_set.filter(is_alias=True), "export_query": request.GET.urlencode(),
@@ -492,15 +522,20 @@ def receipt_reverse(request, pk):
 @require_GET
 def photo(request, code, variant):
     target = by_code(code)
-    if not target.photo or variant not in {"thumb", "stamp"}:
+    if not target.photo or variant not in {"thumb", "preview", "labeled", "stamp", "original"}:
         raise Http404
     try:
-        data = render_photo(target, stamped=variant == "stamp")
+        if variant == "original":
+            data, mime, extension = open_original(target)
+            filename = f"{target.code}-raw.{extension}"
+        else:
+            data = render_photo(target, stamped=variant in {"labeled", "stamp"}, large=variant == "preview")
+            mime = "image/jpeg"
+            filename = f"{target.code}{'-labeled' if variant in {'labeled', 'stamp'} else ''}.jpg"
     except OSError as error:
         raise Http404 from error
     response = FileResponse(
-        data, content_type="image/jpeg", as_attachment=variant == "stamp",
-        filename=f"{target.code}.jpg",
+        data, content_type=mime, as_attachment=variant in {"stamp", "original"}, filename=filename,
     )
     response["Cache-Control"] = "private, no-cache"
     return response

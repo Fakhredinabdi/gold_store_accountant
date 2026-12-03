@@ -74,9 +74,15 @@ class Piece(models.Model):
     group = models.ForeignKey(DisplayGroup, null=True, blank=True, on_delete=models.PROTECT)
     available = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    modified_at = models.DateTimeField(auto_now=True, null=True)
 
     class Meta:
         ordering = ["code"]
+
+    def save(self, *args, update_fields=None, **kwargs):
+        if update_fields:
+            update_fields = {*update_fields, "modified_at"}
+        super().save(*args, update_fields=update_fields, **kwargs)
 
     @property
     def missing(self):

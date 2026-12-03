@@ -1,6 +1,6 @@
 {% extends 'accounting/base.html' %}{% load shop_ui %}
 {% block workspace %}
-<div class="heading"><h1>دفتر طلا</h1>{% if ledger_post and active %}<a class="button primary" href="{% url 'accounting:new' %}">ثبت معامله</a>{% endif %}</div>
+<div class="heading hero-heading"><h1>دفتر طلا</h1>{% if ledger_post and active %}<a class="button primary" href="{% url 'accounting:new' %}">ثبت معامله</a>{% endif %}</div>
 {% if not active %}
 <section class="panel simple-panel"><h2>شروع حسابداری</h2><p>برای محاسبهٔ سود و ارزش دارایی، موجودی طلا را پیش از اولین خرید یا فروش وارد کنید.</p>
 {% if ledger_owner %}<a class="button primary" href="{% url 'accounting:setting' 'activate' %}">ثبت موجودی اول دوره</a>{% else %}<p>مدیر اصلی می‌تواند دفتر را فعال کند.</p>{% endif %}</section>

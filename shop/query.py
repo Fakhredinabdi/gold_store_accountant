@@ -1,7 +1,24 @@
-from django.db.models import Q, Subquery
+from decimal import Decimal
+import re
+
+from django.db.models import F, Q, Subquery
+from django.db.models.functions import Coalesce
 
 from .models import Code, Location, Piece, Receipt
 from .presentation import digits, key
+
+INVENTORY_SORTS = {
+    "recent": ("آخرین ویرایش", F("last_edit").desc(), "code"),
+    "code": ("کد قطعه (صعودی)", "code"),
+    "heavy": ("بیشترین وزن", F("net_weight").desc(nulls_last=True), "code"),
+    "light": ("کمترین وزن", F("net_weight").asc(nulls_last=True), "code"),
+    "oldest": ("قدیمی‌ترین ویرایش", F("last_edit").asc(), "code"),
+}
+
+
+def weight_limit(value):
+    normalized = digits(value).replace("٫", ".").strip()
+    return Decimal(normalized) if re.fullmatch(r"[0-9]{1,7}(?:\.[0-9]{1,3})?", normalized) else None
 
 
 def numeric_id(value):
@@ -28,10 +45,19 @@ def inventory_queryset(params, location=None):
             Q(net_weight__isnull=True) | Q(fee_method="") | Q(fee_amount__isnull=True)
             | Q(available=True, location__isnull=True),
         )
+    if params.get("photo") == "yes":
+        stock = stock.exclude(photo="")
+    elif params.get("photo") == "no":
+        stock = stock.filter(photo="")
+    for parameter, lookup in (("min_weight", "net_weight__gte"), ("max_weight", "net_weight__lte")):
+        limit = weight_limit(params.get(parameter, ""))
+        if limit is not None:
+            stock = stock.filter(**{lookup: limit})
     if term := params.get("q", "").strip()[:100]:
         code_matches = Code.objects.filter(key__contains=key(term)).values("piece_id")
         stock = stock.filter(Q(pk__in=Subquery(code_matches)) | Q(name__icontains=term))
-    return stock
+    ordering = INVENTORY_SORTS.get(params.get("sort"), INVENTORY_SORTS["recent"])
+    return stock.annotate(last_edit=Coalesce("modified_at", "created_at")).order_by(*ordering[1:])
 
 
 def location_queryset(term):

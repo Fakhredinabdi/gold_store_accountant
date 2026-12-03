@@ -84,3 +84,18 @@
 [data-trade-entry] .agreed-field { grid-column: 1 / -1; }
 [data-trade-entry] .field-grid, [data-trade-entry] .trade-direction { margin-block-end: .6rem; }
 .trade-direction input, .settled-check input { accent-color: #77551d; }
+
+.accounting-page .ledger-nav [aria-current="page"],
+.accounting-page .ledger-nav .selected,
+.accounting-page .ledger-nav details[open] summary { background: var(--mint); color: var(--green); }
+.ledger-kpis strong { font: 600 clamp(1.6rem, 2.8vw, 2.05rem)/1.1 var(--display); }
+.ledger-photos img { object-fit: contain; }
+.trade-direction label:has(input:checked) { background: var(--mint); border-color: #aacdbc; }
+@media screen and (601px <= width <= 900px) {
+  .ledger-result .responsive-table { display: table; }
+  .ledger-result .responsive-table thead { display: table-header-group; position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+  .ledger-result .responsive-table tbody { display: table-row-group; }
+  .ledger-result .responsive-table tr { display: table-row; }
+  .ledger-result .responsive-table td { display: table-cell; padding: 8px; border-bottom: 1px solid var(--line); font-size: .79rem; }
+  .ledger-result .responsive-table td[data-label]::before { display: none; }
+}

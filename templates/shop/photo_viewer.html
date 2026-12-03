@@ -1,0 +1,21 @@
+<dialog class="photo-viewer" data-photo-viewer aria-labelledby="photo-viewer-title">
+  <div class="photo-shell">
+    <header>
+      <div><h2 id="photo-viewer-title"></h2><bdi class="code" data-viewer-code></bdi></div>
+      <button type="button" class="button secondary" data-viewer-close autofocus>بستن</button>
+    </header>
+    <div class="photo-switch" role="group" aria-label="نوع تصویر">
+      <button type="button" class="button" data-viewer-mode="raw" aria-pressed="true">عکس خام</button>
+      <button type="button" class="button" data-viewer-mode="labeled" aria-pressed="false">عکس با مشخصات</button>
+    </div>
+    <div class="photo-stage" data-viewer-stage>
+      <img alt="" data-viewer-image>
+      <p class="photo-status" data-viewer-status role="status" hidden></p>
+      <button type="button" class="button secondary" data-viewer-retry hidden>تلاش دوباره</button>
+    </div>
+    <footer>
+      <button type="button" class="button secondary" data-viewer-zoom aria-pressed="false">بزرگ‌نمایی</button>
+      <a class="button photo-download" data-viewer-download download>{% include 'shop/icon.html' with name='download' %}<span>دانلود عکس خام</span></a>
+    </footer>
+  </div>
+</dialog>

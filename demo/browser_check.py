@@ -136,6 +136,7 @@ def perform_demo(browser, base, output, both, mobile_device):
     assert phone.evaluate("document.documentElement.scrollWidth === innerWidth")
     screenshot(phone, output, "mobile-checkout.png")
     phone.locator("#confirm-sale").click()
+    phone.get_by_role("button", name="تأیید و ثبت فروش").click()
     expect(phone.locator(".receipt")).to_contain_text("۱۱:۲۰")
     expect(phone.locator(".receipt")).to_contain_text("۲۰٬۵۰۰٬۰۰۰")
     expect(phone.locator(".receipt tbody tr")).to_have_count(2 if both else 1)
