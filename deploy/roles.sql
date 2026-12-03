@@ -40,7 +40,7 @@ FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
 
 SELECT format('GRANT INSERT, UPDATE ON TABLE %I TO ganjineh_web', tablename)
 FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
-    'shop_category', 'shop_code', 'shop_customer', 'shop_displaygroup', 'shop_inventorystate',
+    'shop_intakepreference', 'shop_category', 'shop_code', 'shop_customer', 'shop_displaygroup', 'shop_inventorystate',
     'shop_location', 'shop_observation', 'shop_piece', 'shop_stocktake',
     'accounting_codecounter', 'auth_user'
 ]) \gexec
@@ -49,3 +49,20 @@ SELECT format('GRANT INSERT, UPDATE, DELETE ON TABLE %I TO ganjineh_web', tablen
 FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
     'django_session', 'auth_user_user_permissions'
 ]) \gexec
+
+CREATE SCHEMA IF NOT EXISTS logs AUTHORIZATION ganjineh_migrate;
+ALTER SCHEMA logs OWNER TO ganjineh_migrate;
+REVOKE ALL ON SCHEMA logs FROM PUBLIC, ganjineh_web;
+GRANT USAGE ON SCHEMA logs TO ganjineh_web;
+SELECT format('ALTER TABLE logs.%I OWNER TO ganjineh_migrate', tablename)
+FROM pg_tables WHERE schemaname = 'logs' AND tableowner <> 'ganjineh_migrate' \gexec
+SELECT format('ALTER FUNCTION %s OWNER TO ganjineh_migrate', oid::regprocedure)
+FROM pg_proc WHERE pronamespace = 'logs'::regnamespace AND proowner <> 'ganjineh_migrate'::regrole \gexec
+REVOKE ALL ON ALL TABLES IN SCHEMA logs FROM PUBLIC, ganjineh_web;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA logs FROM PUBLIC, ganjineh_web;
+GRANT SELECT ON ALL TABLES IN SCHEMA logs TO ganjineh_web;
+
+SELECT $sql$INSERT INTO auth_group (name) VALUES ('managers') ON CONFLICT (name) DO NOTHING$sql$
+WHERE to_regclass('public.auth_group') IS NOT NULL \gexec
+SELECT 'GRANT INSERT, DELETE ON auth_user_groups TO ganjineh_web'
+WHERE to_regclass('public.auth_user_groups') IS NOT NULL \gexec

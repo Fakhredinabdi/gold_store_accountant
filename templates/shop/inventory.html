@@ -7,7 +7,7 @@
   <div><span class="page-crumb">فروشگاه / موجودی</span><h1>موجودی فروشگاه</h1></div>
   <div class="actions">
     {% if is_manager and categories %}<a class="button secondary" href="{% url 'category-create' %}">ساخت دسته</a>{% endif %}
-    {% if categories %}<a class="button primary" href="{% url 'piece-create' %}">{% include 'shop/icon.html' with name='plus' %} ثبت قطعه</a>{% endif %}
+    {% if categories and is_manager %}<a class="button primary" href="{% url 'piece-create' %}">{% include 'shop/icon.html' with name='plus' %} ثبت قطعه</a>{% endif %}
   </div>
 </div>
 {% if categories %}
@@ -32,7 +32,7 @@
 <section class="panel">
   <div class="panel-heading"><div><h2>قطعه‌ها</h2><span class="muted">{{ page.paginator.count|fa }} نتیجه</span></div>
     {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
-    {% include 'shop/piece_exports.html' %}
+    {% include 'shop/piece_exports.html' with photo_downloads=True %}
   </div>
   {% include 'shop/piece_table.html' with pieces=page.object_list %}
   {% include 'shop/pagination.html' %}

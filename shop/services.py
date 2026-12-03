@@ -5,9 +5,9 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .forms import PieceForm
+from .forms import LocationForm, PieceForm
 from .models import (
-    Category, Code, Customer, DisplayGroup, InventoryState, Location, Movement,
+    Category, Code, Customer, DisplayGroup, IntakePreference, InventoryState, Location, Movement,
     Observation, Piece, Receipt, ReceiptReturn, SaleLine, Stocktake,
 )
 from .presentation import code_label, key, manager
@@ -38,19 +38,45 @@ def create_category(name, prefix):
     return Category.objects.create(name=name, prefix=prefix, prefix_key=key(prefix))
 
 
-@transaction.atomic
-def save_location(form):
-    lock_inventory()
-    location = form.save(commit=False)
-    creating = location.pk is None
-    if creating and Code.objects.filter(pk=key(location.code)).exists():
+def update_code(target, old_code, new_code):
+    if old_code == new_code:
+        return
+    relation = {"piece": target} if isinstance(target, Piece) else {"location": target}
+    canonical = target.code_set.filter(pk=key(old_code)).first()
+    replacement = Code.objects.filter(pk=key(new_code)).first()
+    if replacement and not target.code_set.filter(pk=replacement.pk).exists():
         raise ValidationError("این کد قبلاً ثبت شده است.")
-    if creating:
-        location.save()
-        reserve(location.code, location=location)
+    if canonical and key(old_code) != key(new_code):
+        target.code_set.filter(pk=canonical.pk).update(is_alias=True)
+    if replacement:
+        target.code_set.filter(pk=replacement.pk).update(label=new_code, is_alias=False)
     else:
-        location.save(update_fields=["name", "kind", "color", "size", "side", "photo"])
-    return location
+        reserve(new_code, **relation)
+    target.code = new_code
+
+
+@transaction.atomic
+def save_location(data, files, location_id=None):
+    lock_inventory()
+    location = Location.objects.select_for_update().get(pk=location_id) if location_id else Location()
+    old_code = location.code
+    form = LocationForm(data, files, instance=location)
+    if not form.is_valid():
+        return form
+    location = form.save(commit=False)
+    try:
+        if location_id:
+            update_code(location, old_code, location.code)
+        elif Code.objects.filter(pk=key(location.code)).exists():
+            raise ValidationError("این کد قبلاً ثبت شده است.")
+    except ValidationError as error:
+        form.add_error("code", error)
+        return form
+    if form.has_changed():
+        location.save()
+    if not location_id:
+        reserve(location.code, location=location)
+    return form
 
 
 @transaction.atomic
@@ -66,7 +92,7 @@ def record_movement(piece, kind, actor, source=None, destination=None, **kwargs)
     )
     if destination:
         active = Stocktake.objects.filter(location=destination, closed_at__isnull=True).first()
-        if active:
+        if active and not active.observations.filter(piece=piece).exists():
             observation, _ = Observation.objects.get_or_create(
                 stocktake=active, key=key(piece.code), defaults={"code": piece.code, "piece": piece},
             )
@@ -77,7 +103,7 @@ def record_movement(piece, kind, actor, source=None, destination=None, **kwargs)
 
 
 @transaction.atomic
-def intake(piece, actor):
+def intake(piece, actor, *, remember=False):
     lock_inventory()
     category = Category.objects.select_for_update().get(pk=piece.category_id)
     number = category.next_number
@@ -92,17 +118,36 @@ def intake(piece, actor):
     piece.save()
     reserve(label, piece=piece)
     record_movement(piece, Movement.Kind.INTAKE, actor, destination=piece.location)
+    if remember:
+        IntakePreference.objects.update_or_create(user=actor, defaults={"category": category})
     return piece
 
 
 @transaction.atomic
-def update_piece(piece_id, data, files):
+def update_piece(piece_id, data, files, actor):
     lock_inventory()
     piece = Piece.objects.select_for_update().get(pk=piece_id)
+    source = piece.location
     form = PieceForm(data, files, instance=piece)
-    if form.is_valid() and form.has_changed():
-        piece = form.save(commit=False)
-        piece.save(update_fields=["name", "photo", "net_weight", "non_gold_weight", "fee_method", "fee_amount"])
+    if not form.is_valid() or not form.has_changed():
+        return form
+    new_location = form.cleaned_data["location"]
+    if not piece.available and new_location:
+        form.add_error("location", "برای بازگرداندن قطعهٔ فروخته‌شده، برگشت فروش را ثبت کنید.")
+        return form
+    try:
+        update_code(piece, piece.code, form.cleaned_data["code"])
+    except ValidationError as error:
+        form.add_error("code", error)
+        return form
+    group_id = piece.group_id
+    if source != new_location:
+        piece.group = None
+    piece.save()
+    if source != new_location:
+        if group_id:
+            close_small_group(group_id)
+        record_movement(piece, Movement.Kind.MOVE, actor, source, new_location)
     return form
 
 
@@ -114,18 +159,34 @@ def close_small_group(group_id):
 
 
 @transaction.atomic
-def make_group(location, codes):
+def make_group(location, codes, group_id=None):
     lock_inventory()
     resolved = [resolve_code(code) for code in codes]
     piece_ids = {row.piece_id for row in resolved if row and row.piece_id}
-    if len(piece_ids) != len(codes) or len(piece_ids) < 2:
-        raise ValidationError("کد حداقل دو قطعهٔ متفاوت را وارد کنید.")
+    if len(piece_ids) != len(codes) or len(piece_ids) < (1 if group_id is not None else 2):
+        raise ValidationError("قطعه‌های متفاوت و کافی را انتخاب کنید.")
     pieces = Piece.objects.select_for_update().filter(pk__in=piece_ids)
     if any(not piece.available or piece.location_id != location.id or piece.group_id for piece in pieces):
-        raise ValidationError("همهٔ قطعه‌ها باید در همین محل، موجود و بدون گروه باشند.")
-    group = DisplayGroup.objects.create()
+        raise ValidationError("همهٔ قطعه‌های انتخاب‌شده باید در همین محل، موجود و بدون اتصال باشند.")
+    if group_id is not None:
+        group = DisplayGroup.objects.filter(pk=group_id, closed_at__isnull=True).first()
+        if not group or not Piece.objects.filter(group=group, location=location, available=True).exists():
+            raise ValidationError("اتصال انتخاب‌شده در این محل پیدا نشد.")
+    else:
+        group = DisplayGroup.objects.create()
     pieces.update(group=group, modified_at=timezone.now())
     return group
+
+
+@transaction.atomic
+def dissolve_group(location, group_id):
+    lock_inventory()
+    group = DisplayGroup.objects.filter(pk=group_id, closed_at__isnull=True).first()
+    pieces = Piece.objects.filter(group=group, location=location, available=True) if group else Piece.objects.none()
+    if not pieces.exists():
+        raise ValidationError("اتصال انتخاب‌شده در این محل پیدا نشد.")
+    pieces.update(group=None, modified_at=timezone.now())
+    close_small_group(group.pk)
 
 
 @transaction.atomic
@@ -356,9 +417,11 @@ def observe(count_id, raw_code):
         label, piece = target.piece.code, target.piece
     else:
         piece = None
-    obs, _ = Observation.objects.get_or_create(
-        stocktake=count, key=key(label), defaults={"piece": piece, "code": label},
-    )
+    obs = count.observations.filter(piece=piece).order_by("-expected", "pk").first() if piece else None
+    if obs is None:
+        obs, _ = Observation.objects.get_or_create(
+            stocktake=count, key=key(label), defaults={"piece": piece, "code": label},
+        )
     if not obs.observed_at:
         obs.observed_at = timezone.now()
         obs.save(update_fields=["observed_at"])

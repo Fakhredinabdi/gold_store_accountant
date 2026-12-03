@@ -3,7 +3,7 @@ from shutil import copyfileobj
 from zipfile import ZipFile
 
 from django.core.exceptions import PermissionDenied
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET
 from openpyxl import Workbook
@@ -14,7 +14,7 @@ from openpyxl.utils import get_column_letter
 from accounting.access import require
 
 from .models import Observation, SaleLine, Stocktake
-from .photos import render_photo
+from .photos import download_raw, render_photo
 from .presentation import jalali_date, local_minute, manager
 from .query import inventory_queryset, receipt_queryset
 from .views import by_code, count_rows
@@ -85,7 +85,7 @@ def pieces_with_photos(pieces, archive, unavailable):
                 unavailable.append(piece.code)
             else:
                 with photo:
-                    archive.writestr(f"photos/{piece.code}.jpg", photo.getbuffer())
+                    archive.writestr(f"photos/{piece.code}.jpeg", photo.getbuffer())
         yield piece
 
 
@@ -121,6 +121,28 @@ def location_export(request, code, include_photos=False):
     return export_pieces(
         inventory_queryset(request.GET, location), "محتویات محل", location.code, include_photos=include_photos,
     )
+
+
+@require_GET
+def photo_archive(request, variant):
+    if variant not in {"raw", "labeled"}:
+        raise Http404
+    pieces = inventory_queryset(request.GET).exclude(photo="").iterator(chunk_size=200)
+
+    def write(file):
+        unavailable = []
+        with ZipFile(file, "w") as archive:
+            for piece in pieces:
+                try:
+                    photo = download_raw(piece) if variant == "raw" else render_photo(piece, stamped=True)
+                    with photo, archive.open(f"{piece.code}.jpeg", "w", force_zip64=True) as member:
+                        copyfileobj(photo, member)
+                except (OSError, ValueError):
+                    unavailable.append(piece.code)
+            if unavailable:
+                archive.writestr("photo-errors.txt", "عکس‌های در دسترس نبودند:\n" + "\n".join(unavailable))
+
+    return attachment(f"inventory-{variant}-photos.zip", write)
 
 
 @require_GET

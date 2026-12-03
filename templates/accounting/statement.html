@@ -1,11 +1,11 @@
 {% extends 'accounting/base.html' %}{% load shop_ui %}
 {% block workspace %}
 <div class="heading"><div><h1>صورتحساب {{ customer.full_name }}</h1><p dir="ltr">{{ customer.mobile|fa }}</p></div></div>
-<form class="panel simple-panel" method="get" data-report-filter><div class="field-grid">
+<form class="panel simple-panel" method="get" data-auto-filter data-report-filter><div class="field-grid">
   <div>{{ form.period.label_tag }}{{ form.period }}{{ form.period.errors }}</div>
   <div>{{ form.start.label_tag }}{{ form.start }}{{ form.start.errors }}</div>
   <div>{{ form.end.label_tag }}{{ form.end }}{{ form.end.errors }}</div>
-</div><button class="button primary">اعمال بازه</button></form>
+</div><a class="button secondary" href="?" data-filter-link>پاک کردن فیلترها</a></form>
 {% if not form.errors %}
 <div class="panel simple-panel ledger-result">
   <dl class="ledger-summary"><dt>ماندهٔ ابتدای بازه</dt><dd><bdi>{{ opening|toman }}</bdi> تومان</dd><dt>ماندهٔ پایان بازه</dt><dd><bdi>{{ balance|toman }}</bdi> تومان</dd></dl>

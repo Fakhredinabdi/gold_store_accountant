@@ -4,7 +4,7 @@
 {% block content %}
 <div class="heading">
   <div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>{{ piece.name|default:piece.category.name }}</h1><bdi class="code prominent">{{ piece.code }}</bdi> <span class="badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته شده{% endif %}</span></div>
-  <div class="actions"><a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>{% if piece.available %}<a class="button secondary" href="{% url 'piece-move' piece.code %}">انتقال</a><a class="button primary" href="{% url 'checkout' %}?code={{ piece.code }}">افزودن به فروش</a>{% endif %}</div>
+  <div class="actions">{% if is_manager %}<a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>{% endif %}{% if piece.available %}{% if is_manager %}<a class="button secondary" href="{% url 'piece-move' piece.code %}">انتقال</a>{% endif %}{% if checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ piece.code }}">افزودن به فروش</a>{% endif %}{% endif %}</div>
 </div>
 <div class="detail-layout">
   <section class="panel photo-panel">
@@ -20,12 +20,12 @@
       <div><dt>محل فعلی</dt><dd>{% if piece.location %}<a href="{% url 'location' piece.location.code %}">{{ piece.location.name }}</a>{% else %}—{% endif %}</dd></div>
       <div><dt>وزن خالص طلا</dt><dd>{{ piece.net_weight|weight }} {% if piece.net_weight != None %}گرم{% endif %}</dd></div>
       <div><dt>وزن غیرطلا</dt><dd>{{ piece.non_gold_weight|weight }} {% if piece.non_gold_weight != None %}گرم{% endif %}</dd></div>
-      <div><dt>اجرت</dt><dd>{% if piece.fee_method %}{{ piece.fee_amount|amount }} · {{ piece.get_fee_method_display }}{% else %}—{% endif %}</dd></div>
+      <div><dt>اجرت</dt><dd><bdi>{{ piece|fee }}</bdi></dd></div>
       <div><dt>نام‌های مستعار</dt><dd>{% for alias in aliases %}<bdi class="code">{{ alias.label }}</bdi> {% empty %}—{% endfor %} {% if is_manager %}<a class="text-link" href="{% url 'alias-create' piece.code %}">افزودن</a>{% endif %}</dd></div>
     </dl>
-    {% if members %}<h3>اعضای دیگر گروه نمایش</h3><div class="actions">
+    {% if members %}<h3>قطعه‌های متصل</h3><div class="actions">
     {% for member in members %}<a href="{% url 'piece' member.code %}" class="button secondary"><bdi class="code">{{ member.code }}</bdi></a>{% endfor %}
-    <form method="post" action="{% url 'piece-detach' piece.code %}">{% csrf_token %}<button class="button secondary">جدا کردن این قطعه</button></form>
+    {% if is_manager %}<form method="post" action="{% url 'piece-detach' piece.code %}">{% csrf_token %}<button class="button secondary">جدا کردن این قطعه</button></form>{% endif %}
     </div>{% endif %}
   </section>
 </div>

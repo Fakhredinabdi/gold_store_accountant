@@ -16,7 +16,7 @@ Ganjineh is a Persian, right-to-left inventory, sales, and accounting app for a 
    docker compose up -d --wait
    ```
 
-4. Open the shop HTTPS address after trusting the local certificate. The manager's first screen offers **ساخت اولین دسته**. Add individual accounts and grant access under **حسابداری → تنظیمات**.
+4. Open the shop HTTPS address after trusting the local certificate. The manager's first screen offers **ساخت اولین دسته**. Add individual accounts under **حسابداری → تنظیمات**. The account owner can assign inventory roles under **تاریخچهٔ تغییرات → نقش‌های فروشگاه**.
 
 On Linux hosts where Docker bridge port publishing is filtered, set `COMPOSE_FILE=compose.yaml:deploy/compose.host-network.yaml` in `.env`. The proxy then listens on `BIND_ADDRESS` and reaches Gunicorn through a shared Unix socket.
 The live stack starts with empty categories, pieces, locations and customers. Database, photo and certificate data live in separate Docker volumes. The first image build needs internet access to fetch dependencies. Staff use the LAN for checkout, QR scanning and exports after installation.
@@ -41,10 +41,10 @@ Visit the shop address and confirm the browser opens it without a certificate wa
 
 ## Inventory and sales at the counter
 
-- On **موجودی**, search by code or name. Entering or scanning an exact code opens the piece or location. Filter by category, location, sale status or **نیاز به تکمیل**, then use **خروجی اکسل** to export all matching rows. Use **اکسل و عکس‌ها (ZIP)** on inventory, search results or an individual location to save that workbook with code-stamped JPEGs such as `photos/NimS0012.jpg`. The workbook still lists pieces awaiting a photo. If a previously uploaded original is unavailable, the ZIP lists the affected codes in `photo-errors.txt`.
+- On **موجودی**, search by code or name. Entering or scanning an exact code opens the piece or location. Filter by category, location, sale status or **نیاز به تکمیل**, then use **خروجی اکسل** to export all matching rows. Use **اکسل و عکس‌ها (ZIP)** on inventory, search results or an individual location to save that workbook with labeled JPEGs such as `photos/NimS0012.jpeg`. Use **دانلود گروهی عکس** to download photos for every matching result as a ZIP, with a choice of raw or labeled JPEGs. The workbook still lists pieces awaiting a photo. If a previously uploaded original is unavailable, the ZIP lists the affected codes in `photo-errors.txt`.
 - For **مانکن‌ها و گاوصندوق‌ها**, open a location to see its pieces and display groups, print QR labels or start a count. Scan, type or mark the photographed piece as seen. Reopening a count resumes the snapshot. Close it to save the dated discrepancy report.
 - In **ثبت فروش**, scan or enter a piece. Add any linked pieces that the buyer is taking. Complete missing weights and fees, enter the 18k gram rate, review the estimate, enter the agreed total and confirm the buyer. The receipt uses Tehran time and the sales details saved at confirmation.
-- Managers can create categories and locations, add aliases, correct stock from a closed count, export sales with buyer details and reverse a sale to a specified restocking location.
+- Managers can register and edit stock, manage locations and linked pieces, record stocktakes, and perform sales with the applicable accounting permissions. Standard accounts can view the inventory. The manager’s history panel reads the append-only `logs` schema. PostgreSQL records inventory edits and their history in the same transaction, and database backups include the history.
 
 ## Separate repeatable demo
 

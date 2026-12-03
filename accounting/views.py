@@ -20,7 +20,7 @@ from PIL import Image, ImageOps
 from shop.photos import render_photo
 from shop.presentation import digits
 from . import exports, forms, reports, services
-from .access import allowed, audit, require
+from .access import allowed, audit, is_owner, require
 from .models import Activation, Customer, CustomerEntry, Evidence, Owner, Rate, Trade, Upload
 
 
@@ -98,6 +98,9 @@ def lookup(request):
 @require_POST
 @never_cache
 def upload(request):
+    from shop.presentation import manager
+    if not (manager(request.user) or is_owner(request.user)):
+        raise PermissionDenied
     if not allowed(request.user, "read_ledger", "post_trade"):
         raise PermissionDenied
     form = forms.UploadForm(request.POST, request.FILES)

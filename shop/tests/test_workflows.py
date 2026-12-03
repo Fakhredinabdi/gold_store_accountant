@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.db import close_old_connections, connections
+from django.db import DatabaseError, close_old_connections, connections, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 from PIL import Image
 
 from shop import services
-from shop.models import Category, Code, Customer, Location, Movement, Observation, Piece, Receipt
+from shop.models import Category, Code, Customer, IntakePreference, InventoryEvent, Location, Movement, Observation, Piece, Receipt
 from shop.presentation import key, local_minute
 
 
@@ -64,7 +64,7 @@ class Workflows(Fixture, TestCase):
         group = services.make_group(self.left, [half.code, chain.code])
         count = services.start_stocktake(self.left, self.clerk)
         self.assertRedirects(self.client.get("/search/", {"q": "sabzjackl۰۱"}), "/locations/Sabzjack01L/")
-        self.assertContains(self.client.get("/locations/Sabzjack01L/"), "گروه‌های نمایش")
+        self.assertContains(self.client.get("/locations/Sabzjack01L/"), "اتصال قطعه‌ها")
         payload = self.data([half])
         confirmed = self.client.post("/checkout/", payload)
         self.assertEqual(confirmed.status_code, 302)
@@ -204,7 +204,7 @@ class Workflows(Fixture, TestCase):
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(response["Content-Type"], "application/zip")
                 self.assertEqual(response["Cache-Control"], "private, no-store")
-                image_name = f"photos/{photographed.code}.jpg"
+                image_name = f"photos/{photographed.code}.jpeg"
                 with ZipFile(io.BytesIO(b"".join(response.streaming_content))) as archive:
                     self.assertCountEqual(archive.namelist(), [workbook_name, image_name, "photo-errors.txt"])
                     self.assertEqual(archive.read(image_name), expected_photo)
@@ -265,6 +265,81 @@ class Workflows(Fixture, TestCase):
         older.name = "ویرایش شده"
         older.save(update_fields=["name"])
         self.assertEqual(self.client.get("/").context["page"][0], older)
+
+    def test_manager_edit_and_read_only_history_with_code_change(self):
+        piece = self.piece(name="پلاک")
+        old_code = piece.code
+        count = services.start_stocktake(self.left, self.manager)
+        edit = reverse("piece-edit", args=[old_code])
+        details = {"name": "ون کلیف پنج تایی سفید", "category": self.category.id,
+                   "code": "Medalzanjir0006", "net_weight": "۲٫۴۵۰", "location": self.left.id,
+                   "fee_amount": "۷", "fee_method": "percent"}
+        self.client.force_login(self.clerk)
+        self.assertEqual(self.client.post(edit, details).status_code, 403)
+        self.assertEqual(self.client.get(reverse("inventory-history")).status_code, 403)
+        self.assertEqual(self.client.post(reverse("count-scan", args=[count.id]), {"code": old_code}).status_code, 403)
+        self.client.force_login(self.manager)
+        self.assertRedirects(self.client.post(edit, details), reverse("piece", args=[details["code"]]))
+        piece.refresh_from_db()
+        entry = InventoryEvent.objects.get(action="edit", target="piece", target_id=piece.id)
+        self.assertEqual(entry.changes["code"], [old_code, details["code"]])
+        self.assertEqual(entry.changes["name"], ["پلاک", details["name"]])
+        self.assertEqual(entry.actor_id, self.manager.id)
+        self.assertContains(self.client.get(reverse("inventory-history")), details["code"])
+        self.assertContains(self.client.get(reverse("piece", args=[old_code])), details["name"])
+        for code in (old_code, piece.code):
+            self.client.post(reverse("count-scan", args=[count.id]), {"code": code})
+        self.assertEqual(count.observations.filter(piece=piece).count(), 1)
+        self.assertIsNotNone(count.observations.get(piece=piece).observed_at)
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            InventoryEvent.objects.filter(pk=entry.pk).update(actor_name="تغییر")
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            InventoryEvent.objects.filter(pk=entry.pk).delete()
+        self.assertEqual(self.client.post(reverse("inventory-history"), {}).status_code, 405)
+
+    def test_manager_location_binding_and_intake_defaults(self):
+        details = {"code": "Mannequin02", "name": "مانکن آبی", "kind": "mannequin", "color": "آبی",
+                   "size": "کوچک", "side": "right"}
+        self.assertRedirects(self.client.post(reverse("location-edit", args=[self.left.code]), details),
+                             reverse("location", args=[details["code"]]))
+        self.left.refresh_from_db()
+        self.assertEqual(InventoryEvent.objects.get(action="location", target_id=self.left.id).changes["color"], ["", "آبی"])
+        group = [self.piece() for _ in range(4)]
+        self.client.post(reverse("group-create", args=[self.left.code]), {"pieces": [p.code for p in group]})
+        for piece in group:
+            piece.refresh_from_db()
+        self.assertIsNotNone(group[0].group_id)
+        self.assertTrue(all(p.group_id == group[0].group_id for p in group))
+        self.assertContains(self.client.get("/"), "متصل به")
+        self.client.post("/checkout/", self.data(group[:3]))
+        for piece in group:
+            piece.refresh_from_db()
+            self.assertIsNone(piece.group_id)
+        self.assertTrue(group[3].available)
+        self.client.post("/items/new/", {
+            "category": self.category.pk, "name": "آبی", "fee_method": "percent", "fee_amount": "۰",
+        })
+        self.assertEqual(IntakePreference.objects.get(user=self.manager).category, self.category)
+        self.assertEqual(Piece.objects.latest("pk").name, self.category.name + " آبی")
+        self.assertEqual(self.client.get("/items/new/").context["form"].initial["fee_method"], Piece.Fee.PERCENT)
+
+    def test_filtered_download_uses_consistent_jpeg_names(self):
+        with tempfile.TemporaryDirectory() as directory, override_settings(MEDIA_ROOT=directory):
+            png = io.BytesIO()
+            Image.new("RGB", (110, 75), "orange").save(png, "PNG")
+            photographed = self.piece(name="ون کلیف پنج تایی سفید", photo=SimpleUploadedFile("camera.png", png.getvalue()))
+            self.piece(location=self.safe, photo=SimpleUploadedFile("camera.png", png.getvalue()))
+            for variant, individual in (("raw", "original"), ("labeled", "stamp")):
+                args = [photographed.code, individual]
+                response = self.client.get(reverse("photo", args=args))
+                file = photographed.code + ".jpeg"
+                self.assertIn(file, response["Content-Disposition"])
+                expected = b"".join(response.streaming_content)
+                self.assertEqual(Image.open(io.BytesIO(expected)).format, "JPEG")
+                bulk = self.client.get(reverse("inventory-photos", args=[variant]), {"location": self.left.pk, "page": 2})
+                with ZipFile(io.BytesIO(b"".join(bulk.streaming_content))) as zipped:
+                    self.assertEqual(zipped.namelist(), [file])
+                    self.assertEqual(zipped.read(file), expected)
 
     def test_rounding_each_line(self):
         self.assertEqual(services.line_estimate(Decimal("0.001"), "fixed", Decimal(0), Decimal(500)), 1)

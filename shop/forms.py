@@ -120,13 +120,37 @@ class PieceForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         if self.instance.pk:
-            self.fields.pop("category")
-            self.fields.pop("location")
+            self.fields["code"] = forms.CharField(
+                label="کد قطعه", max_length=40, initial=self.instance.code,
+                widget=forms.TextInput(attrs={"dir": "ltr"}),
+            )
+            self.order_fields(["code", *self.Meta.fields])
+        else:
+            self.fields["category"].widget.attrs["data-intake-category"] = ""
+            self.fields["name"].widget.attrs["data-intake-name"] = ""
+
+    def clean_code(self):
+        return code_label(self.cleaned_data["code"])
 
     def clean(self):
         cleaned = super().clean()
-        if bool(cleaned.get("fee_method")) != (cleaned.get("fee_amount") is not None):
-            raise ValidationError("روش و مقدار اجرت را با هم وارد کنید. اجرت صفر هم پذیرفته می‌شود.")
+        if cleaned.get("fee_amount") is None:
+            if not self.instance.pk and cleaned.get("fee_method") == Piece.Fee.PERCENT:
+                cleaned["fee_method"] = ""
+            elif cleaned.get("fee_method"):
+                self.add_error("fee_amount", "مقدار اجرت را وارد کنید.")
+        elif not cleaned.get("fee_method"):
+            self.add_error("fee_method", "روش اجرت را انتخاب کنید.")
+        if not self.instance.pk and (category := cleaned.get("category")):
+            name = cleaned.get("name", "")
+            if not name:
+                cleaned["name"] = category.name
+            elif not (name == category.name or name.startswith(category.name + " ")):
+                name = category.name + " " + name
+                if len(name) > 100:
+                    self.add_error("name", "نام قطعه به همراه دسته باید حداکثر ۱۰۰ حرف باشد.")
+                else:
+                    cleaned["name"] = name
         return cleaned
 
 

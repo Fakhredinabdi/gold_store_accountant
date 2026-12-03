@@ -264,3 +264,24 @@ class Movement(models.Model):
     class Meta:
         ordering = ["-id"]
         indexes = [models.Index(fields=["piece", "id"])]
+
+
+class IntakePreference(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    category = models.ForeignKey(Category, on_delete=models.CASCADE)
+
+
+class InventoryEvent(models.Model):
+    created_at = models.DateTimeField()
+    actor_id = models.BigIntegerField(null=True)
+    actor_name = models.CharField(max_length=150)
+    action = models.CharField(max_length=24)
+    target = models.CharField(max_length=24)
+    target_id = models.BigIntegerField()
+    code = models.CharField(max_length=40)
+    changes = models.JSONField()
+
+    class Meta:
+        managed = False
+        db_table = '"logs"."inventory_event"'
+        ordering = ["-pk"]

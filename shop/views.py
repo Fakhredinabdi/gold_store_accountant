@@ -6,8 +6,11 @@ from functools import wraps
 
 import qrcode
 from django.contrib import messages
+from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -23,8 +26,9 @@ from .forms import (
     AliasForm, CategoryForm, CheckoutForm, CustomerForm, LocationForm, MoveForm,
     PieceForm, ReverseForm,
 )
-from .models import Category, Customer, Location, Observation, Piece, Receipt, Stocktake
-from .photos import open_original, render_photo
+from .inventory_audit import audited
+from .models import Category, Customer, IntakePreference, InventoryEvent, Location, Movement, Observation, Piece, Receipt, Stocktake
+from .photos import download_raw, render_photo
 from .presentation import digits, jalali_date, key, local_minute, manager
 from .query import INVENTORY_SORTS, inventory_queryset, location_queryset, numeric_id, receipt_queryset, weight_limit
 
@@ -148,17 +152,28 @@ def category_create(request):
     return form_page(request, form, "ساخت دسته", "ساخت دسته")
 
 
+@manager_required
 @require_http_methods(["GET", "POST"])
+@audited("intake")
 def piece_create(request):
     if not Category.objects.exists():
         messages.info(request, "برای ثبت قطعه ابتدا یک دسته بسازید.")
         return redirect("inventory")
+    latest_category = IntakePreference.objects.filter(user=request.user).values_list("category_id", flat=True).first()
+    if latest_category is None:
+        latest_category = Movement.objects.filter(
+            actor=request.user, kind=Movement.Kind.INTAKE,
+        ).order_by("-pk").values_list("piece__category_id", flat=True).first()
     form = PieceForm(
         request.POST if request.method == "POST" else None, request.FILES or None,
-        initial={"location": numeric_id(request.GET.get("location", ""))},
+        initial={
+            "location": numeric_id(request.GET.get("location", "")),
+            "category": latest_category,
+            "fee_method": Piece.Fee.PERCENT,
+        },
     )
     if request.method == "POST" and form.is_valid():
-        piece = services.intake(form.save(commit=False), request.user)
+        piece = services.intake(form.save(commit=False), request.user, remember=True)
         messages.success(request, "قطعه ثبت شد و کد آن آمادهٔ چاپ است.")
         return detail_redirect(piece)
     return form_page(request, form, "ثبت قطعهٔ جدید", "ثبت قطعه", note="عکس یا جزئیات را همین حالا وارد کنید، یا بعداً تکمیل کنید.")
@@ -177,20 +192,24 @@ def piece_detail(request, code):
     })
 
 
+@manager_required
 @require_http_methods(["GET", "POST"])
+@audited("edit")
 def piece_edit(request, code):
     piece = by_code(code, "piece")
     if request.method == "POST":
-        form = services.update_piece(piece.pk, request.POST, request.FILES)
+        form = services.update_piece(piece.pk, request.POST, request.FILES, request.user)
         if not form.errors:
             messages.success(request, "جزئیات قطعه ذخیره شد.")
-            return detail_redirect(piece)
+            return detail_redirect(form.instance)
     else:
         form = PieceForm(instance=piece)
     return form_page(request, form, "ویرایش قطعه", object_code=piece.code)
 
 
+@manager_required
 @require_http_methods(["GET", "POST"])
+@audited("move")
 def piece_move(request, code):
     piece = by_code(code, "piece")
     if not piece.available:
@@ -220,16 +239,22 @@ def piece_move(request, code):
     return form_page(request, form, title, "ثبت انتقال", object_code=piece.code)
 
 
+@manager_required
 @require_POST
+@audited("detach")
 def piece_detach(request, code):
     piece = by_code(code, "piece")
+    location = piece.location
     services.detach_piece(piece.pk)
     messages.success(request, "پیوند قطعه جدا شد.")
+    if location and request.POST.get("from_location") == str(location.pk):
+        return redirect(reverse("location", args=[location.code]) + "#connections")
     return detail_redirect(piece)
 
 
 @manager_required
 @require_http_methods(["GET", "POST"])
+@audited("alias")
 def alias_create(request, code):
     target = by_code(code)
     form = AliasForm(request.POST if request.method == "POST" else None)
@@ -256,19 +281,16 @@ def locations(request):
 
 @manager_required
 @require_http_methods(["GET", "POST"])
+@audited("location")
 def location_form(request, code=None):
     instance = by_code(code, "location") if code else None
-    form = LocationForm(request.POST if request.method == "POST" else None, request.FILES or None, instance=instance)
-    if instance:
-        form.fields.pop("code")
-    if request.method == "POST" and form.is_valid():
-        try:
-            location = services.save_location(form)
-        except ValidationError as error:
-            form.add_error(None, error)
-        else:
+    if request.method == "POST":
+        form = services.save_location(request.POST, request.FILES, instance.pk if instance else None)
+        if not form.errors:
             messages.success(request, "محل ذخیره شد.")
-            return detail_redirect(location)
+            return detail_redirect(form.instance)
+    else:
+        form = LocationForm(instance=instance)
     return form_page(request, form, "ویرایش محل" if instance else "ثبت محل", object_code=code)
 
 
@@ -277,29 +299,89 @@ def location_detail(request, code):
     location = by_code(code, "location")
     pieces = inventory_queryset(request.GET, location=location)
     stats = pieces.aggregate(count=Count("pk"), known_weight=Sum("net_weight"))
+    grouped = Piece.objects.filter(location=location, available=True, group__isnull=False)
     groups = {}
-    for piece in pieces.filter(group__isnull=False):
+    for piece in grouped:
         groups.setdefault(piece.group_id, []).append(piece)
     return render(request, "shop/location.html", {
         **inventory_controls(request),
         "categories": Category.objects.all(),
-        "place": location, "pieces": pieces, "groups": groups.values(), "stats": stats,
+        "place": location, "pieces": pieces, "groups": groups.items(), "stats": stats,
+        "unlinked": location.piece_set.filter(available=True, group__isnull=True).select_related("category"),
         "active_count": location.stocktake_set.filter(closed_at__isnull=True).first(),
         "aliases": location.code_set.filter(is_alias=True), "export_query": request.GET.urlencode(),
     })
 
 
+@manager_required
 @require_POST
+@audited("bind")
 def group_create(request, code):
     location = by_code(code, "location")
-    codes = re.split(r"[\s,،]+", request.POST.get("codes", "").strip())
+    codes = request.POST.getlist("pieces") or [
+        code for code in re.split(r"[\s,،]+", request.POST.get("codes", "").strip()) if code
+    ]
+    group_id = numeric_id(request.POST.get("group", ""))
     try:
-        services.make_group(location, codes)
+        if request.POST.get("group") and not group_id:
+            raise ValidationError("اتصال انتخاب‌شده معتبر نیست.")
+        services.make_group(location, codes, group_id=group_id)
     except ValidationError as error:
         messages.error(request, error.messages[0])
     else:
-        messages.success(request, "گروه نمایش ساخته شد.")
-    return detail_redirect(location)
+        messages.success(request, "اتصال قطعه‌ها ثبت شد.")
+    return redirect(reverse("location", args=[location.code]) + "#connections")
+
+
+@manager_required
+@require_POST
+@audited("detach")
+def group_dissolve(request, code, group_id):
+    location = by_code(code, "location")
+    try:
+        services.dissolve_group(location, group_id)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    else:
+        messages.success(request, "اتصال باز شد.")
+    return redirect(reverse("location", args=[location.code]) + "#connections")
+
+
+@manager_required
+@require_GET
+def inventory_history(request):
+    events = InventoryEvent.objects.all()
+    if target := request.GET.get("target"):
+        events = events.filter(target=target)
+    if term := request.GET.get("q", "").strip()[:100]:
+        events = events.filter(Q(code__icontains=term) | Q(actor_name__icontains=term))
+    return render(request, "shop/history.html", {"page": page_for(request, events), "params": request.GET})
+
+
+@manager_required
+@require_http_methods(["GET", "POST"])
+def inventory_roles(request):
+    if not (request.user.is_superuser or is_owner(request.user)):
+        raise PermissionDenied
+    users = get_user_model().objects.exclude(is_superuser=True).exclude(pk__in=[
+        pk for pk in (request.user.pk, owner_id()) if pk is not None
+    ]).order_by("username")
+    if request.method == "POST":
+        with transaction.atomic():
+            account = get_object_or_404(users.select_for_update(), pk=numeric_id(request.POST.get("user", "")))
+            group = Group.objects.get(name="managers")
+            role = request.POST.get("role")
+            if role == "manager":
+                account.groups.add(group)
+            elif role == "viewer":
+                account.groups.remove(group)
+            else:
+                raise PermissionDenied
+        messages.success(request, "نقش کاربر ذخیره شد.")
+        return redirect("inventory-roles")
+    users = users.prefetch_related("groups")
+    rows = [(u, any(group.name == "managers" for group in u.groups.all())) for u in users]
+    return render(request, "shop/roles.html", {"rows": rows})
 
 
 @require_GET
@@ -312,6 +394,7 @@ def stocktakes(request):
     return render(request, "shop/counts.html", {"page": page_for(request, counts)})
 
 
+@manager_required
 @require_POST
 def stocktake_start(request, code):
     location = by_code(code, "location")
@@ -339,6 +422,7 @@ def stocktake_detail(request, pk):
     })
 
 
+@manager_required
 @require_POST
 def stocktake_scan(request, pk):
     count = get_object_or_404(Stocktake, pk=pk)
@@ -351,6 +435,7 @@ def stocktake_scan(request, pk):
     return redirect("count", pk=pk)
 
 
+@manager_required
 @require_POST
 def stocktake_close(request, pk):
     count = get_object_or_404(Stocktake, pk=pk)
@@ -412,9 +497,11 @@ def checkout_seed(raw):
     return seeds
 
 
+@manager_required
 @never_cache
 @require_http_methods(["GET", "POST"])
 @require("use_checkout", "read_customers", legacy=True)
+@audited("sale")
 def checkout(request):
     now = timezone.now()
     seed = []
@@ -500,7 +587,9 @@ def receipt_detail(request, pk):
     return render(request, "shop/receipt.html", {"receipt": receipt, "lines": receipt.lines.all(), "can_return": is_owner(request.user) if owner_id() else manager(request.user)})
 
 
+@manager_required
 @require_http_methods(["GET", "POST"])
+@audited("return")
 def receipt_reverse(request, pk):
     if not (is_owner(request.user) if owner_id() else manager(request.user)):
         raise PermissionDenied
@@ -526,16 +615,14 @@ def photo(request, code, variant):
         raise Http404
     try:
         if variant == "original":
-            data, mime, extension = open_original(target)
-            filename = f"{target.code}-raw.{extension}"
+            data = download_raw(target)
         else:
             data = render_photo(target, stamped=variant in {"labeled", "stamp"}, large=variant == "preview")
-            mime = "image/jpeg"
-            filename = f"{target.code}{'-labeled' if variant in {'labeled', 'stamp'} else ''}.jpg"
+
     except OSError as error:
         raise Http404 from error
     response = FileResponse(
-        data, content_type=mime, as_attachment=variant in {"stamp", "original"}, filename=filename,
+        data, content_type="image/jpeg", as_attachment=variant in {"stamp", "original"}, filename=f"{target.code}.jpeg",
     )
     response["Cache-Control"] = "private, no-cache"
     return response

@@ -5,93 +5,101 @@ from django.conf import settings
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from .models import Piece
-from .presentation import PERSIAN
+from .presentation import PERSIAN, fee_label
 
 
-FORMATS = {
-    "JPEG": ("image/jpeg", "jpg"),
-    "PNG": ("image/png", "png"),
-    "WEBP": ("image/webp", "webp"),
-    "HEIF": ("image/heif", "heif"),
-    "HEIC": ("image/heic", "heic"),
-}
-
-
-def open_original(target):
+def download_raw(target):
     original = target.photo.open("rb")
     try:
         with Image.open(original) as image:
-            if image.format not in FORMATS:
-                raise OSError("Unsupported photograph format")
-            mime, extension = FORMATS[image.format]
-        original.seek(0)
+            if image.format == "JPEG":
+                original.seek(0)
+                return original
+            converted = encode_jpeg(normalized_image(image))
     except Exception:
         original.close()
         raise
-    return original, mime, extension
+    original.close()
+    return converted
 
 
-@lru_cache(maxsize=32)
-def caption_font(size):
-    return ImageFont.truetype(settings.BASE_DIR / "static/vendor/MarkaziText.ttf", size)
+@lru_cache(maxsize=64)
+def caption_font(size, weight=400):
+    font = ImageFont.truetype(settings.BASE_DIR / "static/vendor/Vazirmatn.ttf", size)
+    font.set_variation_by_axes([weight])
+    return font
 
 
-def caption_fields(target):
-    if not isinstance(target, Piece):
-        return [("کد محل", target.code, "ltr")]
-    weight = "ثبت نشده" if target.net_weight is None else (
-        f"{target.net_weight:.3f}".translate(PERSIAN).replace(".", "٫") + " گرم"
-    )
-    fee = "ثبت نشده"
-    if target.fee_method and target.fee_amount is not None:
-        whole, dot, decimals = f"{target.fee_amount:,f}".partition(".")
-        amount = (whole + (dot + decimals.rstrip("0") if decimals.rstrip("0") else ""))
-        amount = amount.translate(PERSIAN).replace(",", "٬").replace(".", "٫")
-        units = {Piece.Fee.PERCENT: "٪", Piece.Fee.PER_GRAM: " تومان / گرم", Piece.Fee.FIXED: " تومان / قطعه"}
-        fee = amount + units[target.fee_method]
-    return [("کد قطعه", target.code, "ltr"), ("وزن خالص", weight, "rtl"), ("اجرت", fee, "rtl")]
+def fitted_font(draw, text, size, width, direction, weight=400):
+    font = caption_font(size, weight)
+    while size > 9 and draw.textlength(text, font=font, direction=direction) > width:
+        size -= 1
+        font = caption_font(size, weight)
+    return font
 
 
 def append_caption(image, target):
-    width = max(image.width, 420)
-    padding = max(14, width // 32)
-    fields = caption_fields(target)
-    columns = (0.32, 0.21, 0.47) if len(fields) == 3 else (1,)
-    usable = width - padding * (len(fields) + 1)
-    size = max(25, width // 24)
-    label_font = caption_font(max(21, round(size * .79)))
-    line_height = round(size * 1.05)
-    canvas = Image.new("RGB", (width, image.height + 2 * padding + 2 * line_height), "white")
+    width = max(image.width, 600)
+    padding = max(24, width // 28)
+    size = max(24, width // 31)
+    top = image.height
+    piece = isinstance(target, Piece)
+    name = (target.name or target.category.name) if piece else target.name
+    fields = [("کد قطعه" if piece else "کد محل", target.code, "ltr", 0.32)]
+    if piece:
+        weight = "ثبت نشده" if target.net_weight is None else (
+            f"{target.net_weight:.3f}".translate(PERSIAN).replace(".", "٫") + " گرم"
+        )
+        fields.extend([
+            ("وزن خالص", weight, "rtl", 0.24),
+            ("اجرت", fee_label(target), "rtl", 0.44),
+        ])
+    band_height = 2 * padding + 4 * size
+    canvas = Image.new("RGB", (width, top + band_height), "white")
     canvas.paste(image, ((width - image.width) // 2, 0))
     draw = ImageDraw.Draw(canvas)
+    draw.rectangle((0, top, width, top + max(3, size // 6)), fill="#b08b53")
+    title = fitted_font(draw, name, round(size * 1.4), width - 2 * padding, "rtl", 680)
+    draw.text((width - padding, top + padding), name, font=title, fill="#192e29", anchor="rt", direction="rtl")
+    rule_y = top + padding + round(size * 1.9)
+    draw.line((padding, rule_y, width - padding, rule_y), fill="#ddd5c8", width=max(1, size // 18))
     right = width - padding
-    for (label, value, direction), fraction in zip(fields, columns):
-        limit = usable * fraction
-        font_size = size
-        font = caption_font(font_size)
-        while draw.textlength(value, font=font, direction=direction) > limit and font_size > 8:
-            font_size -= 1
-            font = caption_font(font_size)
-        draw.text((right, image.height + padding), label, font=label_font, fill="#294237", anchor="rt", direction="rtl")
-        draw.text((right, image.height + padding + line_height), value, font=font, fill="#182e29", anchor="rt", direction=direction)
+    usable = width - padding * (len(fields) + 1)
+    for label, value, direction, fraction in fields:
+        limit = usable * fraction if piece else usable
+        font = fitted_font(draw, value, size, limit, direction, 560)
+        draw.text((right, rule_y + round(size * .55)), label, font=caption_font(round(size * .7)),
+                  fill="#55635c", anchor="rt", direction="rtl")
+        draw.text((right, rule_y + round(size * 1.55)), value, font=font,
+                  fill="#192e29", anchor="rt", direction=direction)
         right -= limit + padding
     return canvas
 
 
-def render_photo(target, *, stamped=False, large=False):
-    with target.photo.open("rb") as original, Image.open(original) as source:
-        image = ImageOps.exif_transpose(source)
-        image.thumbnail((2400, 2400) if stamped or large else (640, 640))
-        if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
-            rgba = image.convert("RGBA")
-            background = Image.new("RGB", image.size, "white")
-            background.paste(rgba, mask=rgba.getchannel("A"))
-            image = background
-        else:
-            image = image.convert("RGB")
-    if stamped:
-        image = append_caption(image, target)
+def normalized_image(source, limit=None):
+    if limit is not None:
+        source.draft("RGB", (limit, limit))
+    image = ImageOps.exif_transpose(source)
+    if limit is not None:
+        image.thumbnail((limit, limit))
+    if image.mode in {"RGBA", "LA"} or "transparency" in image.info:
+        rgba = image.convert("RGBA")
+        background = Image.new("RGB", image.size, "white")
+        background.paste(rgba, mask=rgba.getchannel("A"))
+        return background
+    return image.convert("RGB")
+
+
+def encode_jpeg(image, quality=92):
     data = io.BytesIO()
-    image.save(data, format="JPEG", quality=92 if stamped or large else 86)
+    image.save(data, format="JPEG", quality=quality)
     data.seek(0)
     return data
+
+
+def render_photo(target, *, stamped=False, large=False):
+    with target.photo.open("rb") as original, Image.open(original) as source:
+        image = normalized_image(source, 2400 if stamped or large else 640)
+    if stamped:
+        image = append_caption(image, target)
+    return encode_jpeg(image, 92 if stamped or large else 86)

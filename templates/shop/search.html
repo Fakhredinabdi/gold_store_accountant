@@ -10,7 +10,7 @@
 <section class="panel">
   <div class="panel-heading"><h2>قطعه‌ها <small>{{ page.paginator.count|fa }}</small></h2>
     {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
-    {% include 'shop/piece_exports.html' %}
+    {% include 'shop/piece_exports.html' with photo_downloads=True %}
   </div>
   {% include 'shop/piece_table.html' with pieces=page.object_list %}
   {% include 'shop/pagination.html' %}

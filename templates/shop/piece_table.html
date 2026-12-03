@@ -14,7 +14,11 @@
         <span class="badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته‌شده{% endif %}</span>
       </div>
       <div class="piece-card-meta"><bdi class="code">{{ piece.code }}</bdi><span>{% if piece.net_weight != None %}{{ piece.net_weight|weight }} گرم{% else %}وزن ثبت نشده{% endif %}</span></div>
-      <div class="piece-card-meta"><span>{{ piece.category.name }}</span>{% if piece.location and not place %}<a href="{% url 'location' piece.location.code %}">{{ piece.location.name }}</a>{% endif %}</div>
+      <div class="piece-card-tags">{% category_query piece.category_id as category_params %}<a class="meta-chip" data-filter-link href="?{{ category_params }}">{{ piece.category.name }}</a>{% if piece.location and not place %}<a class="meta-chip" href="{% url 'location' piece.location.code %}">{% include 'shop/icon.html' with name="pin" %}{{ piece.location.name }}</a>{% endif %}</div>
+      <p class="piece-fee"><span>اجرت</span> <bdi>{{ piece|fee }}</bdi></p>
+      {% if piece.group.linked_pieces %}
+        <div class="piece-links"><strong>متصل به</strong>{% for member in piece.group.linked_pieces %}{% if member.pk != piece.pk %}<a href="{% url 'piece' member.code %}">{{ member.name|default:member.category.name }} <bdi class="code">{{ member.code }}</bdi></a>{% endif %}{% endfor %}</div>
+      {% endif %}
       {% if piece.missing %}<span class="badge gold">نیاز به تکمیل</span>{% endif %}
       <p class="edited">ویرایش · <bdi>{{ piece.last_edit|jalali }} · {{ piece.last_edit|minute }}</bdi></p>
     </div>

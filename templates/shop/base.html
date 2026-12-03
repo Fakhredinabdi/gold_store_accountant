@@ -12,6 +12,7 @@
   <script src="{% static 'shop/app.js' %}" defer></script>
   <script src="{% static 'shop/photo-viewer.js' %}" defer></script>
   <script src="{% static 'shop/review.js' %}" defer></script>
+  <script src="{% static 'shop/filters.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -40,11 +41,12 @@
     {% if checkout_write %}<a href="{% url 'checkout' %}"{% if name == 'checkout' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='bag' %}<span>ثبت فروش</span></a>{% endif %}
     {% if customer_read %}<a href="{% url 'customers' %}" class="wide-nav{% if name == 'customers' or name == 'customer' or name == 'sales' or name == 'receipt' or name == 'receipt-reverse' %} active{% endif %}">{% include 'shop/icon.html' with name='users' %}<span>مشتریان و فروش‌ها</span></a>{% endif %}
     {% if ledger_read %}<a href="{% url 'accounting:dashboard' %}" class="wide-nav{% if request.resolver_match.namespace == 'accounting' %} active{% endif %}">{% include 'shop/icon.html' with name='weight' %}<span>دفتر طلا</span></a>{% endif %}
+    {% if is_manager %}<a class="wide-nav" href="{% url 'inventory-history' %}"{% if name == 'inventory-history' %} aria-current="page"{% endif %}>{% include 'shop/icon.html' with name="count" %}<span>تاریخچهٔ تغییرات</span></a>{% endif %}
     {% if ledger_owner %}<a class="settings-nav" href="{% url 'accounting:settings' %}">تنظیمات حسابداری</a>{% endif %}
-    {% if customer_read or ledger_read %}
+    {% if customer_read or ledger_read or is_manager %}
       <details class="nav-more" data-nav-menu>
         <summary>{% include 'shop/icon.html' with name='gem' %}<span>بیشتر</span></summary>
-        <div>{% if customer_read %}<a href="{% url 'customers' %}">مشتریان و فروش‌ها</a>{% endif %}{% if ledger_read %}<a href="{% url 'accounting:dashboard' %}">دفتر طلا</a>{% endif %}{% if ledger_owner %}<a href="{% url 'accounting:settings' %}">تنظیمات حسابداری</a>{% endif %}</div>
+        <div>{% if is_manager %}<a href="{% url 'inventory-history' %}">تاریخچهٔ تغییرات</a>{% endif %}{% if customer_read %}<a href="{% url 'customers' %}">مشتریان و فروش‌ها</a>{% endif %}{% if ledger_read %}<a href="{% url 'accounting:dashboard' %}">دفتر طلا</a>{% endif %}{% if ledger_owner %}<a href="{% url 'accounting:settings' %}">تنظیمات حسابداری</a>{% endif %}</div>
       </details>
     {% endif %}
     {% endwith %}

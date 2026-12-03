@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.dispatch import receiver
 
 from .models import Audit, Owner
+from shop.presentation import manager
 
 
 def actor_name(user):
@@ -39,6 +40,8 @@ def require(*permissions, legacy=False, owner=False):
         @wraps(view)
         def guarded(request, *args, **kwargs):
             permitted = is_owner(request.user) if owner else allowed(request.user, *permissions, legacy=legacy)
+            if request.method not in {"GET", "HEAD", "OPTIONS"}:
+                permitted = permitted and (manager(request.user) or is_owner(request.user))
             if not permitted:
                 raise PermissionDenied
             return view(request, *args, **kwargs)
@@ -48,14 +51,16 @@ def require(*permissions, legacy=False, owner=False):
 
 def context(request):
     user = request.user
+    owner = is_owner(user)
+    can_manage = manager(user)
     return {
-        "ledger_owner": is_owner(user),
+        "ledger_owner": owner,
         "ledger_read": allowed(user, "read_ledger"),
-        "ledger_post": allowed(user, "post_trade"),
+        "ledger_post": (can_manage or owner) and allowed(user, "post_trade"),
         "ledger_photos": allowed(user, "read_ledger", "read_evidence"),
         "ledger_export": allowed(user, "read_ledger", "export_ledger"),
         "customer_read": allowed(user, "read_customers", legacy=True),
-        "checkout_write": allowed(user, "use_checkout", "read_customers", legacy=True),
+        "checkout_write": can_manage and allowed(user, "use_checkout", "read_customers", legacy=True),
     }
 
 

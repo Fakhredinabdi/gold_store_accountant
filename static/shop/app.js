@@ -114,23 +114,32 @@ for (const picker of document.querySelectorAll("[data-photo-pickers]")) {
   }
 }
 
-for (const menu of document.querySelectorAll("[data-nav-menu]")) {
-    document.addEventListener("click", event => {
-        if (menu.open && !menu.contains(event.target)) menu.open = false;
-    });
-    menu.addEventListener("keydown", event => {
-        if (event.key === "Escape" && menu.open) {
-            menu.open = false;
-            menu.querySelector("summary").focus();
-        }
-    });
-}
+document.addEventListener("click", event => {
+  for (const menu of document.querySelectorAll("[data-nav-menu][open]")) {
+    if (!menu.contains(event.target)) menu.open = false;
+  }
+});
+document.addEventListener("keydown", event => {
+  const menu = event.target.closest("[data-nav-menu][open]");
+  if (event.key === "Escape" && menu) {
+    menu.open = false;
+    menu.querySelector("summary").focus();
+  }
+});
 
-for (const form of document.querySelectorAll("[data-inventory-controls]")) {
-  const sort = form.elements.sort;
-  const submit = form.querySelector("[data-sort-submit]");
-  submit.hidden = true;
-  sort.addEventListener("change", () => form.requestSubmit());
+const intakeCategory = document.querySelector("[data-intake-category]");
+const intakeName = document.querySelector("[data-intake-name]");
+if (intakeCategory && intakeName) {
+  let prefix = "";
+  function supplyCategoryName() {
+    const suffix = prefix && (intakeName.value === prefix || intakeName.value.startsWith(prefix + " "))
+      ? intakeName.value.slice(prefix.length).trimStart() : intakeName.value;
+    prefix = intakeCategory.value ? intakeCategory.selectedOptions[0].textContent.trim() : "";
+    intakeName.value = prefix ? prefix + " " + suffix.trim() : suffix;
+  }
+  if (!intakeName.value) supplyCategoryName();
+  else if (intakeCategory.value) prefix = intakeCategory.selectedOptions[0].textContent.trim();
+  intakeCategory.addEventListener("change", supplyCategoryName);
 }
 
 if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

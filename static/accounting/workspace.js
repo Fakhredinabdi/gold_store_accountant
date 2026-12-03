@@ -213,16 +213,6 @@ if (entry) {
     refresh();
 }
 
-for (const form of document.querySelectorAll("[data-report-filter]")) {
-    const options = form.querySelector("[data-report-options]");
-    form.elements.period.addEventListener("change", () => {
-        if (options && form.elements.period.value === "custom") options.open = true;
-    });
-    for (const name of ["start", "end"]) {
-        form.elements[name].addEventListener("input", () => { form.elements.period.value = "custom"; });
-    }
-}
-
 const zoomButton = document.querySelector("[data-zoom-toggle]");
 if (zoomButton) {
     zoomButton.addEventListener("click", () => {

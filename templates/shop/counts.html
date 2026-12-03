@@ -4,7 +4,7 @@
 {% block content %}
 <div class="heading hero-heading"><div><h1>شمارش موجودی</h1><p>شمارش‌های در جریان و گزارش‌های بسته‌شده.</p></div><a class="button primary" href="{% url 'locations' %}">انتخاب محل شمارش</a></div>
 <section class="panel simple-panel">
-<form class="filters in-panel" method="get"><label>وضعیت <select name="status"><option value="">همه</option><option value="open" {% if request.GET.status == 'open' %}selected{% endif %}>در جریان</option><option value="closed" {% if request.GET.status == 'closed' %}selected{% endif %}>بسته شده</option></select></label><button class="button secondary">اعمال فیلتر</button></form>
+<form class="filters in-panel" method="get" data-auto-filter><label>وضعیت <select name="status"><option value="">همه</option><option value="open" {% if request.GET.status == 'open' %}selected{% endif %}>در جریان</option><option value="closed" {% if request.GET.status == 'closed' %}selected{% endif %}>بسته شده</option></select></label><a class="button secondary" href="?" data-filter-link>پاک کردن فیلترها</a></form>
 {% for count in page %}
 <div class="list-row"><a class="text-link" href="{% url 'count' count.pk %}">{{ count.location.name }} · شمارش {{ count.pk|fa }}</a><bdi class="code">{{ count.location.code }}</bdi><span>{{ count.started_at|jalali }} · <bdi>{{ count.started_at|minute }}</bdi></span><span class="badge {% if not count.closed_at %}gold{% endif %}">{% if count.closed_at %}بسته شده{% else %}در جریان{% endif %}</span></div>
 {% empty %}<div class="empty"><h2>شمارشی ثبت نشده است</h2></div>{% endfor %}

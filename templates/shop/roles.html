@@ -1,0 +1,16 @@
+{% extends 'shop/base.html' %}
+{% block title %}نقش‌های فروشگاه | گنجینه{% endblock %}
+{% block section %}نقش‌های فروشگاه{% endblock %}
+{% block content %}
+<div class="heading"><div><a class="back" href="{% url 'inventory-history' %}">تاریخچهٔ تغییرات</a><h1>نقش‌های فروشگاه</h1></div></div>
+<div class="panel simple-panel">
+  {% for account, is_account_manager in rows %}
+    <form class="list-row" method="post">
+      {% csrf_token %}<input type="hidden" name="user" value="{{ account.pk }}">
+      <strong><bdi>{{ account.get_full_name|default:account.username }}</bdi></strong>
+      <label>نقش <select name="role"><option value="viewer">کاربر عادی</option><option value="manager"{% if is_account_manager %} selected{% endif %}>مدیر</option></select></label>
+      <button class="button primary">ذخیرهٔ نقش</button>
+    </form>
+  {% empty %}<p>کاربر دیگری برای تعیین نقش وجود ندارد.</p>{% endfor %}
+</div>
+{% endblock %}

@@ -1,7 +1,7 @@
 from decimal import Decimal
 import re
 
-from django.db.models import F, Q, Subquery
+from django.db.models import F, Prefetch, Q, Subquery
 from django.db.models.functions import Coalesce
 
 from .models import Code, Location, Piece, Receipt
@@ -26,7 +26,10 @@ def numeric_id(value):
 
 
 def inventory_queryset(params, location=None):
-    stock = Piece.objects.select_related("category", "location", "group")
+    stock = Piece.objects.select_related("category", "location", "group").prefetch_related(
+        Prefetch("group__piece_set", queryset=Piece.objects.filter(available=True).select_related("category"),
+                 to_attr="linked_pieces"),
+    )
     if location is not None:
         stock = stock.filter(location=location, available=True)
     if category_id := numeric_id(params.get("category", "")):

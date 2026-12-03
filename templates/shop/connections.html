@@ -1,0 +1,49 @@
+{% load shop_ui %}
+<section class="panel simple-panel connections" id="connections">
+  <header class="inline-heading"><h2>اتصال قطعه‌ها</h2></header>
+  {% for group_id, members in groups %}
+    <article class="connection-group">
+      <div class="inline-heading"><h3>{{ members|length|fa }} قطعهٔ متصل</h3>
+        {% if is_manager %}
+        <form method="post" action="{% url 'group-dissolve' place.code group_id %}">
+          {% csrf_token %}<button class="button secondary">باز کردن اتصال</button>
+        </form>
+        {% endif %}
+      </div>
+      <ul class="connection-items">
+      {% for member in members %}
+        <li><a href="{% url 'piece' member.code %}">{{ member.name|default:member.category.name }} <bdi class="code">{{ member.code }}</bdi></a>
+          {% if is_manager %}
+          <form method="post" action="{% url 'piece-detach' member.code %}">
+            {% csrf_token %}<input type="hidden" name="from_location" value="{{ place.pk }}">
+            <button type="submit" class="button quiet" aria-label="جدا کردن {{ member.code }}">جدا کردن</button>
+          </form>
+          {% endif %}
+        </li>
+      {% endfor %}
+      </ul>
+    </article>
+  {% empty %}
+    <p class="muted">اتصالی در این محل ثبت نشده است.</p>
+  {% endfor %}
+  {% if is_manager and unlinked %}
+    <details class="disclosure">
+      <summary class="button primary">اتصال قطعه‌ها</summary>
+      <form method="post" action="{% url 'group-create' place.code %}" class="stack">
+        {% csrf_token %}
+        {% if groups %}<label>اتصال مقصد <select name="group"><option value="">اتصال جدید</option>
+          {% for group_id, members in groups %}<option value="{{ group_id }}">{{ members.0.name|default:members.0.code }} · {{ members|length|fa }} قطعه</option>{% endfor %}
+        </select></label>{% endif %}
+        <fieldset class="connection-picker"><legend>قطعه‌های موجود در این محل</legend>
+          {% for member in unlinked %}
+            <label class="connection-option">
+              <input type="checkbox" name="pieces" value="{{ member.code }}">
+              <span>{{ member.name|default:member.category.name }} <bdi class="code">{{ member.code }}</bdi></span>
+            </label>
+          {% endfor %}
+        </fieldset>
+        <div><button class="button primary">ثبت اتصال</button></div>
+      </form>
+    </details>
+  {% endif %}
+</section>

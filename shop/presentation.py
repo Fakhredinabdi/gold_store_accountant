@@ -53,3 +53,15 @@ def parse_jalali(value):
         return jdatetime.date(*map(int, match.groups())).togregorian()
     except (ValueError, OverflowError):
         raise ValidationError("تاریخ شمسی معتبر نیست.")
+
+
+def fee_label(piece):
+    if piece.fee_amount is None or not piece.fee_method:
+        return "ثبت نشده"
+    whole, _, decimals = f"{piece.fee_amount:,f}".partition(".")
+    decimals = decimals.rstrip("0")
+    number = whole + ("." + decimals if decimals else "")
+    if piece.fee_method == "percent":
+        return "\u2066" + number + "%\u2069 ارزش طلا"
+    suffix = " تومان / گرم" if piece.fee_method == "per_gram" else " تومان / قطعه"
+    return number.translate(PERSIAN).replace(",", "٬").replace(".", "٫") + suffix

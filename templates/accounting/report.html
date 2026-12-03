@@ -3,7 +3,7 @@
 <div class="heading"><h1>
 {% if section == 'trades' %}معامله‌ها{% elif section == 'customers' %}مشتریان{% elif section == 'open' %}حساب‌های باز{% elif section == 'cash' %}دریافت و پرداخت{% elif section == 'profit' %}سود و گردش موجودی{% elif section == 'rates' %}تاریخچهٔ قیمت{% elif section == 'photos' %}بایگانی عکس{% else %}خروجی حسابداری{% endif %}
 </h1>{% if ledger_export %}<a class="button secondary" href="{% url 'accounting:report' 'export' %}?{{ query }}">دریافت اکسل</a>{% endif %}</div>
-<form method="get" class="panel simple-panel no-print" data-report-filter>
+<form method="get" data-auto-filter class="panel simple-panel no-print" data-report-filter>
   {{ form.non_field_errors }}
   <div class="field-grid ledger-filter">
     <div>{{ form.period.label_tag }}{{ form.period }}{{ form.period.errors }}</div>
@@ -21,7 +21,7 @@
       {% endfor %}
     </div>
   </details>
-  <button class="button primary filter-submit">اعمال فیلتر</button>
+  <a class="button secondary filter-submit" href="?" data-filter-link>پاک کردن فیلترها</a>
 </form>
 {% if not form.errors %}
 <section class="panel simple-panel ledger-result">

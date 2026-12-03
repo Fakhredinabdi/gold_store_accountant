@@ -56,3 +56,51 @@ def grams(value):
 @register.filter
 def absolute(value):
     return abs(value)
+
+
+@register.filter
+def fee(piece):
+    from shop.presentation import fee_label
+    return fee_label(piece)
+
+
+@register.simple_tag(takes_context=True)
+def category_query(context, category_id):
+    query = context["request"].GET.copy()
+    query.pop("page", None)
+    if query.get("q"):
+        query["match"] = "list"
+    query["category"] = category_id
+    return query.urlencode()
+
+
+@register.filter
+def audit_action(value):
+    return {
+        "intake": "ثبت قطعه", "edit": "ویرایش قطعه", "location": "ثبت یا ویرایش محل",
+        "alias": "افزودن نام مستعار", "bind": "اتصال", "detach": "قطع اتصال", "move": "انتقال", "sale": "فروش",
+        "return": "برگشت فروش", "insert": "ثبت", "update": "ویرایش", "delete": "حذف",
+    }.get(value, value)
+
+
+@register.filter
+def audit_field(value):
+    return {
+        "alias": "کد جایگزین", "code": "کد", "name": "نام", "category_id": "شناسهٔ دسته", "photo": "فایل عکس",
+        "net_weight": "وزن خالص", "non_gold_weight": "وزن غیرطلا", "fee_method": "روش اجرت",
+        "fee_amount": "مقدار اجرت", "location_id": "شناسهٔ محل", "group_id": "شناسهٔ اتصال",
+        "available": "وضعیت فروش", "kind": "نوع محل", "color": "رنگ", "size": "اندازه", "side": "سمت",
+    }.get(value, value)
+
+
+@register.filter
+def audit_value(value, field):
+    if value is None or value == "":
+        return "—"
+    if field == "available":
+        return "موجود" if value else "فروخته‌شده"
+    if field == "fee_method":
+        return {"percent": "درصد ارزش طلا", "per_gram": "تومان / گرم", "fixed": "تومان / قطعه"}.get(value, value)
+    if field in {"kind", "side"}:
+        return {"mannequin": "مانکن", "safe": "گاوصندوق", "left": "چپ", "right": "راست"}.get(value, value)
+    return value

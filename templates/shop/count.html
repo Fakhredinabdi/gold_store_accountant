@@ -7,7 +7,7 @@
   <p><bdi class="code">{{ count.location.code }}</bdi> · آغاز {{ count.started_at|jalali }}، <bdi>{{ count.started_at|minute }}</bdi>{% if count.closed_at %} · پایان {{ count.closed_at|jalali }}، <bdi>{{ count.closed_at|minute }}</bdi>{% endif %}</p></div>
   <div class="actions"><a class="button secondary" href="{% url 'count-export' count.pk %}{% if export_query %}?{{ export_query }}{% endif %}">{% include 'shop/icon.html' with name='download' %} اکسل مغایرت‌ها</a></div>
 </div>
-{% if not count.closed_at %}
+{% if not count.closed_at and is_manager %}
 <section class="panel simple-panel">
   <form class="search-row" method="post" action="{% url 'count-scan' count.pk %}">
     {% csrf_token %}
@@ -22,18 +22,18 @@
   <div class="metric"><div><span>مغایرت</span><strong>{{ discrepancies|fa }}</strong></div></div>
 </div>
 <section class="panel simple-panel">
-  <div class="inline-heading"><h2>قطعه‌های شمارش</h2><form method="get" class="actions"><label class="sr-only" for="count-status">وضعیت</label><select id="count-status" name="status"><option value="">همه وضعیت‌ها</option>{% for value, label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><button class="button secondary">اعمال فیلتر</button></form></div>
+  <div class="inline-heading"><h2>قطعه‌های شمارش</h2><form method="get" data-auto-filter class="actions"><label class="sr-only" for="count-status">وضعیت</label><select id="count-status" name="status"><option value="">همه وضعیت‌ها</option>{% for value, label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><a class="button secondary" href="?" data-filter-link>پاک کردن فیلترها</a></form></div>
   {% for row in rows %}
   <div class="count-row">
     {% if row.piece.photo %}{% include 'shop/photo_link.html' with target=row.piece name=row.piece.name|default:row.piece.category.name classes='photo-trigger count-photo' %}{% else %}<span class="thumb placeholder">{% include 'shop/icon.html' with name='gem' %}</span>{% endif %}
     <div class="count-piece">{% if row.piece %}<a href="{% url 'piece' row.code %}"><bdi class="code">{{ row.code }}</bdi></a>{% else %}<bdi class="code">{{ row.code }}</bdi>{% endif %}{% if row.piece.name %}<strong>{{ row.piece.name }}</strong>{% endif %}</div>
     <span class="badge {% if row.status == 'confirmed' %}green{% elif row.status == 'missing' or row.status == 'unexpected' or row.status == 'moved' %}gold{% endif %}">{{ row.get_status_display }}</span>
-    {% if not count.closed_at and not row.observed_at %}<form method="post" action="{% url 'count-scan' count.pk %}">{% csrf_token %}<button class="button secondary" name="code" value="{{ row.code }}">✓ مشاهده شد</button></form>{% endif %}
+    {% if not count.closed_at and not row.observed_at and is_manager %}<form method="post" action="{% url 'count-scan' count.pk %}">{% csrf_token %}<button class="button secondary" name="code" value="{{ row.code }}">✓ مشاهده شد</button></form>{% endif %}
     {% if count.closed_at and is_manager and row.piece.available and row.status != 'confirmed' %}<a class="button secondary" href="{% url 'piece-move' row.code %}?count={{ count.pk }}">ثبت اصلاح</a>{% endif %}
   </div>
   {% empty %}<p class="muted">موردی برای نمایش وجود ندارد.</p>{% endfor %}
 </section>
-{% if not count.closed_at %}
+{% if not count.closed_at and is_manager %}
 <details class="panel simple-panel disclosure"><summary>پایان شمارش</summary><p>پس از بستن، قطعه‌های مشاهده‌نشده به عنوان کسری ثبت می‌شوند، مگر اینکه در طول شمارش جابه‌جا شده باشند.</p><form method="post" action="{% url 'count-close' count.pk %}">{% csrf_token %}<button class="button primary">بستن و ذخیرهٔ گزارش</button></form></details>
 {% endif %}
 {% endblock %}
