@@ -27,6 +27,11 @@ class Category(models.Model):
         return self.name
 
 
+class ActiveInventoryManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
 class Location(models.Model):
     class Kind(models.TextChoices):
         MANNEQUIN = "mannequin", "مانکن"
@@ -43,6 +48,10 @@ class Location(models.Model):
     size = models.CharField(max_length=60, blank=True)
     side = models.CharField(max_length=5, choices=Side, blank=True)
     photo = models.FileField(upload_to=photo_path, blank=True)
+    deleted_at = models.DateTimeField(null=True, editable=False)
+
+    objects = ActiveInventoryManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["name", "code"]
@@ -75,6 +84,10 @@ class Piece(models.Model):
     available = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     modified_at = models.DateTimeField(auto_now=True, null=True)
+    deleted_at = models.DateTimeField(null=True, editable=False)
+
+    objects = ActiveInventoryManager()
+    all_objects = models.Manager()
 
     class Meta:
         ordering = ["code"]
@@ -246,6 +259,7 @@ class Movement(models.Model):
         SALE = "sale", "فروش"
         REVERSAL = "reversal", "برگشت فروش"
         CORRECTION = "correction", "اصلاح موجودی"
+        REMOVAL = "removal", "حذف از موجودی"
 
     kind = models.CharField(max_length=10, choices=Kind)
     piece = models.ForeignKey(Piece, on_delete=models.PROTECT, related_name="movements")

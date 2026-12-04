@@ -3,9 +3,11 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Q
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .forms import LocationForm, PieceForm
+from .inventory_audit import log_actor
 from .models import (
     Category, Code, Customer, DisplayGroup, IntakePreference, InventoryState, Location, Movement,
     Observation, Piece, Receipt, ReceiptReturn, SaleLine, Stocktake,
@@ -18,8 +20,16 @@ def lock_inventory():
     InventoryState.objects.select_for_update().get(pk=1)
 
 
-def resolve_code(value):
-    return Code.objects.select_related("piece", "location").filter(pk=key(value)).first()
+def resolve_code(value, *, include_deleted=False):
+    record = Code.objects.select_related("piece", "location").filter(pk=key(value)).first()
+    if record and (include_deleted or not (record.piece or record.location).deleted_at):
+        return record
+    return None
+
+
+def validate_destination(location):
+    if location is not None and not Location.objects.filter(pk=location.pk).exists():
+        raise ValidationError("این محل حذف شده است. محل دیگری انتخاب کنید.")
 
 
 def reserve(label, *, piece=None, location=None, is_alias=False):
@@ -58,7 +68,7 @@ def update_code(target, old_code, new_code):
 @transaction.atomic
 def save_location(data, files, location_id=None):
     lock_inventory()
-    location = Location.objects.select_for_update().get(pk=location_id) if location_id else Location()
+    location = get_object_or_404(Location.objects.select_for_update(), pk=location_id) if location_id else Location()
     old_code = location.code
     form = LocationForm(data, files, instance=location)
     if not form.is_valid():
@@ -82,6 +92,8 @@ def save_location(data, files, location_id=None):
 @transaction.atomic
 def add_alias(label, *, piece=None, location=None):
     lock_inventory()
+    target = piece or location
+    get_object_or_404(type(target), pk=target.pk)
     return reserve(label, piece=piece, location=location, is_alias=True)
 
 
@@ -105,6 +117,7 @@ def record_movement(piece, kind, actor, source=None, destination=None, **kwargs)
 @transaction.atomic
 def intake(piece, actor, *, remember=False):
     lock_inventory()
+    validate_destination(piece.location)
     category = Category.objects.select_for_update().get(pk=piece.category_id)
     number = category.next_number
     while True:
@@ -126,7 +139,7 @@ def intake(piece, actor, *, remember=False):
 @transaction.atomic
 def update_piece(piece_id, data, files, actor):
     lock_inventory()
-    piece = Piece.objects.select_for_update().get(pk=piece_id)
+    piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
     source = piece.location
     form = PieceForm(data, files, instance=piece)
     if not form.is_valid() or not form.has_changed():
@@ -156,6 +169,45 @@ def close_small_group(group_id):
     if remaining.count() < 2:
         remaining.update(group=None, modified_at=timezone.now())
         DisplayGroup.objects.filter(pk=group_id).update(closed_at=timezone.now())
+
+
+@transaction.atomic
+def delete_piece(piece_id, actor):
+    lock_inventory()
+    piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
+    if not piece.available or piece.sale_lines.filter(receipt__return_event__isnull=True).exists():
+        raise ValidationError("برای حذف قطعهٔ فروخته‌شده ابتدا برگشت فروش را ثبت کنید.")
+    group_id = piece.group_id
+    log_actor(actor, "delete")
+    piece.deleted_at = timezone.now()
+    piece.group = None
+    piece.save(update_fields=["deleted_at", "group"])
+    record_movement(piece, Movement.Kind.REMOVAL, actor, source=piece.location)
+    if group_id:
+        log_actor(actor, "detach")
+        close_small_group(group_id)
+
+
+@transaction.atomic
+def delete_location(location_id, actor):
+    lock_inventory()
+    location = get_object_or_404(Location.objects.select_for_update(), pk=location_id)
+    if location.stocktake_set.filter(closed_at__isnull=True).exists():
+        raise ValidationError("قبل از حذف محل، شمارش باز آن را ببندید.")
+    group_ids = set()
+    log_actor(actor, "move")
+    for piece in Piece.objects.select_for_update().filter(location=location):
+        if piece.group_id:
+            group_ids.add(piece.group_id)
+        piece.location = None
+        piece.group = None
+        piece.save(update_fields=["location", "group"])
+        record_movement(piece, Movement.Kind.MOVE, actor, source=location, reason="حذف محل نگهداری")
+    for group_id in group_ids:
+        close_small_group(group_id)
+    log_actor(actor, "delete")
+    location.deleted_at = timezone.now()
+    location.save(update_fields=["deleted_at"])
 
 
 @transaction.atomic
@@ -192,7 +244,7 @@ def dissolve_group(location, group_id):
 @transaction.atomic
 def detach_piece(piece_id):
     lock_inventory()
-    piece = Piece.objects.select_for_update().get(pk=piece_id)
+    piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
     if not piece.group_id:
         return
     group_id = piece.group_id
@@ -204,7 +256,8 @@ def detach_piece(piece_id):
 @transaction.atomic
 def move_piece(piece_id, destination, mode, actor, reason="", stocktake=None):
     lock_inventory()
-    piece = Piece.objects.select_for_update().get(pk=piece_id)
+    piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
+    validate_destination(destination)
     if not piece.available:
         raise ValidationError(f"قطعهٔ {piece.code} فروخته شده است.")
     if stocktake:
@@ -360,6 +413,7 @@ def reverse_receipt(receipt_id, location, reason, actor):
     receipt = Receipt.objects.get(pk=receipt_id)
     if receipt.reversed_at:
         return receipt
+    validate_destination(location)
     now = timezone.now()
     restored = Piece.objects.select_for_update().filter(sale_lines__receipt=receipt)
     for piece in restored:
@@ -375,6 +429,7 @@ def reverse_receipt(receipt_id, location, reason, actor):
 @transaction.atomic
 def start_stocktake(location, actor):
     lock_inventory()
+    get_object_or_404(Location, pk=location.pk)
     active = Stocktake.objects.filter(location=location, closed_at__isnull=True).first()
     if active:
         return active
@@ -412,7 +467,9 @@ def observe(count_id, raw_code):
     if count.closed_at:
         raise ValidationError("این شمارش بسته شده است.")
     label = code_label(raw_code)
-    target = resolve_code(label)
+    target = resolve_code(label, include_deleted=True)
+    if target and (target.piece or target.location).deleted_at:
+        raise ValidationError("این کد حذف شده است.")
     if target and target.piece_id:
         label, piece = target.piece.code, target.piece
     else:

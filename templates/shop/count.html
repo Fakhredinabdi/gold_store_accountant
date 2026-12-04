@@ -3,7 +3,7 @@
 {% block section %}شمارش موجودی{% endblock %}
 {% block content %}
 <div class="heading">
-  <div><a class="back" href="{% url 'location' count.location.code %}">{{ count.location.name }}</a><h1>{% if count.closed_at %}گزارش شمارش{% else %}شمارش قطعه‌ها{% endif %}</h1>
+  <div>{% if count.location.deleted_at %}<span class="back">{{ count.location.name }} · حذف‌شده</span>{% else %}<a class="back" href="{% url 'location' count.location.code %}">{{ count.location.name }}</a>{% endif %}<h1>{% if count.closed_at %}گزارش شمارش{% else %}شمارش قطعه‌ها{% endif %}</h1>
   <p><bdi class="code">{{ count.location.code }}</bdi> · آغاز {{ count.started_at|jalali }}، <bdi>{{ count.started_at|minute }}</bdi>{% if count.closed_at %} · پایان {{ count.closed_at|jalali }}، <bdi>{{ count.closed_at|minute }}</bdi>{% endif %}</p></div>
   <div class="actions"><a class="button secondary" href="{% url 'count-export' count.pk %}{% if export_query %}?{{ export_query }}{% endif %}">{% include 'shop/icon.html' with name='download' %} اکسل مغایرت‌ها</a></div>
 </div>
@@ -25,11 +25,11 @@
   <div class="inline-heading"><h2>قطعه‌های شمارش</h2><form method="get" data-auto-filter class="actions"><label class="sr-only" for="count-status">وضعیت</label><select id="count-status" name="status"><option value="">همه وضعیت‌ها</option>{% for value, label in statuses %}<option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select><a class="button secondary" href="?" data-filter-link>پاک کردن فیلترها</a></form></div>
   {% for row in rows %}
   <div class="count-row">
-    {% if row.piece.photo %}{% include 'shop/photo_link.html' with target=row.piece name=row.piece.name|default:row.piece.category.name classes='photo-trigger count-photo' %}{% else %}<span class="thumb placeholder">{% include 'shop/icon.html' with name='gem' %}</span>{% endif %}
-    <div class="count-piece">{% if row.piece %}<a href="{% url 'piece' row.code %}"><bdi class="code">{{ row.code }}</bdi></a>{% else %}<bdi class="code">{{ row.code }}</bdi>{% endif %}{% if row.piece.name %}<strong>{{ row.piece.name }}</strong>{% endif %}</div>
+    {% if row.piece.photo and not row.piece.deleted_at %}{% include 'shop/photo_link.html' with target=row.piece name=row.piece.name|default:row.piece.category.name classes='photo-trigger count-photo' %}{% else %}<span class="thumb placeholder">{% include 'shop/icon.html' with name='gem' %}</span>{% endif %}
+    <div class="count-piece">{% if row.piece and not row.piece.deleted_at %}<a href="{% url 'piece' row.code %}"><bdi class="code">{{ row.code }}</bdi></a>{% else %}<bdi class="code">{{ row.code }}</bdi>{% endif %}{% if row.piece.name %}<strong>{{ row.piece.name }}</strong>{% endif %}{% if row.piece.deleted_at %}<span class="muted">حذف‌شده</span>{% endif %}</div>
     <span class="badge {% if row.status == 'confirmed' %}green{% elif row.status == 'missing' or row.status == 'unexpected' or row.status == 'moved' %}gold{% endif %}">{{ row.get_status_display }}</span>
-    {% if not count.closed_at and not row.observed_at and is_manager %}<form method="post" action="{% url 'count-scan' count.pk %}">{% csrf_token %}<button class="button secondary" name="code" value="{{ row.code }}">✓ مشاهده شد</button></form>{% endif %}
-    {% if count.closed_at and is_manager and row.piece.available and row.status != 'confirmed' %}<a class="button secondary" href="{% url 'piece-move' row.code %}?count={{ count.pk }}">ثبت اصلاح</a>{% endif %}
+    {% if not count.closed_at and not row.observed_at and not row.piece.deleted_at and is_manager %}<form method="post" action="{% url 'count-scan' count.pk %}">{% csrf_token %}<button class="button secondary" name="code" value="{{ row.code }}">✓ مشاهده شد</button></form>{% endif %}
+    {% if count.closed_at and is_manager and row.piece.available and not row.piece.deleted_at and row.status != 'confirmed' %}<a class="button secondary" href="{% url 'piece-move' row.code %}?count={{ count.pk }}">ثبت اصلاح</a>{% endif %}
   </div>
   {% empty %}<p class="muted">موردی برای نمایش وجود ندارد.</p>{% endfor %}
 </section>

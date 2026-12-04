@@ -17,7 +17,10 @@
     <div class="actions simple-panel"><a class="button secondary" href="{% url 'label' place.code %}">برچسب و QR</a>{% if place.photo %}{% include 'shop/photo_link.html' with target=place name=place.name classes='button secondary' label='عکس با کد محل' labeled=True is_location=True %}{% endif %}</div>
   </section>
   <section class="panel simple-panel">
-    <div class="inline-heading"><h2>مشخصات محل</h2>{% if is_manager %}<a class="text-link" href="{% url 'location-edit' place.code %}">ویرایش</a>{% endif %}</div>
+    <div class="inline-heading"><h2>مشخصات محل</h2>
+      {% if is_manager %}<div class="actions"><a class="button secondary" href="{% url 'location-edit' place.code %}">ویرایش</a>
+        <a class="button danger-outline" href="{% url 'location-delete' place.code %}">حذف {{ place.get_kind_display }}</a></div>{% endif %}
+    </div>
     <dl class="facts">
       <div><dt>نوع · رنگ · اندازه · سمت</dt><dd>{{ place.get_kind_display }} · {{ place.color|default:'—' }} · {{ place.size|default:'—' }} · {{ place.get_side_display|default:'—' }}</dd></div>
       <div><dt>تعداد قطعه</dt><dd>{{ stats.count|fa }}</dd></div>

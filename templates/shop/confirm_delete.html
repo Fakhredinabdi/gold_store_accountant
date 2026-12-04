@@ -1,0 +1,19 @@
+{% extends 'shop/base.html' %}
+{% block title %}{{ title }} | کمند{% endblock %}
+{% block content %}
+<div class="heading"><div><h1>{{ title }}</h1></div></div>
+<section class="panel simple-panel narrow stack">
+  <div class="inline-heading"><h2>{{ target_name }}</h2><bdi class="code">{{ code }}</bdi></div>
+  <p>{{ description }}</p>
+  {% if blocked %}
+    <p class="notice error" role="alert">{{ blocked }}</p>
+    <a class="button secondary" href="{{ cancel_url }}">بازگشت</a>
+  {% else %}
+    <form method="post" class="actions">
+      {% csrf_token %}
+      <button type="submit" class="button danger">تأیید حذف</button>
+      <a class="button secondary" href="{{ cancel_url }}">انصراف</a>
+    </form>
+  {% endif %}
+</section>
+{% endblock %}

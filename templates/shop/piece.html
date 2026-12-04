@@ -4,7 +4,14 @@
 {% block content %}
 <div class="heading">
   <div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>{{ piece.name|default:piece.category.name }}</h1><bdi class="code prominent">{{ piece.code }}</bdi> <span class="badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته شده{% endif %}</span></div>
-  <div class="actions">{% if is_manager %}<a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>{% endif %}{% if piece.available %}{% if is_manager %}<a class="button secondary" href="{% url 'piece-move' piece.code %}">انتقال</a>{% endif %}{% if checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ piece.code }}">افزودن به فروش</a>{% endif %}{% endif %}</div>
+  <div class="actions">
+    {% if is_manager %}
+      <a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>
+      <a class="button danger-outline" href="{% url 'piece-delete' piece.code %}">حذف از موجودی</a>
+      {% if piece.available %}<a class="button secondary" href="{% url 'piece-move' piece.code %}">انتقال</a>{% endif %}
+    {% endif %}
+    {% if piece.available and checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ piece.code }}">افزودن به فروش</a>{% endif %}
+  </div>
 </div>
 <div class="detail-layout">
   <section class="panel photo-panel">

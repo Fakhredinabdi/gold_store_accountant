@@ -90,11 +90,14 @@ def audit_field(value):
         "net_weight": "وزن خالص", "non_gold_weight": "وزن غیرطلا", "fee_method": "روش اجرت",
         "fee_amount": "مقدار اجرت", "location_id": "شناسهٔ محل", "group_id": "شناسهٔ اتصال",
         "available": "وضعیت فروش", "kind": "نوع محل", "color": "رنگ", "size": "اندازه", "side": "سمت",
+        "deleted_at": "وضعیت ثبت",
     }.get(value, value)
 
 
 @register.filter
 def audit_value(value, field):
+    if field == "deleted_at":
+        return "حذف‌شده" if value else "فعال"
     if value is None or value == "":
         return "—"
     if field == "available":

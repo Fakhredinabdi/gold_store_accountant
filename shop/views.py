@@ -159,23 +159,27 @@ def piece_create(request):
     if not Category.objects.exists():
         messages.info(request, "برای ثبت قطعه ابتدا یک دسته بسازید.")
         return redirect("inventory")
-    latest_category = IntakePreference.objects.filter(user=request.user).values_list("category_id", flat=True).first()
-    if latest_category is None:
-        latest_category = Movement.objects.filter(
-            actor=request.user, kind=Movement.Kind.INTAKE,
-        ).order_by("-pk").values_list("piece__category_id", flat=True).first()
+    latest = Movement.objects.filter(actor=request.user, kind=Movement.Kind.INTAKE).order_by("-pk").values(
+        "piece__category_id", "to_location_id",
+    ).first() or {}
+    preferred_category = IntakePreference.objects.filter(user=request.user).values_list("category_id", flat=True).first()
+    location_id = numeric_id(request.GET.get("location", "")) or latest.get("to_location_id")
     form = PieceForm(
         request.POST if request.method == "POST" else None, request.FILES or None,
         initial={
-            "location": numeric_id(request.GET.get("location", "")),
-            "category": latest_category,
+            "location": location_id if location_id and Location.objects.filter(pk=location_id).exists() else None,
+            "category": preferred_category or latest.get("piece__category_id"),
             "fee_method": Piece.Fee.PERCENT,
         },
     )
     if request.method == "POST" and form.is_valid():
-        piece = services.intake(form.save(commit=False), request.user, remember=True)
-        messages.success(request, "قطعه ثبت شد و کد آن آمادهٔ چاپ است.")
-        return detail_redirect(piece)
+        try:
+            piece = services.intake(form.save(commit=False), request.user, remember=True)
+        except ValidationError as error:
+            form.add_error("location", error)
+        else:
+            messages.success(request, "قطعه ثبت شد و کد آن آمادهٔ چاپ است.")
+            return detail_redirect(piece)
     return form_page(request, form, "ثبت قطعهٔ جدید", "ثبت قطعه", note="عکس یا جزئیات را همین حالا وارد کنید، یا بعداً تکمیل کنید.")
 
 
@@ -205,6 +209,26 @@ def piece_edit(request, code):
     else:
         form = PieceForm(instance=piece)
     return form_page(request, form, "ویرایش قطعه", object_code=piece.code)
+
+
+@manager_required
+@require_http_methods(["GET", "POST"])
+def piece_delete(request, code):
+    piece = by_code(code, "piece")
+    blocked = "" if piece.available else "برای حذف قطعهٔ فروخته‌شده ابتدا برگشت فروش را ثبت کنید."
+    if request.method == "POST":
+        try:
+            services.delete_piece(piece.pk, request.user)
+        except ValidationError as error:
+            blocked = error.messages[0]
+        else:
+            messages.success(request, "قطعه از موجودی حذف شد و رویداد آن در تاریخچه ثبت شد.")
+            return redirect("inventory")
+    return render(request, "shop/confirm_delete.html", {
+        "title": "حذف قطعه از موجودی", "target_name": piece.name or piece.category.name, "code": piece.code,
+        "description": "قطعه از موجودی حذف می‌شود. سوابق آن در تاریخچه و گزارش‌های قبلی باقی می‌ماند.",
+        "cancel_url": reverse("piece", args=[piece.code]), "blocked": blocked,
+    }, status=409 if blocked and request.method == "POST" else 200)
 
 
 @manager_required
@@ -272,9 +296,10 @@ def alias_create(request, code):
 
 @require_GET
 def locations(request):
+    active_pieces = Q(piece__available=True, piece__deleted_at__isnull=True)
     places = location_queryset(request.GET.get("q", "").strip()[:100]).annotate(
-        piece_count=Count("piece", filter=Q(piece__available=True)),
-        known_weight=Sum("piece__net_weight", filter=Q(piece__available=True)),
+        piece_count=Count("piece", filter=active_pieces),
+        known_weight=Sum("piece__net_weight", filter=active_pieces),
     )
     return render(request, "shop/locations.html", {"places": places})
 
@@ -292,6 +317,28 @@ def location_form(request, code=None):
     else:
         form = LocationForm(instance=instance) if instance else LocationForm(initial={"kind": Location.Kind.MANNEQUIN})
     return form_page(request, form, "ویرایش محل" if instance else "ثبت مانکن جدید", object_code=code)
+
+
+@manager_required
+@require_http_methods(["GET", "POST"])
+def location_delete(request, code):
+    location = by_code(code, "location")
+    blocked = ""
+    if request.method == "POST":
+        try:
+            services.delete_location(location.pk, request.user)
+        except ValidationError as error:
+            blocked = error.messages[0]
+        else:
+            messages.success(request, "محل حذف شد و رویداد آن در تاریخچه ثبت شد.")
+            return redirect("locations")
+    elif location.stocktake_set.filter(closed_at__isnull=True).exists():
+        blocked = "قبل از حذف محل، شمارش باز آن را ببندید."
+    return render(request, "shop/confirm_delete.html", {
+        "title": f"حذف {location.get_kind_display()}", "target_name": location.name, "code": location.code,
+        "description": "قطعه‌های این محل در موجودی می‌مانند و محلشان به «بدون محل» تغییر می‌کند.",
+        "cancel_url": reverse("location", args=[location.code]), "blocked": blocked,
+    }, status=409 if blocked and request.method == "POST" else 200)
 
 
 @require_GET
@@ -584,7 +631,7 @@ def sales(request):
 @require("read_customers", legacy=True)
 def receipt_detail(request, pk):
     receipt = get_object_or_404(Receipt.objects.select_related("customer", "return_event__location", "ledger_trade"), pk=pk)
-    return render(request, "shop/receipt.html", {"receipt": receipt, "lines": receipt.lines.all(), "can_return": is_owner(request.user) if owner_id() else manager(request.user)})
+    return render(request, "shop/receipt.html", {"receipt": receipt, "lines": receipt.lines.select_related("piece"), "can_return": is_owner(request.user) if owner_id() else manager(request.user)})
 
 
 @manager_required

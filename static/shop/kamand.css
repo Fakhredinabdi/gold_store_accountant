@@ -259,6 +259,10 @@ body:not(.accounting-page) main > .heading > div:has(> h1) :is(p, .code) { color
 .button.primary { color: #fffaee; background: var(--green); border-color: var(--green); }
 .button.primary:hover:not(:disabled) { background: #245e50; border-color: #245e50; }
 .button.secondary { color: var(--ink); border-color: var(--line); }
+.button.danger-outline { color: #812e24; background: var(--surface); border-color: #e2a99e; }
+.button.danger-outline:hover { background: #faede8; }
+.button.danger { color: #fff; background: #812e24; border-color: #812e24; }
+.button.danger:hover { background: #67221a; }
 .button.quiet, .badge.green { color: var(--green); background: var(--mint); }
 input[type=checkbox] { accent-color: var(--green); }
 th { background: #e4ede3; color: var(--green); }
