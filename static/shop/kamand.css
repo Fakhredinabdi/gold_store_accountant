@@ -331,7 +331,14 @@ th { background: #e4ede3; color: var(--green); }
   min-height: 0;
   object-fit: contain;
 }
-.gallery-photo.photo-empty, .location-photo .photo-empty { color: #f6e5c7; }
+.gallery-photo.photo-empty, .location-photo .photo-empty {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  color: #f6e5c7;
+}
 .gallery-photo-action {
   position: absolute;
   inset: auto 9px 8px auto;
