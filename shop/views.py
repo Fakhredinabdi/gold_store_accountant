@@ -290,8 +290,8 @@ def location_form(request, code=None):
             messages.success(request, "محل ذخیره شد.")
             return detail_redirect(form.instance)
     else:
-        form = LocationForm(instance=instance)
-    return form_page(request, form, "ویرایش محل" if instance else "ثبت محل", object_code=code)
+        form = LocationForm(instance=instance) if instance else LocationForm(initial={"kind": Location.Kind.MANNEQUIN})
+    return form_page(request, form, "ویرایش محل" if instance else "ثبت مانکن جدید", object_code=code)
 
 
 @require_GET

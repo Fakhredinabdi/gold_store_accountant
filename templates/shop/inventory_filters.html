@@ -2,7 +2,7 @@
 <form class="inventory-controls" method="get" data-auto-filter>
   {% if term %}<input type="hidden" name="q" value="{{ term }}"><input type="hidden" name="match" value="list">{% endif %}
   <div class="inventory-controls-top">
-    <label class="sort-control">مرتب‌سازی
+    <label class="sort-control"><span class="sr-only">مرتب‌سازی</span>
       <select name="sort">
         {% for value, label in sort_options %}<option value="{{ value }}"{% if selected_sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>

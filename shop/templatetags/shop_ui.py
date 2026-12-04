@@ -103,4 +103,8 @@ def audit_value(value, field):
         return {"percent": "درصد ارزش طلا", "per_gram": "تومان / گرم", "fixed": "تومان / قطعه"}.get(value, value)
     if field in {"kind", "side"}:
         return {"mannequin": "مانکن", "safe": "گاوصندوق", "left": "چپ", "right": "راست"}.get(value, value)
+    if field in {"net_weight", "non_gold_weight"}:
+        return f"{weight(Decimal(str(value)))} گرم"
+    if field == "fee_amount":
+        return amount(Decimal(str(value)))
     return value

@@ -2,6 +2,7 @@
    data-photo-raw="{% url 'photo' target.code 'preview' %}"
    data-photo-preview data-photo-label="{% url 'photo' target.code 'labeled' %}"
    data-photo-stamp="{% url 'photo' target.code 'stamp' %}" data-photo-original="{% url 'photo' target.code 'original' %}"
-   data-photo-title="{{ name }}" data-photo-code="{{ target.code }}"{% if labeled %} data-photo-mode="labeled"{% endif %}{% if is_location %} data-photo-location{% endif %}>
-  {% if label %}{{ label }}{% else %}<img src="{% url 'photo' target.code 'thumb' %}" alt="نمایش عکس {{ name }}" loading="lazy">{% endif %}
+   data-photo-title="{{ name }}" data-photo-code="{{ target.code }}"{% if labeled %} data-photo-mode="labeled"{% endif %}{% if is_location %} data-photo-location{% endif %}{% if gallery %} aria-label="نمایش عکس {{ name }}"{% endif %}>
+  {% if label %}{{ label }}{% else %}<img src="{% url 'photo' target.code 'thumb' %}" alt="{% if not gallery %}نمایش عکس {{ name }}{% endif %}"{% if not gallery or photo_rank > 3 %} loading="lazy"{% endif %}>{% endif %}
+  {% if gallery %}<span class="gallery-photo-action" aria-hidden="true">{% include 'shop/icon.html' with name='image' %} نمایش عکس</span>{% endif %}
 </a>

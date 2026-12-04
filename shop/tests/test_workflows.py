@@ -285,7 +285,10 @@ class Workflows(Fixture, TestCase):
         self.assertEqual(entry.changes["code"], [old_code, details["code"]])
         self.assertEqual(entry.changes["name"], ["پلاک", details["name"]])
         self.assertEqual(entry.actor_id, self.manager.id)
-        self.assertContains(self.client.get(reverse("inventory-history")), details["code"])
+        history = self.client.get(reverse("inventory-history"), {"q": details["code"]})
+        self.assertContains(history, details["code"])
+        self.assertContains(history, '<dd class="history-before"><span>پیش از تغییر</span><bdi>پلاک</bdi></dd>', html=True)
+        self.assertContains(history, '<dd class="history-after"><span>پس از تغییر</span><bdi>ون کلیف پنج تایی سفید</bdi></dd>', html=True)
         self.assertContains(self.client.get(reverse("piece", args=[old_code])), details["name"])
         for code in (old_code, piece.code):
             self.client.post(reverse("count-scan", args=[count.id]), {"code": code})
@@ -298,6 +301,10 @@ class Workflows(Fixture, TestCase):
         self.assertEqual(self.client.post(reverse("inventory-history"), {}).status_code, 405)
 
     def test_manager_location_binding_and_intake_defaults(self):
+        create = reverse("location-create")
+        self.assertContains(self.client.get(reverse("locations")), f'href="{create}"')
+        self.assertContains(self.client.get(reverse("locations")), "ثبت مانکن جدید")
+        self.assertEqual(self.client.get(create).context["form"]["kind"].value(), Location.Kind.MANNEQUIN)
         details = {"code": "Mannequin02", "name": "مانکن آبی", "kind": "mannequin", "color": "آبی",
                    "size": "کوچک", "side": "right"}
         self.assertRedirects(self.client.post(reverse("location-edit", args=[self.left.code]), details),

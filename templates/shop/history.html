@@ -1,8 +1,8 @@
 {% extends 'shop/base.html' %}{% load shop_ui %}
-{% block title %}تاریخچهٔ تغییرات | گنجینه{% endblock %}
+{% block title %}تاریخچهٔ تغییرات | کمند{% endblock %}
 {% block section %}تاریخچهٔ تغییرات{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><span class="page-crumb">مدیریت فروشگاه</span><h1>تاریخچهٔ تغییرات</h1></div>
+<div class="heading hero-heading"><div><span class="page-crumb">مدیریت فروشگاه</span><h1>تاریخچهٔ تغییرات</h1><p>سوابق تغییرها با زمان و نام کاربر</p></div>
   {% if ledger_owner or user.is_superuser %}<a class="button secondary" href="{% url 'inventory-roles' %}">نقش‌های فروشگاه</a>{% endif %}
 </div>
 <form method="get" class="filters in-panel" data-auto-filter>
@@ -13,13 +13,21 @@
 <div class="history-list" aria-label="رویدادها">
   {% for event in page %}
   <article class="panel simple-panel history-event">
-    <div class="inline-heading"><h2>{% if event.target == "piece" %}قطعه{% else %}محل{% endif %} <bdi class="code">{{ event.code }}</bdi></h2>
+    <div class="inline-heading"><h2>{% if event.target == "piece" %}قطعه{% else %}مانکن یا گاوصندوق{% endif %} <bdi class="code">{{ event.code }}</bdi></h2>
       <span class="badge green">{{ event.action|audit_action }}</span>
     </div>
     <p class="muted">{{ event.actor_name|default:"سیستم" }} · <bdi>{{ event.created_at|jalali }} · {{ event.created_at|minute }}</bdi></p>
-    <details class="disclosure"><summary>جزئیات تغییر</summary>
-      <dl class="facts">{% for field, values in event.changes.items %}<div><dt>{{ field|audit_field }}</dt><dd><bdi>{{ values.0|audit_value:field }}</bdi> <span aria-label="به">←</span> <bdi>{{ values.1|audit_value:field }}</bdi></dd></div>{% endfor %}</dl>
-    </details>
+    {% if event.changes %}
+      <dl class="history-changes">
+        {% for field, values in event.changes.items %}
+          <div class="history-change">
+            <dt>{{ field|audit_field }}</dt>
+            <dd class="history-before"><span>پیش از تغییر</span><bdi>{{ values.0|audit_value:field }}</bdi></dd>
+            <dd class="history-after"><span>پس از تغییر</span><bdi>{{ values.1|audit_value:field }}</bdi></dd>
+          </div>
+        {% endfor %}
+      </dl>
+    {% else %}<p class="muted">جزئیات دیگری برای این رویداد ثبت نشده است.</p>{% endif %}
   </article>
   {% empty %}<div class="panel empty">رویدادی پیدا نشد.</div>{% endfor %}
 </div>
