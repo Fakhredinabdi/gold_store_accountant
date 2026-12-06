@@ -347,6 +347,14 @@
 
     phone.addEventListener("input", queueLookup);
     useCustomer.addEventListener("click", () => lookedUpCustomer && fillCustomer(lookedUpCustomer));
+    form.addEventListener("submit", () => {
+      clearTimeout(lookupTimer);
+      clearTimeout(previewTimer);
+      clearTimeout(searchTimer);
+      lookupRequest?.abort();
+      previewRequest?.abort();
+      searchRequest?.abort();
+    });
     form.addEventListener("input", event => {
       if (event.target.matches("[data-piece-search]")) return;
       const row = event.target.closest("[data-counter-row]");

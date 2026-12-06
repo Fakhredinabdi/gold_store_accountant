@@ -39,7 +39,9 @@ def screenshot(page, path, title):
 
 def buy_stock(page, base, mobile, name, identity):
     page.goto(urljoin(base, "/accounting/entry/buy/"))
-    for name_key, value in (("mobile", mobile), ("full_name", name), ("national_id", identity), ("gram_rate", 10000000)):
+    with page.expect_response(lambda response: "/accounting/club/lookup/" in response.url and response.ok):
+        field(page, "mobile", mobile)
+    for name_key, value in (("full_name", name), ("national_id", identity), ("gram_rate", 10000000)):
         field(page, name_key, value)
     field(page, "rows-0-net_weight", 10)
     field(page, "rows-0-entered_weight", 9)
