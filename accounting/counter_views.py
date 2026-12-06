@@ -1,14 +1,13 @@
 """Counter workspace endpoints."""
 import json
 import uuid
-from decimal import Decimal
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import Count, DecimalField, ExpressionWrapper, F, OuterRef, Q, Subquery, Sum
-from django.db.models.functions import Coalesce
+from django.db.models import Q
 from django.http import Http404, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -18,13 +17,15 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from shop.exports import workbook
 from shop.models import Code, Customer, Location, Piece
-from shop.presentation import digits, jalali_date, key, local_minute, manager, mobile_key
+from shop.presentation import jalali_date, key, local_minute, manager, mobile_key
 from shop.query import inventory_queryset
 
 from . import counter_forms as forms
+from . import counter_reports as reports
 from . import counter_services as services
 from .access import allowed
-from .documents import Document, PanelEvent, PanelStatus
+from .counter_report_views import STORE_HEADINGS, document_rows, export_allowed
+from .documents import Document, DocumentRevision, PanelStatus
 
 SALE = Document.Direction.SALE
 
@@ -66,30 +67,27 @@ def draft_url(request, token):
     direction = query.get("direction")
     if direction not in Document.Direction.values:
         return ""
+    if previous := query.get("previous"):
+        return reverse("accounting:edit", args=[int(previous)]) + f"?draft={draft_id}" if previous.isdecimal() else ""
     return reverse("accounting:entry", args=[direction]) + f"?draft={draft_id}"
 
 
-def review_signature(data, priced):
+def review_signature(data, priced, revision=None):
     facts = {
         "document": {field: data[field] for field in (
             "direction", "request_key", "panel", "traded_at", "gram_rate", "adjustment", "description",
         )},
         "customer": [priced.customer.pk, priced.customer.full_name, priced.customer.mobile_key,
                      priced.customer.national_id, priced.customer.birthday],
-        "lines": [line.snapshot() for line in priced.lines],
+        "lines": [(line.piece.pk if line.piece else None, line.snapshot()) for line in priced.lines],
     }
+    if revision:
+        facts["revision"] = [revision.previous.pk, revision.panel.pk, revision.status, revision.rate,
+                             data["reason"], sorted((index, line.pk) for index, line in revision.kept.items()),
+                             sorted((piece, place.pk) for piece, place in revision.restock.items()),
+                             sorted(revision.removed)]
     encoded = json.dumps(facts, cls=DjangoJSONEncoder, sort_keys=True)
     return salted_hmac("kamand-counter-review", encoded, algorithm="sha256").hexdigest()
-
-
-def include_panel(queryset):
-    latest = PanelEvent.objects.filter(document_id=OuterRef("pk")).order_by("-pk")
-    return queryset.annotate(
-        panel_status=Subquery(latest.values("status")[:1]), profit=Subquery(latest.values("profit")[:1]),
-        result_rate=Coalesce(Subquery(latest.values("rate")[:1]), "gram_rate"),
-    ).annotate(
-        profit_grams=ExpressionWrapper(F("profit") / F("result_rate"), output_field=DecimalField()),
-    )
 
 
 @never_cache
@@ -101,9 +99,14 @@ def dashboard(request):
     if not (sale or buy or read):
         raise PermissionDenied
     rows = Document.objects.all() if read else Document.objects.filter(actor=request.user)
-    pending = include_panel(rows.filter(reversal__isnull=True)).filter(panel_status=PanelStatus.PENDING)
+    pending = reports.include_panel(rows.filter(supersession__isnull=True).select_related("revision")).filter(
+        Q(panel_status=PanelStatus.PENDING, reversal__isnull=True) | Q(panel_status=PanelStatus.MATCH),
+    )
+    start, end = reports.date_window({})
+    today = reports.documents(dict(start=start, end=end), rows)
     return render(request, "counter/dashboard.html", {
         "sale": sale, "buy": buy, "read": read, "pending": pending[:6], "pending_count": pending.count(),
+        "totals": reports.store_totals(today),
     })
 
 
@@ -119,9 +122,12 @@ def piece_payload(piece):
     }
 
 
-def selected_pieces(line_forms):
+def selected_pieces(line_forms, previous=None):
     codes = {key(form["code"].value() or "") for form in line_forms}
-    selected = Code.objects.filter(pk__in=codes, piece__available=True, piece__deleted_at__isnull=True)
+    available = Q(piece__available=True)
+    if previous:
+        available |= Q(piece__document_lines__document=previous)
+    selected = Code.objects.filter(available, pk__in=codes, piece__deleted_at__isnull=True)
     return {match.pk: piece_payload(match.piece) for match in selected.select_related("piece__location")}
 
 
@@ -137,10 +143,15 @@ def piece_search(request):
         "piece__location",
     ).first()
     rows = inventory_queryset({"q": term, "status": "available", "sort": "code"})
-    if exact:
+    kind = request.GET.get("kind")
+    if kind in Piece.Kind.values:
+        rows = rows.filter(kind=kind)
+    wrong = exact and kind in Piece.Kind.values and exact.piece.kind != kind
+    if exact and not wrong:
         rows = rows.exclude(pk=exact.piece_id)
-    pieces = ([piece_payload(exact.piece)] if exact else []) + [piece_payload(piece) for piece in rows[:18]]
-    return JsonResponse({"pieces": pieces, "exact": exact.piece.code if exact else ""})
+    pieces = ([piece_payload(exact.piece)] if exact and not wrong else []) + [piece_payload(piece) for piece in rows[:18]]
+    return JsonResponse({"pieces": pieces, "exact": exact.piece.code if exact and not wrong else "",
+                         "different_kind": piece_payload(exact.piece) if wrong else None})
 
 
 @never_cache
@@ -159,10 +170,35 @@ def customer_lookup(request):
     }})
 
 
-def parse_entry(raw, direction, initial_code=""):
-    form = forms.DocumentForm(raw, direction=direction, initial={"request_key": uuid.uuid4()})
+def parse_entry(raw, direction, initial_piece=None, previous=None):
+    initial = {"request_key": uuid.uuid4()}
+    lines = None
+    if previous:
+        current = services.latest_panel(previous)
+        initial.update(
+            mobile=previous.customer_mobile, full_name=previous.customer_name, national_id=previous.customer_national_id,
+            birthday=jalali_date(previous.customer_birthday) if previous.customer_birthday else "",
+            traded_date=jalali_date(previous.traded_at), traded_time=local_minute(previous.traded_at),
+            description=previous.description, gram_rate=previous.gram_rate, adjustment=previous.adjustment,
+            panel=current.status if current.status != PanelStatus.MATCH else PanelStatus.PENDING, panel_rate=current.rate,
+        )
+        if raw is None:
+            lines = []
+            for line in previous.lines.select_related("piece__category"):
+                fields = dict(kind=line.kind, entered_weight=line.entered_weight, coin_adjustment=line.coin_adjustment)
+                if direction == SALE:
+                    fields["code"] = line.piece.code if line.piece else line.code
+                else:
+                    location = Code.objects.filter(pk=key(line.location_code), location__deleted_at__isnull=True).first()
+                    fields.update(previous_line=line.pk, name=line.piece_name, net_weight=line.net_weight,
+                                  intake=bool(line.piece_id), category=line.piece.category_id if line.piece else None,
+                                  location=location.location_id if location else None)
+                lines.append(fields)
+    elif initial_piece:
+        lines = [{"code": initial_piece.code, "kind": initial_piece.kind}]
+    form = forms.DocumentForm(raw, direction=direction, correction=bool(previous), initial=initial)
     factory = forms.SALE_LINES if direction == SALE else forms.BUY_LINES
-    rows = factory(raw, prefix="rows", initial=[{"code": initial_code}] if initial_code and raw is None else None)
+    rows = factory(raw, prefix="rows", initial=lines)
     return form, rows
 
 
@@ -176,13 +212,15 @@ def valid_entry(form, rows):
     }
 
 
-def render_entry(request, direction, form, rows):
+def render_entry(request, direction, form, rows, previous=None, dependency=None):
     sale = direction == SALE
     locations = Location.objects.exists()
     return render(request, "counter/entry.html", {
         "form": form, "rows": rows, "sale": sale, "direction": direction,
-        "title": Document.Direction(direction).label, "has_locations": locations,
-        "selected_pieces": selected_pieces(rows) if sale else {},
+        "title": f"ویرایش {previous.code}" if previous else Document.Direction(direction).label,
+        "has_locations": locations, "previous": previous, "dependency": dependency,
+        "next": return_path(request, form.data.get("next")),
+        "selected_pieces": selected_pieces(rows, previous) if sale else {},
     })
 
 
@@ -193,7 +231,25 @@ def entry(request, direction):
         raise Http404
     if not services.can_post(request.user, direction):
         raise PermissionDenied
+    return entry_form(request, direction)
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def edit(request, pk):
+    if not services.can_reverse(request.user):
+        raise PermissionDenied
+    previous = get_object_or_404(Document, pk=pk)
+    if hasattr(previous, "supersession"):
+        return redirect("accounting:document", pk=previous.supersession.document_id)
+    if hasattr(previous, "reversal"):
+        return redirect("accounting:document", pk=pk)
+    return entry_form(request, previous.direction, previous)
+
+
+def entry_form(request, direction, previous=None):
     raw = None
+    initial_piece = None
     if request.method == "POST":
         raw = request.POST
     elif token := request.GET.get("draft"):
@@ -203,13 +259,14 @@ def entry(request, direction):
             raise Http404 from error
         if raw.get("direction") != direction:
             raise Http404
-    elif initial_code := request.GET.get("code", "")[:40]:
-        initial_code = digits(initial_code)
-    else:
-        initial_code = ""
-    form, rows = parse_entry(raw, direction, initial_code if raw is None else "")
+        if raw.get("previous", "") != (str(previous.pk) if previous else ""):
+            raise Http404
+    elif code := request.GET.get("code", "")[:40]:
+        record = Code.objects.filter(pk=key(code), piece__available=True, piece__deleted_at__isnull=True).select_related("piece").first()
+        initial_piece = record.piece if record else None
+    form, rows = parse_entry(raw, direction, initial_piece, previous)
     if request.method != "POST":
-        return render_entry(request, direction, form, rows)
+        return render_entry(request, direction, form, rows, previous)
 
     operation = request.POST.get("operation", "review")
     if operation.startswith("piece:"):
@@ -221,33 +278,59 @@ def entry(request, direction):
             draft_id = uuid.UUID(request.POST.get("request_key", ""))
         except ValueError as error:
             raise Http404 from error
-        store_draft(request, draft_id, draft_payload(request, direction))
+        store_draft(request, draft_id, draft_payload(request, direction, previous))
         return redirect(reverse("piece-edit", args=[match.piece.code]) + f"?draft={draft_id}")
 
     data = valid_entry(form, rows)
     if operation == "preview":
         if data:
             try:
-                price = services.quote(data)
+                price, _ = price_entry(data, previous)
             except ValidationError:
                 pass
             else:
                 return JsonResponse({"amount": str(price.amount), "profit": str(price.profit)})
         return JsonResponse({"amount": None})
+    dependency = None
     if data:
         try:
-            price = services.quote(data)
+            price, revision = price_entry(data, previous)
         except ValidationError as error:
             form.add_error(None, error)
+            dependency = error_link(error)
         else:
-            store_draft(request, data["request_key"], draft_payload(request, direction), review_signature(data, price))
+            store_draft(request, data["request_key"], draft_payload(request, direction, previous),
+                        review_signature(data, price, revision))
             return redirect("accounting:review", draft_id=data["request_key"])
-    return render_entry(request, direction, form, rows)
+    return render_entry(request, direction, form, rows, previous, dependency)
 
 
-def draft_payload(request, direction):
+def price_entry(data, previous):
+    return services.revision_quote(previous, data) if previous else (services.quote(data), None)
+
+
+def return_path(request, fallback=""):
+    return reports.workspace_return(request.GET.get("next") or request.POST.get("next") or fallback)
+
+
+def document_url(pk, next_url):
+    path = reverse("accounting:document", args=[pk])
+    return path + "?" + urlencode({"next": next_url}) if next_url else path
+
+
+def error_link(error):
+    params = error.error_list[0].params or {}
+    if document := params.get("document"):
+        return reverse("accounting:document", args=[document])
+    if receipt := params.get("receipt"):
+        return reverse("receipt", args=[receipt])
+    return ""
+
+
+def draft_payload(request, direction, previous=None):
     return {**{k: v for k, v in request.POST.items() if k not in {"csrfmiddlewaretoken", "operation"}},
-            "direction": direction}
+            "direction": direction, "previous": str(previous.pk) if previous else "",
+            "next": reports.workspace_return(request.GET.get("next") or request.POST.get("next"))}
 
 
 @never_cache
@@ -262,40 +345,42 @@ def review(request, draft_id):
 
     draft, raw = draft_query(request, draft_id)
     direction = raw.get("direction")
-    if not services.can_post(request.user, direction):
+    previous = get_object_or_404(Document, pk=raw["previous"]) if raw.get("previous") else None
+    if not (services.can_reverse(request.user) if previous else services.can_post(request.user, direction)):
         raise PermissionDenied
     if not draft["review"]:
         return redirect(draft_url(request, str(draft_id)))
-    form, rows = parse_entry(raw, direction)
+    form, rows = parse_entry(raw, direction, previous=previous)
     data = valid_entry(form, rows)
     back = draft_url(request, str(draft_id))
     if not data:
         return redirect(back)
 
-    def verify(price):
-        if not constant_time_compare(draft["review"], review_signature(data, price)):
+    def verify(price, revision=None):
+        if not constant_time_compare(draft["review"], review_signature(data, price, revision)):
             raise ValidationError("مشخصات سند پس از بازبینی تغییر کرده است. دوباره سند را مرور کنید.")
 
     if request.method == "POST":
         try:
-            document = services.post(data, request.user, verify_review=verify)
+            document = services.post(data, request.user, verify_review=verify, previous_id=previous.pk if previous else None)
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
             return redirect(back)
         clear_draft(request, draft_id)
         messages.success(request, "سند ثبت شد.")
-        return redirect("accounting:document", pk=document.pk)
+        return redirect(document_url(document.pk, reports.workspace_return(raw.get("next"))))
 
     try:
-        price = services.quote(data)
-        verify(price)
+        price, revision = price_entry(data, previous)
+        verify(price, revision)
     except ValidationError as error:
         messages.error(request, " ".join(error.messages))
         return redirect(back)
     return render(request, "counter/review.html", {
         "data": data, "price": price, "sale": direction == SALE, "back": back,
         "lines": [(line, line.purchase_weight_at(price.rate, direction)) for line in price.lines],
-        "panel_label": dict(forms.panel_choices(direction == SALE))[data["panel"]],
+        "panel_label": PanelStatus(revision.status).label if revision else dict(forms.panel_choices(direction == SALE))[data["panel"]],
+        "previous": previous, "revision": revision,
     })
 
 
@@ -306,22 +391,36 @@ def document_access(user, document):
 @never_cache
 @require_GET
 def detail(request, pk):
-    document = get_object_or_404(Document.objects.select_related("customer", "reversal__panel_for_reconciliation"), pk=pk)
+    document = get_object_or_404(Document.objects.select_related(
+        "customer", "revision", "supersession", "reversal__panel_for_reconciliation",
+    ), pk=pk)
     if not document_access(request.user, document):
         raise PermissionDenied
-    events = list(document.panel_events.select_related("actor"))
+    events = list(document.panel_events.select_related("actor", "execution__document"))
     latest = events[0]
     sale = document.direction == SALE
     reversed_doc = hasattr(document, "reversal")
+    matching = services.needs_match(document, latest)
+    superseded = hasattr(document, "supersession")
+    root = document.revision.root_id if hasattr(document, "revision") else document.pk
+    next_url = return_path(request)
+    history = DocumentRevision.objects.filter(root_id=root).select_related(
+        "document__revision", "previous__revision",
+    ).order_by("-pk")
     return render(request, "counter/detail.html", {
         "document": document, "sale": sale, "events": events, "current": latest,
         "lines": [(line, line.purchase_weight_at(document.gram_rate)) for line in document.lines.select_related("document", "piece")],
         "initial_grams": document.initial_profit / document.gram_rate,
         "final_grams": latest.profit / (latest.rate or document.gram_rate),
         "difference": latest.profit - document.initial_profit,
-        "can_resolve": not reversed_doc and latest.status == PanelStatus.PENDING and services.can_post(request.user, document.direction),
-        "can_reverse": not reversed_doc and services.can_reverse(request.user),
-        "reversed_doc": reversed_doc,
+        "can_resolve": not superseded and (
+            (not reversed_doc and latest.status == PanelStatus.PENDING and services.can_post(request.user, document.direction))
+            or (matching and services.can_reverse(request.user))
+        ),
+        "can_reverse": not reversed_doc and not superseded and services.can_reverse(request.user),
+        "reversed_doc": reversed_doc, "superseded": superseded, "history": history,
+        "matching": matching,
+        "next": next_url,
     })
 
 
@@ -340,24 +439,29 @@ def receipt(request, pk):
 @require_http_methods(["GET", "POST"])
 def panel(request, pk):
     document = get_object_or_404(Document, pk=pk)
-    if not services.can_post(request.user, document.direction):
+    latest = services.latest_panel(document)
+    matching = services.needs_match(document, latest)
+    reversed_doc = hasattr(document, "reversal")
+    next_url = return_path(request)
+    if not (services.can_reverse(request.user) if matching or reversed_doc else services.can_post(request.user, document.direction)):
         raise PermissionDenied
-    form = forms.PanelForm(request.POST if request.method == "POST" else None)
+    form = forms.PanelForm(request.POST if request.method == "POST" else None, matching=matching, reversed_doc=reversed_doc)
     if request.method == "POST" and form.is_valid():
         try:
-            services.resolve(pk, request.user, form.cleaned_data["status"], form.cleaned_data["rate"])
+            services.resolve(pk, request.user, form.cleaned_data["status"], form.cleaned_data["rate"],
+                             reference=form.cleaned_data.get("reference", ""), note=form.cleaned_data.get("note", ""))
         except ValidationError as error:
             form.add_error(None, error)
         else:
             messages.success(request, "وضعیت پنل ثبت شد.")
-            return redirect("accounting:document", pk=pk)
+            return redirect(document_url(pk, next_url))
     elif request.method == "GET" and (
-        hasattr(document, "reversal") or document.panel_events.first().status != PanelStatus.PENDING
+        (not matching and latest.status != PanelStatus.PENDING) or hasattr(document, "supersession")
     ):
-        return redirect("accounting:document", pk=pk)
+        return redirect(document_url(pk, next_url))
     return render(request, "counter/action.html", {
-        "document": document, "form": form, "title": "تعیین تکلیف پنل", "submit": "ثبت وضعیت پنل",
-        "panel_action": True,
+        "document": document, "form": form, "title": "تطبیق پنل" if matching else "تعیین تکلیف پنل",
+        "submit": "ثبت وضعیت پنل", "panel_action": True, "next": next_url,
     })
 
 
@@ -368,6 +472,8 @@ def reversal(request, pk):
         raise PermissionDenied
     document = get_object_or_404(Document, pk=pk)
     sale = document.direction == SALE
+    next_url = return_path(request)
+    dependency = ""
     form = forms.ReversalForm(request.POST if request.method == "POST" else None, sale=sale)
     if request.method == "POST" and form.is_valid():
         try:
@@ -375,36 +481,20 @@ def reversal(request, pk):
                                       location=form.cleaned_data.get("location"))
         except ValidationError as error:
             form.add_error(None, error)
+            dependency = error_link(error)
         else:
             messages.success(request, "سند معکوس ثبت شد.")
-            return redirect("accounting:document", pk=pk)
-    elif request.method == "GET" and hasattr(document, "reversal"):
-        return redirect("accounting:document", pk=pk)
+            return redirect(document_url(pk, next_url))
+    elif request.method == "GET" and (hasattr(document, "reversal") or hasattr(document, "supersession")):
+        return redirect(document_url(pk, next_url))
     return render(request, "counter/action.html", {
-        "document": document, "form": form, "title": "ثبت سند معکوس", "submit": "تأیید سند معکوس",
-        "sale": sale,
+        "document": document, "form": form, "title": "ابطال و ثبت سند معکوس", "submit": "تأیید ابطال",
+        "sale": sale, "next": next_url, "dependency": dependency,
     })
 
 
 def log_queryset(filters):
-    rows = include_panel(Document.objects.select_related("reversal"))
-    if value := filters.get("start"):
-        rows = rows.filter(traded_at__date__gte=value)
-    if value := filters.get("end"):
-        rows = rows.filter(traded_at__date__lte=value)
-    if value := filters.get("customer"):
-        rows = rows.filter(Q(customer_name__icontains=value) | Q(customer_mobile__contains=mobile_key(value) or digits(value)))
-    if value := filters.get("code"):
-        codes = Code.objects.filter(key__contains=key(value)).values("piece_id")
-        match = Q(lines__code__icontains=digits(value)) | Q(lines__piece_id__in=Subquery(codes))
-        rows = rows.filter(pk__in=Document.objects.filter(match).order_by().values("pk"))
-    if value := filters.get("direction"):
-        rows = rows.filter(direction=value)
-    if value := filters.get("status"):
-        rows = rows.filter(panel_status=value)
-        if value == PanelStatus.PENDING:
-            rows = rows.filter(reversal__isnull=True)
-    return rows
+    return reports.documents(filters)
 
 
 @never_cache
@@ -412,26 +502,29 @@ def log_queryset(filters):
 def log(request):
     if not services.can_view(request.user):
         raise PermissionDenied
-    form = forms.LogFilters(request.GET or None)
-    rows = log_queryset(form.cleaned_data) if form.is_valid() else (
-        include_panel(Document.objects.select_related("reversal")) if not form.is_bound else include_panel(Document.objects.none())
-    )
-    export = allowed(request.user, "read_ledger", "export_ledger")
+    form = forms.LogFilters(request.GET)
+    valid = form.is_valid()
+    rows = log_queryset(form.cleaned_data) if valid else reports.documents({}, Document.objects.none())
+    export = export_allowed(request.user)
     if request.GET.get("export") == "xlsx":
         if not export:
             raise PermissionDenied
-        return workbook("counter-documents.xlsx", "لاگ معاملات",
-                        ("سند", "تاریخ", "عملیات", "مشتری", "مبلغ قطعی (تومان)", "وضعیت پنل", "سود (تومان)", "معکوس"),
-                        ((d.code, f"{jalali_date(d.traded_at)} {local_minute(d.traded_at)}", d.get_direction_display(),
-                          d.customer_name, d.amount, PanelStatus(d.panel_status).label,
-                          0 if hasattr(d, "reversal") else d.profit, "بله" if hasattr(d, "reversal") else "")
-                         for d in rows.iterator()))
-    totals = rows.filter(reversal__isnull=True).aggregate(
-        total_profit=Sum("profit", default=Decimal(0)), total_grams=Sum("profit_grams", default=Decimal(0)), count=Count("pk"),
-    )
+        return workbook("counter-documents.xlsx", "معاملات", STORE_HEADINGS, document_rows(rows))
     params = request.GET.copy()
     params.pop("page", None)
+    params.pop("export", None)
+    back = return_path(request)
+    page = Paginator(rows, 25).get_page(request.GET.get("page"))
+    next_url = back or request.get_full_path()
+    active_filters = []
+    for field in form:
+        if not field.value():
+            continue
+        choices = dict(getattr(field.field, "choices", ()))
+        active_filters.append(choices.get(field.value(), f"{field.label} · {field.value()}"))
     return render(request, "counter/log.html", {
-        "form": form, "page": Paginator(rows, 25).get_page(request.GET.get("page")),
-        "totals": totals, "can_export": export, "export_query": params.urlencode(),
+        "form": form, "page": page, "next": next_url, "back": back,
+        "totals": reports.store_totals(rows), "can_export": export, "export_query": params.urlencode(),
+        "can_edit": services.can_reverse(request.user),
+        "active_filters": active_filters,
     })

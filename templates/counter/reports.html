@@ -1,0 +1,51 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}گزارش‌ها | کمند{% endblock %}
+{% block content %}
+<div class="heading counter-compact-heading"><div><a class="back" href="{% url 'accounting:dashboard' %}">پیشخوان حسابداری</a><h1>{% if details %}ریز رویدادهای صندوق{% else %}گزارش‌ها{% endif %}</h1></div>
+{% if export_url %}<a class="button secondary" href="{{ export_url }}">خروجی اکسل</a>{% endif %}</div>
+{% if details %}
+  <section class="panel simple-panel stack">
+    <div class="actions"><a class="button secondary" href="{{ back|default:report_return }}">بازگشت به گزارش</a>
+      <a class="button secondary" href="?{% for name,value in request.GET.items %}{% if name != 'export' and name != 'page' %}{{ name|urlencode }}={{ value|urlencode }}&amp;{% endif %}{% endfor %}export=xlsx">خروجی اکسل</a></div>
+    {% include 'counter/vault_events.html' with events=page report=True %}
+    {% include 'shop/pagination.html' %}
+  </section>
+{% else %}
+  <nav class="actions" aria-label="نوع گزارش">
+    {% if store_allowed %}<a class="button {% if tab == 'store' %}primary{% else %}secondary{% endif %}" href="{{ store_url|default:'?tab=store' }}"{% if tab == 'store' %} aria-current="page"{% endif %}>معاملات فروشگاه</a>{% endif %}
+    {% if vault_allowed %}<a class="button {% if tab == 'vault' %}primary{% else %}secondary{% endif %}" href="{{ vault_url|default:'?tab=vault' }}"{% if tab == 'vault' %} aria-current="page"{% endif %}>صندوق طلا</a>{% endif %}
+  </nav>
+  <form method="get" class="panel simple-panel stack" data-report-filters>
+    <input type="hidden" name="tab" value="{{ tab }}">
+    {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="actions">{% include 'counter/field.html' with field=form.period %}<button class="button primary">نمایش گزارش</button></div>
+    <div class="counter-fields" data-custom-period>{% include 'counter/field.html' with field=form.start %}{% include 'counter/field.html' with field=form.end %}</div>
+  </form>
+  {% if metrics %}
+  <section class="panel simple-panel stack">
+    <h2>{{ start|jalali }}{% if start != end %} تا {{ end|jalali }}{% endif %}</h2>
+    <dl class="facts counter-metrics">
+      {% for label,value,unit,url in metrics %}<div><dt>{{ label }}</dt>
+        <dd><a class="text-link" href="{{ url }}">{% include 'counter/metric_value.html' %}</a></dd></div>{% endfor %}
+    </dl>
+  </section>
+  <section class="panel simple-panel stack">
+    <h2>روند روزانه</h2>
+    <p>{{ chart_label }}{% if secondary_points %} · سبز فروش، طلایی خرید{% endif %}</p>
+    {% include 'counter/trend.html' %}
+    <div class="table-wrap">
+      <table class="responsive-table">
+        <thead><tr><th>روز</th>{% for label in headings %}<th>{{ label }}</th>{% endfor %}</tr></thead>
+        <tbody>
+        {% for day,record,url in daily %}
+          <tr><th scope="row" data-label="روز"><a class="text-link" href="{{ url }}">{{ day|jalali }}</a></th>
+          {% for label,value,unit,metric_url in record %}<td data-label="{{ label }}"><a class="text-link" href="{{ metric_url }}">{% include 'counter/metric_value.html' %}</a></td>{% endfor %}
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}
+{% endif %}
+{% endblock %}

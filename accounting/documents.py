@@ -12,6 +12,7 @@ class PanelStatus(models.TextChoices):
     DONE = "done", "انجام شد"
     PENDING = "pending", "در انتظار پنل"
     SKIPPED = "skipped", "وارد پنل نمی‌شود"
+    MATCH = "match", "نیاز به تطبیق پنل"
 
 
 class Document(models.Model):
@@ -50,7 +51,19 @@ class Document(models.Model):
 
     @property
     def code(self):
-        return f"K-{self.pk:06d}"
+        origin = self.revision.root_id if hasattr(self, "revision") else self.pk
+        return f"K-{origin:06d}"
+
+    @classmethod
+    def active(cls):
+        return cls.objects.filter(reversal__isnull=True, supersession__isnull=True)
+
+
+class DocumentRevision(models.Model):
+    document = models.OneToOneField(Document, on_delete=models.PROTECT, related_name="revision")
+    previous = models.OneToOneField(Document, on_delete=models.PROTECT, related_name="supersession")
+    root = models.ForeignKey(Document, on_delete=models.PROTECT, related_name="versions")
+    reason = models.CharField(max_length=300)
 
 
 class DocumentLine(models.Model):
@@ -99,14 +112,17 @@ class PanelEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     rate = models.DecimalField(max_digits=12, decimal_places=0, null=True)
     profit = models.DecimalField(max_digits=48, decimal_places=8)
+    execution = models.ForeignKey("self", null=True, on_delete=models.PROTECT, related_name="references")
+    reference = models.CharField(max_length=150, blank=True)
+    note = models.CharField(max_length=300, blank=True)
 
     class Meta:
         ordering = ["-pk"]
         constraints = [
-            models.UniqueConstraint(fields=["document", "initial"], name="counter_one_panel_event_per_stage"),
+            models.UniqueConstraint(fields=["document"], condition=Q(initial=True), name="counter_one_initial_panel"),
             models.CheckConstraint(
                 condition=Q(status=PanelStatus.DONE, rate__gt=0, rate__isnull=False)
-                | Q(status__in=[PanelStatus.PENDING, PanelStatus.SKIPPED], rate__isnull=True),
+                | Q(status__in=[PanelStatus.PENDING, PanelStatus.SKIPPED, PanelStatus.MATCH], rate__isnull=True),
                 name="counter_panel_status_matches_rate",
             ),
         ]
@@ -123,3 +139,7 @@ class DocumentReversal(models.Model):
     reason = models.CharField(max_length=300)
     restock_location = models.ForeignKey("shop.Location", null=True, on_delete=models.PROTECT)
     panel_for_reconciliation = models.ForeignKey(PanelEvent, null=True, on_delete=models.PROTECT)
+
+    @property
+    def amount(self):
+        return -self.document.amount

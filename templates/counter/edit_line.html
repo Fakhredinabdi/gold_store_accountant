@@ -1,9 +1,10 @@
 {% load shop_ui %}
 <details class="counter-edit-line" data-counter-row{% if row.DELETE.value %} hidden{% elif row.errors or forloop.first %} open{% endif %}>
-  <summary><strong data-row-title>{% if sale %}قطعهٔ فروش{% else %}قطعهٔ خرید{% endif %}</strong><span data-row-meta></span></summary>
+  <summary><strong data-row-title>{% if row.kind.value == 'coin' %}سکه{% else %}طلا{% endif %}</strong><span data-row-meta></span></summary>
   <div class="stack counter-line-fields">
-    {{ row.DELETE }}{{ row.non_field_errors }}
+    {{ row.DELETE }}{{ row.kind }}{{ row.kind.errors }}{{ row.previous_line }}{{ row.previous_line.errors }}{{ row.non_field_errors }}
     {% if sale %}
+      <button type="button" class="button quiet" data-search-in-row>انتخاب قطعهٔ این ردیف</button>
       {% include 'counter/field.html' with field=row.code %}
       <p class="muted" data-piece-weight hidden></p>
       {% include 'counter/field.html' with field=row.entered_weight %}
@@ -11,7 +12,6 @@
       <button class="button secondary" type="submit" name="operation" value="" data-edit-piece hidden>تکمیل قطعه در موجودی</button>
     {% else %}
       <div class="counter-fields">
-        {% include 'counter/field.html' with field=row.kind %}
         {% include 'counter/field.html' with field=row.name %}
         {% include 'counter/field.html' with field=row.net_weight %}
         {% include 'counter/field.html' with field=row.entered_weight %}

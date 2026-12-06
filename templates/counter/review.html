@@ -9,6 +9,20 @@
       {% if data.description %}<p>{{ data.description }}</p>{% endif %}
     </section>
     <section class="panel simple-panel stack"><h2>قطعه‌ها</h2>{% include 'counter/read_lines.html' with internal=True %}</section>
+    {% if revision %}
+    <section class="panel simple-panel stack">
+      <h2>تغییرات سند <bdi class="code">{{ previous.code }}</bdi></h2>
+      <dl class="facts">
+        <div><dt>مبلغ سند (قبل ← بعد)</dt><dd>{{ previous.amount|toman }} ← {{ price.amount|toman }} تومان</dd></div>
+        <div><dt>مشتری (قبل ← بعد)</dt><dd>{{ previous.customer_name }} <bdi>{{ previous.customer_mobile|fa }}</bdi> ← {{ price.customer.full_name }} <bdi>{{ price.customer.mobile_key|fa }}</bdi></dd></div>
+        <div><dt>پنل (قبل ← بعد)</dt><dd>{{ revision.panel.get_status_display }} ← {{ panel_label }}</dd></div>
+        <div><dt>دلیل اصلاح</dt><dd>{{ data.reason }}</dd></div>
+      </dl>
+      <h3>قطعه‌های نسخهٔ قبل</h3>
+      <ul>{% for line in previous.lines.all %}<li>{{ line.get_kind_display }} · {{ line.piece_name }}{% if line.code %} · <bdi>{{ line.code }}</bdi>{% endif %} · {{ line.entered_weight|weight }} گرم</li>{% endfor %}</ul>
+      {% for line in revision.removed.values %}<p>حذف قطعهٔ <bdi>{{ line.code }}</bdi> از سند</p>{% endfor %}
+    </section>
+    {% endif %}
   </div>
   <aside class="counter-side stack">
     <section class="panel simple-panel stack"><h2>خلاصهٔ سند</h2>
@@ -23,7 +37,7 @@
     <form method="post" class="panel simple-panel counter-commit">
       {% csrf_token %}
       <div><span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span><strong>{{ price.amount|toman }} تومان</strong></div>
-      <button class="button primary" type="submit">تأیید و ثبت {% if sale %}فروش{% else %}خرید{% endif %}</button>
+      <button class="button primary" type="submit">{% if revision %}تأیید و ثبت اصلاح{% elif sale %}تأیید و ثبت فروش{% else %}تأیید و ثبت خرید{% endif %}</button>
     </form>
   </aside>
 </div>

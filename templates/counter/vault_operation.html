@@ -1,0 +1,43 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}{{ label }} | صندوق کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div><a class="back" href="{% url 'vault-account' account.public_id %}">{{ account.customer.full_name }}</a><h1>{% if priced %}بازبینی {% endif %}{{ label }}</h1></div></div>
+<form method="post" class="panel simple-panel stack" {% if priced and kind == 'withdraw' %}data-vault-review data-gross="{{ priced.gross|stringformat:'f' }}" data-suggested="{{ priced.suggested_penalty|stringformat:'f' }}"{% endif %}>
+  {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% if priced %}
+    <input type="hidden" name="token" value="{{ token }}">
+    {% for field in form.visible_fields %}{% if field.name != 'penalty' and field.name != 'penalty_reason' %}{{ field.as_hidden }}{% endif %}{% endfor %}
+    <dl class="facts counter-metrics">
+      <div><dt>وزن {{ label }}</dt><dd>{{ priced.grams|weight }} گرم</dd></div>
+      <div><dt>نرخ هر گرم</dt><dd>{{ priced.rate|toman }} تومان</dd></div>
+      <div><dt>تاریخ و ساعت تهران</dt><dd>{{ priced.effective_at|jalali }} · {{ priced.effective_at|minute }}</dd></div>
+      {% if kind == 'deposit' %}
+      <div><dt>مبلغ خالص به‌کاررفته</dt><dd>{{ priced.net|toman }} تومان</dd></div>
+      <div><dt>وجه برای بازگشت به مشتری</dt><dd>{{ priced.change|toman }} تومان</dd></div>
+      <div><dt>سررسید</dt><dd>{{ priced.maturity|jalali }}</dd></div>
+      {% else %}
+      <div><dt>وزن آزاد</dt><dd>{{ priced.free|weight }} گرم</dd></div>
+      <div><dt>وزن زودهنگام</dt><dd>{{ priced.early|weight }} گرم</dd></div>
+      <div><dt>جریمهٔ پیشنهادی</dt><dd>{{ priced.suggested_penalty|toman }} تومان</dd></div>
+      <div><dt>جریمهٔ نهایی</dt><dd data-vault-penalty>{{ priced.penalty|toman }} تومان</dd></div>
+      <div><dt>مبلغ ناخالص فروش</dt><dd>{{ priced.gross|toman }} تومان</dd></div>
+      <div><dt>مبلغ خالص پرداختی</dt><dd data-vault-net aria-live="polite">{{ priced.net|toman }} تومان</dd></div>
+      <div {% if not priced.receivable %}hidden{% endif %} data-vault-due-row><dt>مبلغ قابل دریافت از مشتری</dt><dd data-vault-due aria-live="polite">{{ priced.receivable|toman }} تومان</dd></div>
+      {% endif %}
+      <div><dt>ماندهٔ جدید صندوق</dt><dd>{{ priced.balance|weight }} گرم</dd></div>
+    </dl>
+    {% if priced.early %}
+      <div class="counter-fields">{% include 'counter/field.html' with field=form.penalty %}{% include 'counter/field.html' with field=form.penalty_reason %}</div>
+    {% endif %}
+    <div class="actions">
+      <button class="button primary" id="vault-confirm" name="operation" value="confirm">تأیید و ثبت {{ label }}</button>
+      {% if priced.early %}<button class="button secondary" name="operation" value="preview">بازبینی جریمه</button>{% endif %}
+      <button class="button secondary" name="operation" value="edit" formnovalidate>بازگشت به فرم</button>
+    </div>
+  {% else %}
+    <div class="counter-fields">{% for field in form.visible_fields %}{% if field.name != 'penalty' and field.name != 'penalty_reason' or field.value or field.errors %}{% include 'counter/field.html' %}{% endif %}{% endfor %}</div>
+    <div><button class="button primary" name="operation" value="preview">بازبینی {{ label }}</button></div>
+  {% endif %}
+</form>
+{% endblock %}

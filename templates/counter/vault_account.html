@@ -1,0 +1,28 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}{{ account.customer.full_name }} | صندوق کمند{% endblock %}
+{% block content %}
+<div class="heading counter-compact-heading"><div><a class="back" href="{% url 'vault' %}">بازگشت به صندوق</a><h1>{{ account.customer.full_name }}</h1><p><bdi>{{ account.customer.mobile_key|fa }}</bdi></p></div></div>
+<section class="panel simple-panel stack">
+  <dl class="facts counter-metrics">
+    <div><dt>ماندهٔ کل</dt><dd>{{ balances.total|weight }} گرم</dd></div>
+    <div><dt>آزاد برای برداشت</dt><dd>{{ balances.free|weight }} گرم</dd></div>
+    <div><dt>مشمول جریمه</dt><dd>{{ balances.locked|weight }} گرم</dd></div>
+    <div><dt>آزادسازی بعدی</dt><dd>{% if balances.release %}{{ balances.next_grams|weight }} گرم · {{ balances.release|jalali }}{% else %}—{% endif %}</dd></div>
+  </dl>
+  <div class="actions"><a class="button primary" href="{% url 'vault-operation' account.public_id 'deposit' %}">واریز</a><a class="button secondary" href="{% url 'vault-operation' account.public_id 'withdraw' %}">برداشت</a></div>
+</section>
+<section class="panel simple-panel stack">
+  <h2>تاریخچهٔ صندوق</h2>
+  {% include 'counter/vault_events.html' with events=page %}
+  {% include 'shop/pagination.html' %}
+</section>
+<section class="panel simple-panel stack">
+  <h2>ماندهٔ پایان هر روز در ۳۰ روز اخیر</h2>
+  {% include 'counter/trend.html' %}
+  <details><summary>جدول ماندهٔ روزانه (گرم)</summary>
+    <table><thead><tr><th scope="col">تاریخ</th><th scope="col">ماندهٔ پایان روز (گرم)</th></tr></thead>
+      <tbody>{% for day, grams in trend %}<tr><th scope="row">{{ day|jalali }}</th><td>{{ grams|weight }}</td></tr>{% endfor %}</tbody>
+    </table>
+  </details>
+</section>
+{% endblock %}

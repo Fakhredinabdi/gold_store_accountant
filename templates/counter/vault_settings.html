@@ -1,0 +1,14 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}تنظیمات صندوق | کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div><a class="back" href="{% url 'vault' %}">بازگشت به صندوق</a><h1>تنظیمات صندوق</h1></div></div>
+<form method="post" class="panel simple-panel stack">{% csrf_token %}
+  <p>قانون تازه برای واریزهای بعدی اعمال می‌شود.</p>
+  <div class="counter-fields">{% for field in form %}{% include 'counter/field.html' %}{% endfor %}</div>
+  <div><button type="submit" class="button primary">ثبت قانون صندوق</button></div>
+</form>
+<section class="panel simple-panel stack"><h2>تاریخچهٔ قوانین</h2>
+  {% for rule in rules %}<div class="counter-link-row"><span>{{ rule.duration|fa }} {{ rule.get_unit_display }}</span><span>{{ rule.penalty_rate|toman }} تومان برای هر گرم</span><span>{{ rule.created_at|jalali }} · {{ rule.actor.get_full_name|default:rule.actor.username }}</span></div>
+  {% empty %}<p>قانونی ثبت نشده است.</p>{% endfor %}
+</section>
+{% endblock %}

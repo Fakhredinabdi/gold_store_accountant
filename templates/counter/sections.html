@@ -5,6 +5,6 @@
 <nav class="counter-choices" aria-label="بخش‌های فروشگاه">
   <a class="panel counter-choice" href="{% url 'open-inventory' %}">{% include 'shop/icon.html' with name='box' %}<strong>موجودی</strong></a>
   <a class="panel counter-choice" href="{% url 'accounting:dashboard' %}">{% include 'shop/icon.html' with name='weight' %}<strong>حسابداری</strong></a>
-  <a class="panel counter-choice" href="{% url 'vault' %}">{% include 'shop/icon.html' with name='gem' %}<strong>صندوق طلا</strong></a>
+  {% if is_manager %}<a class="panel counter-choice" href="{% url 'vault' %}">{% include 'shop/icon.html' with name='gem' %}<strong>صندوق طلا</strong></a>{% endif %}
 </nav>
 {% endblock %}

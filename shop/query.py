@@ -82,7 +82,7 @@ def location_queryset(term):
 
 
 def receipt_queryset(params):
-    sales = Receipt.objects.select_related("customer")
+    sales = Receipt.objects.select_related("customer").filter(counter_document__supersession__isnull=True)
     if term := params.get("q", "").strip()[:100]:
         code_pieces = Code.objects.filter(key__contains=key(term)).values("piece_id")
         sales = sales.filter(

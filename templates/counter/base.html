@@ -3,3 +3,15 @@
 {% block body_class %}counter-workspace{% endblock %}
 {% block section %}حسابداری{% endblock %}
 {% block global_search %}{% endblock %}
+{% block workspace_nav %}
+{% with current=request.resolver_match.url_name %}
+{% if current != 'sections' %}
+<nav class="counter-nav" aria-label="پیشخوان، معاملات، گزارش‌ها و صندوق">
+  {% if counter_access %}<a href="{% url 'accounting:dashboard' %}"{% if current == 'dashboard' %} aria-current="page"{% endif %}>پیشخوان</a>{% endif %}
+  {% if counter_read %}<a href="{% url 'accounting:log' %}"{% if current == 'log' %} aria-current="page"{% endif %}>معاملات</a>{% endif %}
+  {% if counter_read or is_manager %}<a href="{% url 'accounting:reports' %}"{% if current == 'reports' %} aria-current="page"{% endif %}>گزارش‌ها</a>{% endif %}
+  {% if is_manager %}<a href="{% url 'vault' %}"{% if current|slice:':5' == 'vault' %} aria-current="location"{% endif %}>صندوق طلا</a>{% endif %}
+</nav>
+{% endif %}
+{% endwith %}
+{% endblock %}

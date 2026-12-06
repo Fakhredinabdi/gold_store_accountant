@@ -1,15 +1,18 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}سند {{ document.code }} | کمند{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><a class="back" href="{% url 'accounting:log' %}">لاگ معاملات</a><h1>{{ document.get_direction_display }} <bdi class="code">{{ document.code }}</bdi></h1>
+<div class="heading hero-heading"><div>{% if next %}<a class="back" href="{{ next }}">بازگشت به فهرست یا گزارش</a>{% else %}<a class="back" href="{% url 'accounting:log' %}">بازگشت به معاملات</a>{% endif %}<h1>{{ document.get_direction_display }} <bdi class="code">{{ document.code }}</bdi></h1>
 <p>{{ document.customer_name }} · {{ document.traded_at|jalali }} · {{ document.traded_at|minute }}</p></div>
 <div class="actions">
   {% if customer_read %}<a class="button secondary" href="{% url 'accounting:document-receipt' document.pk %}">رسید مشتری</a>{% endif %}
-  {% if can_resolve %}<a class="button primary" href="{% url 'accounting:panel' document.pk %}">تعیین تکلیف پنل</a>{% endif %}
-  {% if can_reverse %}<a class="button secondary" href="{% url 'accounting:reversal' document.pk %}">ثبت سند معکوس</a>{% endif %}
+  {% if can_resolve %}<a class="button primary" href="{% url 'accounting:panel' document.pk %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">{% if matching %}ثبت تطبیق پنل{% else %}تعیین تکلیف پنل{% endif %}</a>{% endif %}
+  {% if can_reverse %}<a class="button secondary" href="{% url 'accounting:edit' document.pk %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">ویرایش</a>
+    <a class="button secondary" href="{% url 'accounting:reversal' document.pk %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">ابطال</a>{% endif %}
 </div></div>
-{% if reversed_doc %}<div class="notice"><strong>سند معکوس شد</strong> · {{ document.reversal.reason }} · {{ document.reversal.created_at|jalali }}
-{% if document.reversal.panel_for_reconciliation %}<p>عملیات ثبت‌شدهٔ پنل برای تطبیق باقی مانده است.</p>{% endif %}</div>{% endif %}
+{% if reversed_doc %}<div class="notice"><strong>سند معکوس شد</strong> · {{ document.reversal.reason }} · {{ document.reversal.created_at|jalali }} · {{ document.reversal.created_at|minute }}
+<p>{{ document.reversal.actor.get_full_name|default:document.reversal.actor.username }} · مبلغ سند معکوس {{ document.reversal.amount|counter_toman }} تومان</p></div>{% endif %}
+{% if superseded %}<div class="notice">این نسخه جایگزین شده است. <a class="text-link" href="{% url 'accounting:document' document.supersession.document_id %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">نسخهٔ بعدی</a></div>{% endif %}
+{% if matching %}<div class="notice">{% include 'counter/status.html' with status='match' %}</div>{% endif %}
 <div class="counter-entry">
   <div class="counter-main stack">
     <section class="panel simple-panel stack"><h2>قطعه‌ها</h2>{% include 'counter/read_lines.html' with internal=True %}</section>
@@ -19,6 +22,20 @@
       {% if customer_read %}<div><dt>مشتری</dt><dd><a class="text-link" href="{% url 'customer' document.customer.public_id %}">{{ document.customer_name }}</a></dd></div>{% endif %}
       {% if document.description %}<div><dt>شرح</dt><dd>{{ document.description }}</dd></div>{% endif %}
     </dl></section>
+    {% if history %}<section class="panel simple-panel stack"><h2>تاریخچهٔ اصلاح سند</h2>
+      {% for change in history %}
+      <article class="stack counter-history">
+        <strong>{{ change.document.actor_name }} · {{ change.document.created_at|jalali }} · {{ change.document.created_at|minute }}</strong>
+        <p>{{ change.reason }}</p>
+        <p>مبلغ از {{ change.previous.amount|toman }} تومان به {{ change.document.amount|toman }} تومان · مشتری از {{ change.previous.customer_name }} به {{ change.document.customer_name }}</p>
+        <div class="actions">
+          <a class="text-link" href="{% url 'accounting:document' change.previous_id %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">جزئیات پیش از اصلاح</a>
+          <a class="text-link" href="{% url 'accounting:document' change.document_id %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">جزئیات پس از اصلاح</a>
+          {% if customer_read %}<a class="text-link" href="{% url 'accounting:document-receipt' change.previous_id %}">رسید قبلی</a>{% endif %}
+        </div>
+      </article>
+      {% endfor %}
+    </section>{% endif %}
   </div>
   <aside class="counter-side stack">
     <section class="panel simple-panel stack"><h2>مبلغ و سود</h2>
@@ -30,7 +47,7 @@
         <div><dt>نرخ اجرای پنل</dt><dd>{{ current.rate|toman }} تومان</dd></div>
         <div><dt>وزن اجرای پنل</dt><dd>{{ current.weight|weight }} گرم</dd></div>
         {% endif %}
-        {% if current.status != 'pending' %}
+        {% if not matching and not reversed_doc and current.status != 'pending' %}
         <div><dt>نتیجهٔ نهایی</dt><dd>{{ current.profit|profit_label }} · {{ final_grams|weight }} گرم</dd></div>
         <div><dt>اختلاف با نتیجهٔ اولیه</dt><dd>{{ difference|counter_toman }} تومان</dd></div>
         {% endif %}
@@ -38,7 +55,10 @@
     </section>
     <section class="panel simple-panel stack">
       <h2>پنل آب‌شده</h2>
-      {% for event in events %}<div class="counter-link-row">{% include 'counter/status.html' with status=event.status %}<span>{{ event.created_at|jalali }} · {{ event.created_at|minute }}</span><span>{{ event.actor.get_full_name|default:event.actor.username }}</span></div>{% endfor %}
+      {% for event in events %}<div class="counter-link-row">{% include 'counter/status.html' with status=event.status %}<span>{{ event.created_at|jalali }} · {{ event.created_at|minute }}</span><span>{{ event.actor.get_full_name|default:event.actor.username }}</span>
+        {% if event.execution %}<a class="text-link" href="{% url 'accounting:document' event.execution.document_id %}">اجرای ثبت‌شدهٔ قبلی</a>{% endif %}
+        {% if event.reference %}<span>مرجع <bdi>{{ event.reference }}</bdi></span><span>{{ event.note }}</span>{% endif %}
+      </div>{% endfor %}
     </section>
   </aside>
 </div>

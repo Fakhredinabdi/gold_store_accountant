@@ -1,0 +1,7 @@
+{% if points %}
+<svg class="counter-trend" viewBox="0 0 600 136" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+  <path d="M4 128H596 M4 68H596 M4 8H596" class="trend-grid"/>
+  <polyline points="{{ points }}" class="trend-line"/>
+  {% if secondary_points %}<polyline points="{{ secondary_points }}" class="trend-line secondary-line"/>{% endif %}
+</svg>
+{% endif %}

@@ -136,11 +136,6 @@ def inventory_redirect(request):
 
 
 @require_GET
-def vault(request):
-    return render(request, "counter/vault.html")
-
-
-@require_GET
 def search(request):
     term = request.GET.get("q", "").strip()[:100]
     if term and request.GET.get("match") != "list" and (record := services.resolve_code(term)):
@@ -219,8 +214,8 @@ def piece_detail(request, code):
             "-receipt__purchased_at", "-pk",
         ) if allowed(request.user, "read_customers", legacy=True) else [],
         "aliases": piece.code_set.filter(is_alias=True),
-        "purchase_line": piece.document_lines.select_related("document").filter(
-            document__direction="buy",
+        "purchase_line": piece.document_lines.select_related("document__revision").filter(
+            document__direction="buy", document__reversal__isnull=True, document__supersession__isnull=True,
         ).first() if can_view(request.user) else None,
     })
 
@@ -624,8 +619,10 @@ def counter_sale(request):
 @require("read_customers", legacy=True)
 def customers(request):
     term = request.GET.get("q", "").strip()[:100]
-    rows = Customer.objects.filter(Q(documents__isnull=False) | Q(receipts__isnull=False)).annotate(
-        document_count=Count("documents", distinct=True),
+    rows = Customer.objects.filter(Q(documents__isnull=False) | Q(receipts__isnull=False)
+                                   | Q(vault_account__isnull=False)).annotate(
+        document_count=Count("documents", distinct=True,
+                             filter=Q(documents__reversal__isnull=True, documents__supersession__isnull=True)),
         archive_count=Count("receipts", filter=Q(receipts__counter_document__isnull=True), distinct=True),
     ).order_by("full_name", "pk")
     if term:
@@ -652,9 +649,9 @@ def customer_detail(request, public_id):
             audit("customer_updated", request.user, customer=customer.pk)
             messages.success(request, "اطلاعات مشتری ذخیره شد.")
             return redirect("customer", public_id=customer.public_id)
-    documents = customer.documents.all()
+    documents = customer.documents.filter(reversal__isnull=True, supersession__isnull=True).select_related("revision")
     historical = customer.receipts.filter(counter_document__isnull=True)
-    totals = documents.filter(reversal__isnull=True).aggregate(
+    totals = documents.aggregate(
         sales=Sum("amount", filter=Q(direction="sale"), default=0),
         purchases=Sum("amount", filter=Q(direction="buy"), default=0),
     )

@@ -11,6 +11,44 @@
 
   const form = document.querySelector("[data-counter-entry]");
   if (form) initEntry(form);
+  const report = document.querySelector("[data-report-filters]");
+  if (report) {
+    const dates = report.querySelector("[data-custom-period]");
+    const sync = () => { dates.hidden = report.elements.period.value !== "custom"; };
+    report.elements.period.addEventListener("change", sync);
+    sync();
+  }
+  const vault = document.querySelector("[data-vault-review]");
+  if (vault?.elements.penalty) {
+    const gross = BigInt(vault.dataset.gross.split(".")[0]);
+    const suggested = vault.dataset.suggested.split(".")[0];
+    const value = input => normalize(input.trim()).replace(/[٬,\s]/g, "");
+    const net = vault.querySelector("[data-vault-net]");
+    const penalty = vault.querySelector("[data-vault-penalty]");
+    const due = vault.querySelector("[data-vault-due]");
+    const dueRow = vault.querySelector("[data-vault-due-row]");
+    const original = value(vault.elements.penalty.value);
+    const reason = vault.elements.penalty_reason.value;
+    const sync = () => {
+      const current = value(vault.elements.penalty.value);
+      const raw = current || suggested;
+      if (!/^\d{1,24}$/.test(raw)) return;
+      const fee = BigInt(raw);
+      const difference = gross - fee;
+      penalty.textContent = money(String(fee));
+      net.textContent = money(String(difference > 0n ? difference : 0n));
+      dueRow.hidden = difference >= 0n;
+      due.textContent = money(String(difference < 0n ? -difference : 0n));
+    };
+    vault.elements.penalty.addEventListener("input", sync);
+    vault.addEventListener("submit", event => {
+      if (event.submitter?.value !== "confirm") return;
+      if (value(vault.elements.penalty.value) !== original || vault.elements.penalty_reason.value !== reason) {
+        event.preventDefault();
+        vault.requestSubmit(vault.querySelector('[value="preview"]'));
+      }
+    });
+  }
   const panel = document.querySelector("[data-panel-action]");
   if (panel) {
     const rate = panel.querySelector('[data-field="rate"]');
@@ -38,6 +76,10 @@
     let previewTimer, previewRequest;
     let lookupTimer, lookupRequest, lookedUpCustomer;
     let searchTimer, searchRequest;
+    let activeSaleRow = activeRows()[0];
+    let searchKind = activeSaleRow ? (rowField(activeSaleRow, "kind").value || "gold") : "gold";
+    let replaceSaleRow = false;
+    const kindLabel = kind => kind === "coin" ? "سکه" : "طلا";
 
     function syncRow(row) {
       if (row.hidden) return;
@@ -47,16 +89,18 @@
       const coinInput = rowField(row, "coin_adjustment");
       const code = rowField(row, "code");
       const piece = code && pieces[lookupKey(code.value)];
-      const kind = sale ? piece?.kind : rowField(row, "kind").value;
+      const kindInput = rowField(row, "kind");
+      const kind = kindInput.value || piece?.kind || "gold";
+      kindInput.value = kind;
       const coin = kind === "coin";
       const setField = (input, shown) => {
         input.closest(".counter-field").hidden = !shown && !input.closest(".has-error");
         input.disabled = !shown;
       };
       setField(goldInput, !coin);
-      setField(coinInput, coin || (sale && !kind && coinInput.value !== ""));
+      setField(coinInput, coin);
       if (sale) {
-        title.textContent = piece ? [piece.name, piece.code].filter(Boolean).join(" · ") : (code.value || "قطعهٔ فروش");
+        title.textContent = [kindLabel(kind), piece?.name, piece?.code || code.value].filter(Boolean).join(" · ");
         meta.textContent = piece?.location || "";
         const weight = row.querySelector("[data-piece-weight]");
         weight.hidden = !piece;
@@ -66,7 +110,7 @@
         edit.value = piece ? "piece:" + piece.code : "";
       } else {
         const name = rowField(row, "name").value.trim();
-        title.textContent = name || (coin ? "سکه" : "طلای کارکرده");
+        title.textContent = [kindLabel(kind), name].filter(Boolean).join(" · ");
         const weight = rowField(row, "net_weight").value;
         meta.textContent = weight ? weight + " گرم" : "";
         const intake = rowField(row, "intake").checked;
@@ -76,12 +120,13 @@
       }
     }
 
-    function addRow() {
+    function addRow(kind) {
       if (activeRows().length >= 40 || Number(total.value) >= 80) return null;
       const fragment = document.createElement("template");
       fragment.innerHTML = template.innerHTML.replaceAll("__prefix__", total.value);
       const row = fragment.content.firstElementChild;
       total.value = Number(total.value) + 1;
+      rowField(row, "kind").value = kind;
       rows.append(row);
       row.open = true;
       return row;
@@ -167,7 +212,22 @@
       const button = form.querySelector("[data-search-button]");
       const say = value => { feedback.textContent = value; feedback.hidden = !value; };
 
-      function choose(piece) {
+      const selectRow = (row, reset = true, replace = false) => {
+        activeSaleRow = row;
+        replaceSaleRow = replace;
+        searchKind = row ? rowField(row, "kind").value : "gold";
+        form.querySelector("[data-search-kind]").textContent = kindLabel(searchKind);
+        if (reset) {
+          clearTimeout(searchTimer);
+          searchRequest?.abort();
+          results.replaceChildren();
+          input.value = "";
+          say("");
+          input.focus();
+        }
+      };
+
+      function choose(piece, newType = false) {
         if (activeRows().some(row => {
           const value = lookupKey(rowField(row, "code").value);
           return lookupKey(pieces[value]?.code || value) === lookupKey(piece.code);
@@ -175,12 +235,19 @@
           say("این قطعه قبلاً انتخاب شده است.");
           return;
         }
-        const row = activeRows().find(row => !rowField(row, "code").value) || addRow();
+        const isBlank = activeSaleRow && !rowField(activeSaleRow, "code").value;
+        if (newType && isBlank) {
+          rowField(activeSaleRow, "DELETE").value = "on";
+          activeSaleRow.hidden = true;
+        }
+        const row = !newType && activeSaleRow && !activeSaleRow.hidden && (isBlank || replaceSaleRow)
+          ? activeSaleRow : addRow(piece.kind);
         if (!row) {
           say("حداکثر ۴۰ قطعه در هر سند قابل ثبت است.");
           return;
         }
         pieces[lookupKey(piece.code)] = piece;
+        selectRow(row, false);
         rowField(row, "code").value = piece.code;
         row.open = true;
         syncRow(row);
@@ -205,6 +272,7 @@
         searchRequest = request;
         const url = new URL(form.dataset.searchUrl, location.origin);
         url.searchParams.set("q", value);
+        url.searchParams.set("kind", searchKind);
         try {
           const response = await fetch(url, {signal: request.signal});
           if (!response.ok || response.redirected) return;
@@ -212,6 +280,16 @@
           if (request.signal.aborted) return;
           results.replaceChildren();
           say(data.pieces.length ? "" : "قطعهٔ موجودی پیدا نشد.");
+          if (data.different_kind) {
+            const other = data.different_kind;
+            say("نوع قطعهٔ " + other.code + " با نوع ردیف متفاوت است.");
+            const add = document.createElement("button");
+            add.type = "button";
+            add.className = "button secondary counter-search-result";
+            add.textContent = "افزودن ردیف " + kindLabel(other.kind) + " برای " + other.code;
+            add.addEventListener("click", () => choose(other, true));
+            results.append(add);
+          }
           if (selectExact && data.exact) {
             choose(data.pieces[0]);
             return;
@@ -248,6 +326,23 @@
       });
       input.addEventListener("shop:scan", () => search(true));
       button.addEventListener("click", () => search());
+      selectRow(activeSaleRow, false);
+      form.addEventListener("click", event => {
+        const rowButton = event.target.closest("[data-search-in-row]");
+        if (rowButton) selectRow(rowButton.closest("[data-counter-row]"), true, true);
+        const add = event.target.closest("[data-add-line]");
+        if (!add) return;
+        const kind = add.dataset.addLine;
+        const row = activeRows().find(row => rowField(row, "kind").value === kind && !rowField(row, "code").value)
+          || addRow(kind);
+        if (row) {
+          row.open = true;
+          syncRow(row);
+          selectRow(row);
+        } else {
+          say("حداکثر ۴۰ قطعه در هر سند قابل ثبت است.");
+        }
+      });
     }
 
     phone.addEventListener("input", queueLookup);
@@ -264,11 +359,12 @@
       queuePreview();
     });
     form.addEventListener("click", event => {
-      if (event.target.closest("[data-add-line]")) {
-        const row = addRow();
+      const add = event.target.closest("[data-add-line]");
+      if (add && !sale) {
+        const row = addRow(add.dataset.addLine);
         if (row) {
           syncRow(row);
-          rowField(row, "kind").focus();
+          rowField(row, "net_weight").focus();
         }
       }
       const remove = event.target.closest("[data-remove-line]");
@@ -276,7 +372,7 @@
       const row = remove.closest("[data-counter-row]");
       rowField(row, "DELETE").value = "on";
       row.hidden = true;
-      form.querySelector(sale ? "[data-piece-search]" : "[data-add-line]").focus();
+      form.querySelector("[data-add-line]").focus();
       queuePreview();
     });
     for (const row of activeRows()) syncRow(row);

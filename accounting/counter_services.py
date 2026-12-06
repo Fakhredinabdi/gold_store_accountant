@@ -1,4 +1,5 @@
 """Validate counter terms, calculate with Decimal, and post stock and ledger facts together."""
+from copy import copy
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP, localcontext
 
@@ -12,7 +13,7 @@ from shop.models import Code, Customer, Movement, Piece, Receipt, ReceiptReturn,
 from shop.presentation import key, manager
 
 from .access import actor_name, allowed, is_owner, owner_id
-from .documents import Document, DocumentLine, DocumentReversal, PanelEvent, PanelStatus
+from .documents import Document, DocumentLine, DocumentReversal, DocumentRevision, PanelEvent, PanelStatus
 
 ZERO = Decimal(0)
 SALE = Document.Direction.SALE
@@ -43,9 +44,16 @@ def whole(value):
     return value.quantize(Decimal(1), rounding=ROUND_HALF_UP)
 
 
-def customer_for(data, *, create=False):
+def customer_for(data, *, create=False, previous=None):
     national_id = data["national_id"] or None
     mobile = data["mobile"]
+    if previous and (mobile, data["full_name"], national_id, data["birthday"]) == (
+        previous.customer_mobile, previous.customer_name, previous.customer_national_id or None, previous.customer_birthday,
+    ):
+        snapshot = copy(previous.customer)
+        snapshot.mobile_key, snapshot.full_name = previous.customer_mobile, previous.customer_name
+        snapshot.national_id, snapshot.birthday = national_id, previous.customer_birthday
+        return snapshot
     customer = Customer.objects.filter(mobile_key=mobile).first()
     national = Customer.objects.filter(national_id=national_id).first() if national_id else None
     if national and national != customer:
@@ -104,7 +112,7 @@ class Quote:
         return self.profit / self.rate
 
 
-def sale_lines(rows, rate, *, lock):
+def sale_lines(rows, rate, *, lock, previous=None):
     aliases = Code.objects.in_bulk({key(row["code"]) for row in rows})
     pieces = Piece.objects.select_related("category", "location")
     if lock:
@@ -114,13 +122,18 @@ def sale_lines(rows, rate, *, lock):
     for row in rows:
         record = aliases.get(key(row["code"]))
         piece = pieces.get(record.piece_id) if record else None
-        if not piece or not piece.available:
+        retained = previous.get(piece.pk) if previous and piece else None
+        if not piece or (not piece.available and not retained) or (retained and piece.available):
             raise ValidationError(f"قطعهٔ «{row['code']}» دیگر برای فروش موجود نیست.")
+        kind = retained.kind if retained else piece.kind
+        if row.get("kind") and row["kind"] != kind:
+            raise ValidationError(f"نوع ردیف با قطعهٔ «{piece.code}» مطابقت ندارد. قطعه را در ردیف نوع درست انتخاب کنید.")
         if piece.pk in seen:
             raise ValidationError(f"قطعهٔ {piece.code} دو بار انتخاب شده است.")
         seen.add(piece.pk)
-        weight, method, fee = piece.net_weight, piece.fee_method, piece.fee_amount
-        coin = piece.kind == Piece.Kind.COIN
+        source = retained or piece
+        weight, method, fee = source.net_weight, source.fee_method, source.fee_amount
+        coin = kind == Piece.Kind.COIN
         if weight is None or weight <= 0 or method not in Piece.Fee.values or fee is None or fee < 0 or (
             coin and method != Piece.Fee.FIXED
         ):
@@ -138,8 +151,10 @@ def sale_lines(rows, rate, *, lock):
             raise ValidationError(f"وزن فروش طلا یا اجرت فروش سکهٔ {piece.code} را وارد کنید.")
         amount = entered * rate + coin_adjustment
         yield Line(
-            piece, piece.code, piece.name, piece.kind, piece.used, piece.category.name,
-            piece.location.name if piece.location else "", piece.location.code if piece.location else "",
+            piece, retained.code if retained else piece.code, retained.piece_name if retained else piece.name,
+            kind, source.used, retained.category_name if retained else piece.category.name,
+            retained.location_name if retained else piece.location.name if piece.location else "",
+            retained.location_code if retained else piece.location.code if piece.location else "",
             weight, entered, basis, method, fee, fixed, coin_adjustment, amount,
             amount - basis * rate - fixed,
         )
@@ -163,12 +178,14 @@ def purchase_lines(rows, rate):
         )
 
 
-def quote(data, *, lock=False):
+def quote(data, *, lock=False, previous=None):
     with localcontext() as context:
         context.prec = 60
         rate = data["gram_rate"]
         sale = data["direction"] == SALE
-        lines = list(sale_lines(data["rows"], rate, lock=lock) if sale else purchase_lines(data["rows"], rate))
+        retained = {line.piece_id: line for line in previous.lines.all()} if previous and sale else None
+        lines = list(sale_lines(data["rows"], rate, lock=lock, previous=retained)
+                     if sale else purchase_lines(data["rows"], rate))
         subtotal = sum((line.amount for line in lines), ZERO)
         adjustment = data["adjustment"]
         amount = subtotal - adjustment if sale else subtotal + adjustment
@@ -177,7 +194,122 @@ def quote(data, *, lock=False):
             raise ValidationError("تخفیف نمی‌تواند از جمع فروش بیشتر باشد.")
         if whole(amount) >= 10 ** 24:
             raise ValidationError("مبلغ از محدودهٔ قابل ثبت بیشتر است.")
-        return Quote(lines, subtotal, whole(amount), profit, rate, customer_for(data))
+        return Quote(lines, subtotal, whole(amount), profit, rate, customer_for(data, previous=previous))
+
+
+def panel_profit(amount, lines, direction, rate):
+    with localcontext() as context:
+        context.prec = 60
+        if direction == SALE:
+            return amount - sum((row.basis_weight * rate + row.fixed_cost for row in lines), ZERO)
+        return sum((row.net_weight for row in lines), ZERO) * rate - amount
+
+
+def latest_panel(document):
+    return document.panel_events.select_related("execution").first()
+
+
+def needs_match(document, event):
+    if event.status == PanelStatus.MATCH:
+        return True
+    reversal = getattr(document, "reversal", None)
+    return bool(reversal and reversal.panel_for_reconciliation_id and event.created_at <= reversal.created_at)
+
+
+@dataclass
+class Revision:
+    previous: Document
+    panel: PanelEvent
+    status: str
+    rate: Decimal | None
+    execution: PanelEvent | None
+    kept: dict
+    removed: dict
+    restock: dict
+
+
+def dependent_sale(piece):
+    return (Document.active().filter(direction=SALE, lines__piece=piece).first()
+            or piece.sale_lines.filter(receipt__counter_document__isnull=True, receipt__return_event__isnull=True)
+            .select_related("receipt").first())
+
+
+def stock_dependency(piece):
+    sale = dependent_sale(piece)
+    if isinstance(sale, Document):
+        return ValidationError(f"قطعهٔ {piece.code} در سند فروش وابستهٔ {sale.code} فروخته شده است.",
+                               params={"document": sale.pk})
+    if sale:
+        return ValidationError(f"قطعهٔ {piece.code} در یک رسید بایگانی فروخته شده است.", params={"receipt": sale.receipt_id})
+    return ValidationError(f"قطعهٔ {piece.code} در موجودی فعال نیست.")
+
+
+def return_destination(line, selected=None):
+    if selected:
+        stock.validate_destination(selected)
+        return selected
+    record = Code.objects.filter(pk=key(line.location_code), location__deleted_at__isnull=True).select_related("location").first()
+    if not record or not record.location:
+        raise ValidationError(f"برای قطعهٔ {line.code} محل بازگشت فعال انتخاب کنید.")
+    stock.validate_destination(record.location)
+    return record.location
+
+
+def revision_quote(previous, data, *, lock=False):
+    if previous.direction != data["direction"] or hasattr(previous, "reversal") or hasattr(previous, "supersession"):
+        raise ValidationError("این نسخه فعال نیست. سند جاری را باز کنید.")
+    if not data.get("reason", "").strip():
+        raise ValidationError("دلیل اصلاح را وارد کنید.")
+    priced = quote(data, lock=lock, previous=previous)
+    current = latest_panel(previous)
+    execution = current.execution or (current if current.status == PanelStatus.DONE else None)
+    status = data["panel"]
+    rate = data.get("panel_rate")
+    if current.status == PanelStatus.MATCH or (execution and previous.amount != priced.amount):
+        status, rate = PanelStatus.MATCH, None
+    elif execution:
+        status, rate = PanelStatus.DONE, execution.rate
+    elif status != PanelStatus.DONE:
+        rate = None
+    elif not rate:
+        raise ValidationError("نرخ واقعی اجرای پنل را وارد کنید.")
+
+    before = {line.pk: line for line in previous.lines.select_related("piece")}
+    by_piece = {line.piece_id: line for line in before.values() if line.piece_id}
+    kept, restock = {}, {}
+    if previous.direction == SALE:
+        kept = {index: by_piece[line.piece.pk] for index, line in enumerate(priced.lines) if line.piece.pk in by_piece}
+        removed = {line.piece_id: line for line in by_piece.values() if line not in kept.values()}
+        for piece_id, line in removed.items():
+            if line.piece.available or line.piece.deleted_at:
+                raise ValidationError(f"وضعیت فعلی قطعهٔ {line.code} با سند فروش مطابقت ندارد.")
+            restock[piece_id] = return_destination(line, data.get("return_location"))
+    else:
+        seen = set()
+        for index, (row, line) in enumerate(zip(data["rows"], priced.lines, strict=True)):
+            previous_line = row.get("previous_line")
+            source = before.get(previous_line)
+            if previous_line and (not source or previous_line in seen):
+                raise ValidationError("ردیف پیشین سند معتبر نیست.")
+            seen.add(previous_line)
+            source_location = Code.objects.filter(pk=key(source.location_code)).values_list(
+                "location_id", flat=True,
+            ).first() if source and source.location_code else None
+            same_location = not row["location"] or row["location"].pk == source_location
+            if source and source.piece_id and row["intake"] and same_location and (
+                source.kind, source.piece_name, source.net_weight, source.piece.category_id
+            ) == (line.kind, line.piece_name, line.net_weight, row["category"].pk):
+                line.piece, line.code = source.piece, source.code
+                line.location_code, line.location_name = source.location_code, source.location_name
+                line.category_name = source.category_name
+                kept[index] = source
+            elif row["intake"] and not row["location"]:
+                raise ValidationError("محل ورود قطعهٔ تازه را انتخاب کنید.")
+        removed = {line.piece_id: line for line in by_piece.values() if line not in kept.values()}
+        for line in removed.values():
+            if not line.piece.available and not line.piece.deleted_at:
+                raise stock_dependency(line.piece)
+    return priced, Revision(previous, current, status, rate, execution, kept, removed, restock)
 
 
 def lock_document(document_id):
@@ -195,17 +327,22 @@ def matching_request(request_key, actor):
 
 
 @transaction.atomic
-def post(data, actor, *, verify_review):
-    if not can_post(actor, data["direction"]):
+def post(data, actor, *, verify_review, previous_id=None):
+    if not (can_reverse(actor) if previous_id else can_post(actor, data["direction"])):
         raise PermissionDenied
     stock.lock_inventory()
     if existing := matching_request(data["request_key"], actor):
         return existing
-    priced = quote(data, lock=True)
-    verify_review(priced)
-    customer = customer_for(data, create=True)
+    if previous_id:
+        previous = lock_document(previous_id)
+        priced, revision = revision_quote(previous, data, lock=True)
+        verify_review(priced, revision)
+    else:
+        priced, revision = quote(data, lock=True), None
+        verify_review(priced)
+    customer = customer_for(data, create=True, previous=revision.previous if revision else None)
     sale = data["direction"] == SALE
-    log_actor(actor, "sale" if sale else "purchase")
+    log_actor(actor, "correction" if revision else "sale" if sale else "purchase")
     seller_name = actor_name(actor)
     receipt = None
     if sale:
@@ -222,26 +359,38 @@ def post(data, actor, *, verify_review):
         customer_national_id=customer.national_id or "", customer_birthday=customer.birthday,
         actor=actor, actor_name=seller_name, traded_at=data["traded_at"], description=data["description"],
         gram_rate=priced.rate, adjustment=data["adjustment"], subtotal=priced.subtotal, amount=priced.amount,
-        initial_profit=priced.profit, initial_panel=data["panel"], receipt=receipt,
+        initial_profit=priced.profit, initial_panel=revision.status if revision else data["panel"], receipt=receipt,
+    )
+    if revision:
+        DocumentRevision.objects.create(
+            document=document, previous=previous, root_id=previous.revision.root_id if hasattr(previous, "revision") else previous.pk,
+            reason=data["reason"],
+        )
+        change_stock(revision.removed, revision.restock, actor, previous, data["reason"])
+    original_receipt_lines = (
+        {line.piece_id: line for line in previous.receipt.lines.all()} if revision and sale else {}
     )
     groups = set()
-    for row, line in zip(data["rows"], priced.lines, strict=True):
+    for index, (row, line) in enumerate(zip(data["rows"], priced.lines, strict=True)):
+        retained = revision and index in revision.kept
         if sale:
             piece = line.piece
+            previous_location_id = original_receipt_lines[piece.pk].previous_location_id if retained else piece.location_id
             SaleLine.objects.create(
                 receipt=receipt, piece=piece, code=line.code, piece_name=line.piece_name,
                 net_weight=line.net_weight, fee_method=line.fee_method, fee_amount=line.fee_amount,
-                gram_rate=priced.rate, estimate=whole(line.amount), previous_location=piece.location,
+                gram_rate=priced.rate, estimate=whole(line.amount), previous_location_id=previous_location_id,
                 previous_location_code=line.location_code, previous_location_name=line.location_name,
                 seller_name=seller_name,
             )
-            previous = piece.location
-            if piece.group_id:
-                groups.add(piece.group_id)
-            piece.available, piece.location, piece.group = False, None, None
-            piece.save(update_fields=["available", "location", "group"])
-            stock.record_movement(piece, Movement.Kind.SALE, actor, source=previous, receipt=receipt)
-        elif row["intake"]:
+            if not retained:
+                previous_location = piece.location
+                if piece.group_id:
+                    groups.add(piece.group_id)
+                piece.available, piece.location, piece.group = False, None, None
+                piece.save(update_fields=["available", "location", "group"])
+                stock.record_movement(piece, Movement.Kind.SALE, actor, source=previous_location, receipt=receipt)
+        elif row["intake"] and not retained:
             piece = stock.intake(Piece(
                 category=row["category"], location=row["location"], name=line.piece_name,
                 kind=line.kind, used=True, net_weight=line.net_weight, fee_method=line.fee_method, fee_amount=ZERO,
@@ -250,36 +399,65 @@ def post(data, actor, *, verify_review):
         DocumentLine.objects.create(document=document, piece=line.piece, **line.snapshot())
     for group_id in sorted(groups):
         stock.close_small_group(group_id)
-    PanelEvent.objects.create(
-        document=document, initial=True, status=data["panel"], actor=actor,
-        rate=priced.rate if data["panel"] == PanelStatus.DONE else None, profit=priced.profit,
-    )
+    if revision:
+        status, rate, execution = revision.status, revision.rate, revision.execution
+        profit = panel_profit(document.amount, priced.lines, document.direction, rate) if rate else priced.profit
+    else:
+        status, execution, profit = data["panel"], None, priced.profit
+        rate = priced.rate if status == PanelStatus.DONE else None
+    PanelEvent.objects.create(document=document, initial=True, status=status, actor=actor,
+                              rate=rate, profit=profit, execution=execution)
     return document
 
 
 @transaction.atomic
-def resolve(document_id, actor, status, rate):
+def resolve(document_id, actor, status, rate, *, reference="", note=""):
     document = lock_document(document_id)
-    if not can_post(actor, document.direction):
+    current = latest_panel(document)
+    reversed_doc = hasattr(document, "reversal")
+    matching = needs_match(document, current)
+    if not (can_reverse(actor) if matching or reversed_doc else can_post(actor, document.direction)):
         raise PermissionDenied
-    if document.initial_panel != PanelStatus.PENDING or hasattr(document, "reversal"):
+    if hasattr(document, "supersession"):
+        raise ValidationError("این نسخه جایگزین شده است.")
+    if not matching and current.status != PanelStatus.PENDING:
+        if not current.initial and (current.status, current.rate, current.reference, current.note) == (
+            status, rate, reference, note
+        ):
+            return current
         raise ValidationError("این سند در انتظار تعیین تکلیف نیست.")
-    previous = document.panel_events.filter(initial=False).first()
-    if previous:
-        if previous.status == status and previous.rate == rate:
-            return previous
-        raise ValidationError("تعیین تکلیف این سند قبلاً ثبت شده است.")
+    if reversed_doc and (not matching or status != PanelStatus.SKIPPED):
+        raise ValidationError("تطبیق ابطال را با نتیجه و مرجع ثبت کنید.")
+    if matching and (not reference.strip() or not note.strip()):
+        raise ValidationError("مرجع و نتیجهٔ تطبیق را وارد کنید.")
     profit = document.initial_profit
     if status == PanelStatus.DONE and rate and rate > 0:
-        with localcontext() as context:
-            context.prec = 60
-            if document.direction == SALE:
-                profit = document.amount - sum((row.basis_weight * rate + row.fixed_cost for row in document.lines.all()), ZERO)
-            else:
-                profit = sum((row.net_weight for row in document.lines.all()), ZERO) * rate - document.amount
+        profit = panel_profit(document.amount, document.lines.all(), document.direction, rate)
     elif status != PanelStatus.SKIPPED or rate is not None:
         raise ValidationError("وضعیت و نرخ اجرای پنل را بررسی کنید.")
-    return PanelEvent.objects.create(document=document, status=status, actor=actor, rate=rate, profit=profit)
+    return PanelEvent.objects.create(document=document, status=status, actor=actor, rate=rate, profit=profit,
+                                     reference=reference, note=note)
+
+
+def change_stock(removed, restock, actor, document, reason):
+    groups = set()
+    for piece_id, line in removed.items():
+        piece = line.piece
+        if piece_id in restock:
+            location = restock[piece_id]
+            piece.available, piece.location = True, location
+            piece.save(update_fields=["available", "location"])
+            stock.record_movement(piece, Movement.Kind.REVERSAL, actor, destination=location,
+                                  receipt=document.receipt, reason=reason)
+        elif not piece.deleted_at:
+            previous = piece.location
+            if piece.group_id:
+                groups.add(piece.group_id)
+            piece.deleted_at, piece.location, piece.group = timezone.now(), None, None
+            piece.save(update_fields=["deleted_at", "location", "group"])
+            stock.record_movement(piece, Movement.Kind.REMOVAL, actor, source=previous, reason=reason)
+    for group_id in sorted(groups):
+        stock.close_small_group(group_id)
 
 
 @transaction.atomic
@@ -290,44 +468,30 @@ def reverse_document(document_id, actor, *, reason, location=None):
     document = lock_document(document_id)
     if hasattr(document, "reversal"):
         return document.reversal
+    if hasattr(document, "supersession"):
+        raise ValidationError("این نسخه جایگزین شده است. نسخهٔ فعال را باز کنید.")
     if not reason.strip():
         raise ValidationError("دلیل برگشت را وارد کنید.")
     sale = document.direction == SALE
-    if sale:
-        if not location:
-            raise ValidationError("محل بازگشت را انتخاب کنید.")
-        stock.validate_destination(location)
-    else:
-        location = None
-    ids = list(document.lines.exclude(piece=None).values_list("piece_id", flat=True))
-    pieces = Piece.all_objects.select_for_update().in_bulk(ids)
-    if any(not pieces[pk].available for pk in ids) and not sale:
-        raise ValidationError("ابتدا سند فروش وابستهٔ قطعه‌های فروخته‌شده را معکوس کنید.")
-    if sale and any(pieces[pk].available or pieces[pk].deleted_at for pk in ids):
-        raise ValidationError("وضعیت فعلی قطعه‌ها با سند فروش مطابقت ندارد.")
+    removed = {line.piece_id: line for line in document.lines.exclude(piece=None).select_related("piece")}
+    restock = {}
+    for piece_id, line in removed.items():
+        if sale:
+            if line.piece.available or line.piece.deleted_at:
+                raise ValidationError("وضعیت فعلی قطعه‌ها با سند فروش مطابقت ندارد.")
+            restock[piece_id] = return_destination(line, location)
+        elif not line.piece.available and not line.piece.deleted_at:
+            raise stock_dependency(line.piece)
     log_actor(actor, "return" if sale else "purchase_return")
-    event = document.panel_events.filter(status=PanelStatus.DONE).first()
+    current = latest_panel(document)
+    event = current.execution or (current if current.status == PanelStatus.DONE else None)
     reversal = DocumentReversal.objects.create(
         document=document, actor=actor, reason=reason, restock_location=location, panel_for_reconciliation=event,
     )
     if sale:
         ReceiptReturn.objects.create(
-            receipt=document.receipt, event_at=timezone.now(), actor=actor, reason=reason, location=location,
+            receipt=document.receipt, event_at=timezone.now(), actor=actor, reason=reason,
+            location=location or next(iter(restock.values()), None),
         )
-    groups = set()
-    for piece in pieces.values():
-        previous = piece.location
-        if sale:
-            piece.available, piece.location = True, location
-            piece.save(update_fields=["available", "location"])
-            stock.record_movement(piece, Movement.Kind.REVERSAL, actor, destination=location,
-                                  receipt=document.receipt, reason=reason)
-        elif not piece.deleted_at:
-            if piece.group_id:
-                groups.add(piece.group_id)
-            piece.deleted_at, piece.location, piece.group = timezone.now(), None, None
-            piece.save(update_fields=["deleted_at", "location", "group"])
-            stock.record_movement(piece, Movement.Kind.REMOVAL, actor, source=previous, reason=reason)
-    for group_id in sorted(groups):
-        stock.close_small_group(group_id)
+    change_stock(removed, restock, actor, document, reason)
     return reversal

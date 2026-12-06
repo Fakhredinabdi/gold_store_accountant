@@ -1,12 +1,18 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}{{ title }} | کمند{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><a class="back" href="{% url 'accounting:dashboard' %}">پیشخوان حسابداری</a><h1>{{ title }}</h1></div></div>
+<div class="heading hero-heading"><div>
+  {% if next %}<a class="back" href="{{ next }}">بازگشت</a>
+  {% elif previous %}<a class="back" href="{% url 'accounting:document' previous.pk %}">جزئیات سند</a>
+  {% else %}<a class="back" href="{% url 'accounting:dashboard' %}">پیشخوان حسابداری</a>{% endif %}
+  <h1>{{ title }}</h1></div></div>
 <form method="post" class="counter-entry" data-counter-entry data-direction="{{ direction }}"
       data-customer-url="{% url 'accounting:club-lookup' %}" data-search-url="{% url 'accounting:piece-search' %}" novalidate>
   {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}{{ rows.management_form }}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <div class="counter-main stack">
     {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    {% if dependency %}<a class="text-link" href="{{ dependency }}">مشاهدهٔ سند فروش وابسته</a>{% endif %}
     <section class="panel simple-panel stack">
       <h2>مشتری</h2>
       <div class="counter-fields">
@@ -20,9 +26,13 @@
     </section>
     <section class="panel simple-panel stack">
       <h2>قطعه‌ها</h2>
+      <div class="actions">
+        <button type="button" class="button secondary" data-add-line="gold">افزودن طلا</button>
+        <button type="button" class="button secondary" data-add-line="coin">افزودن سکه</button>
+      </div>
       {% if sale %}
       <div class="stack counter-search">
-        <label for="counter-piece-search">جست‌وجوی کد، نام یا نام مستعار</label>
+        <label for="counter-piece-search">جست‌وجوی <span data-search-kind>طلا</span> با کد، نام یا نام مستعار</label>
         <div class="search-row"><input id="counter-piece-search" data-piece-search autocomplete="off" dir="auto">
           <button type="button" class="button secondary" data-search-button>جست‌وجو</button>
           {% include 'shop/scanbutton.html' with target="counter-piece-search" %}
@@ -33,7 +43,7 @@
       {% elif not has_locations %}<p class="notice">برای ورود قطعه به موجودی، ابتدا <a href="{% url 'location-create' %}">محل نگهداری</a> بسازید.</p>{% endif %}
       {{ rows.non_form_errors }}
       <div data-counter-rows class="stack">{% for row in rows %}{% include 'counter/edit_line.html' %}{% endfor %}</div>
-      {% if not sale %}<div><button type="button" class="button secondary" data-add-line>افزودن ردیف</button></div>{% endif %}
+      {% if form.return_location %}{% include 'counter/field.html' with field=form.return_location %}{% endif %}
       <template data-empty-line>{% include 'counter/edit_line.html' with row=rows.empty_form %}</template>
       {{ selected_pieces|json_script:"counter-selected" }}
     </section>
@@ -41,6 +51,7 @@
       <h2>تاریخ و شرح</h2>
       <div class="counter-fields">{% include 'counter/field.html' with field=form.traded_date %}{% include 'counter/field.html' with field=form.traded_time %}</div>
       {% include 'counter/field.html' with field=form.description %}
+      {% if form.reason %}{% include 'counter/field.html' with field=form.reason %}{% endif %}
     </section>
   </div>
   <aside class="counter-side stack">
@@ -52,6 +63,7 @@
     <fieldset class="panel simple-panel stack counter-panel">
       <legend>وضعیت پنل آب‌شده</legend>
       {{ form.panel.errors }}{{ form.panel }}
+      {% if form.panel_rate %}{% include 'counter/field.html' with field=form.panel_rate %}{% endif %}
     </fieldset>
     <div class="panel simple-panel counter-commit">
       <div><span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span><strong data-preview-amount>پس از تکمیل سند</strong><small data-preview-profit hidden></small></div>

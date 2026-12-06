@@ -2,7 +2,7 @@ from django.urls import path
 
 from django.views.generic import RedirectView
 
-from . import counter_views, views
+from . import counter_report_views, counter_views, views
 
 app_name = "accounting"
 urlpatterns = [
@@ -11,10 +11,12 @@ urlpatterns = [
     path("entry/<str:direction>/", counter_views.entry, name="entry"),
     path("review/<uuid:draft_id>/", counter_views.review, name="review"),
     path("documents/<int:pk>/", counter_views.detail, name="document"),
+    path("documents/<int:pk>/edit/", counter_views.edit, name="edit"),
     path("documents/<int:pk>/receipt/", counter_views.receipt, name="document-receipt"),
     path("documents/<int:pk>/panel/", counter_views.panel, name="panel"),
     path("documents/<int:pk>/reverse/", counter_views.reversal, name="reversal"),
     path("log/", counter_views.log, name="log"),
+    path("reports/", counter_report_views.report, name="reports"),
     path("pieces/search/", counter_views.piece_search, name="piece-search"),
     path("club/lookup/", counter_views.customer_lookup, name="club-lookup"),
     path("legacy/", views.dashboard, name="legacy-dashboard"),

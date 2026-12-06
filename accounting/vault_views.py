@@ -1,0 +1,208 @@
+"""Store-manager workflows for customer gold accounts."""
+import uuid
+from datetime import timedelta
+from decimal import Decimal
+
+from django import forms
+from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
+from django.db.models import Q
+from django.http import Http404
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
+
+from shop.forms import ClubCustomerForm, JalaliDateField, weight_field
+from shop.models import Customer
+from shop.presentation import TEHRAN, digits, jalali_date, mobile_key
+
+from . import vault_services as vault
+from .counter_forms import toman
+from .vault_models import VaultAccount, VaultEvent, VaultRule
+
+
+class EnrollmentForm(ClubCustomerForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["national_id"].required = True
+
+    def clean_national_id(self):
+        value = self.cleaned_data["national_id"]
+        vault.validate_national_id(value)
+        return value
+
+
+class MobileForm(ClubCustomerForm):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for field in ("full_name", "national_id", "birthday"):
+            del self.fields[field]
+
+
+class RuleForm(forms.Form):
+    duration = forms.IntegerField(label="مدت انتظار", min_value=0, max_value=3650)
+    unit = forms.ChoiceField(label="واحد مدت", choices=VaultRule.Unit.choices)
+    penalty_rate = toman("جریمه (تومان برای هر گرم)", max_digits=18)
+
+
+class TehranTimeField(forms.TimeField):
+    def to_python(self, value):
+        return super().to_python(digits(value) if isinstance(value, str) else value)
+
+
+class OperationForm(forms.Form):
+    effective_date = JalaliDateField(label="تاریخ شمسی")
+    effective_time = TehranTimeField(label="ساعت تهران", required=False, input_formats=["%H:%M"],
+                                     widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۴:۳۰"}))
+    rate = toman("نرخ واقعی هر گرم طلای ۱۸ عیار (تومان)", min_value=1)
+    amount = toman("مبلغ دریافتی (تومان)", min_value=1, max_digits=24)
+    grams = weight_field(label="وزن برداشت (گرم)", min_value=Decimal("0.001"))
+    penalty = toman("جریمهٔ نهایی (تومان)", required=False, max_digits=24)
+    penalty_reason = forms.CharField(label="دلیل تغییر جریمه", max_length=300, required=False)
+    request_key = forms.UUIDField(widget=forms.HiddenInput)
+    token = forms.CharField(widget=forms.HiddenInput, required=False, max_length=100000)
+
+    def __init__(self, *args, kind, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in (("grams", "penalty", "penalty_reason") if kind == VaultEvent.Kind.DEPOSIT else ("amount",)):
+            del self.fields[name]
+
+
+@never_cache
+@require_GET
+def accounts(request):
+    vault.require_manager(request.user)
+    term = request.GET.get("q", "").strip()[:150]
+    rows = VaultAccount.objects.select_related("customer").order_by("customer__full_name", "pk")
+    if term:
+        rows = rows.filter(Q(customer__full_name__icontains=term) | Q(customer__national_id__contains=digits(term))
+                           | Q(customer__mobile_key__contains=mobile_key(term) or digits(term)))
+    return render(request, "counter/vault.html", {"page": Paginator(rows, 25).get_page(request.GET.get("page")), "term": term})
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def enroll(request):
+    vault.require_manager(request.user)
+    mobile_form = MobileForm(request.POST if request.method == "POST" else None)
+    form = None
+    if request.method == "POST" and mobile_form.is_valid():
+        mobile = mobile_form.cleaned_data["mobile"]
+        customer = Customer.objects.filter(mobile_key=mobile).first()
+        if request.POST.get("operation") == "confirm":
+            form = EnrollmentForm(request.POST)
+            if form.is_valid():
+                try:
+                    account = vault.enroll(request.user, **form.cleaned_data)
+                except ValidationError as error:
+                    form.add_error(None, error)
+                else:
+                    return redirect("vault-account", public_id=account.public_id)
+        elif customer and hasattr(customer, "vault_account"):
+            return redirect("vault-account", public_id=customer.vault_account.public_id)
+        else:
+            initial = {"mobile": mobile}
+            if customer:
+                initial.update(full_name=customer.full_name, national_id=customer.national_id,
+                               birthday=jalali_date(customer.birthday) if customer.birthday else "")
+            form = EnrollmentForm(initial=initial)
+    return render(request, "counter/vault_enroll.html", {"mobile_form": mobile_form, "form": form})
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def settings(request):
+    vault.require_manager(request.user)
+    rules = VaultRule.objects.select_related("actor").order_by("-pk")
+    current = rules.first()
+    initial = {name: getattr(current, name) for name in ("unit", "duration", "penalty_rate")} if current else {}
+    form = RuleForm(request.POST if request.method == "POST" else None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        vault.set_rule(request.user, **form.cleaned_data)
+        messages.success(request, "قانون صندوق ثبت شد.")
+        return redirect("vault-settings")
+    return render(request, "counter/vault_settings.html", {"form": form, "rules": rules[:20]})
+
+
+def day_series(start, end):
+    return (start + timedelta(days=index) for index in range((end - start).days + 1))
+
+
+def chart_points(values, *, step=False, ceiling=None):
+    if not values:
+        return ""
+    low, high = min(min(values), 0), max(max(values), 0, ceiling or 0)
+    scale = high - low or 1
+    points = []
+    for index, value in enumerate(values):
+        x = round(4 + 592 * index / max(len(values) - 1, 1), 2)
+        y = round(128 - 120 * (value - low) / scale, 2)
+        if points and step:
+            points.append((x, points[-1][1]))
+        points.append((x, y))
+    if len(points) == 1:
+        points.append((596, points[0][1]))
+    return " ".join(f"{x},{y}" for x, y in points)
+
+
+@never_cache
+@require_GET
+def account(request, public_id):
+    vault.require_manager(request.user)
+    record = get_object_or_404(VaultAccount.objects.select_related("customer"), public_id=public_id)
+    day = timezone.localdate(timezone=TEHRAN)
+    events = record.events.all()
+    start = day - timedelta(days=29)
+    opening = events.filter(effective_at__date__lt=start).values_list("balance", flat=True).first() or Decimal(0)
+    closes = {}
+    for entry in events.filter(effective_at__date__gte=start).order_by("effective_at", "pk"):
+        closes[timezone.localdate(entry.effective_at, TEHRAN)] = entry.balance
+    trend = []
+    for date in day_series(start, day):
+        opening = closes.get(date, opening)
+        trend.append((date, opening))
+    return render(request, "counter/vault_account.html", {
+        "account": record, "balances": vault.balances(record, day), "trend": trend,
+        "points": chart_points([weight for _, weight in trend], step=True),
+        "page": Paginator(events, 25).get_page(request.GET.get("page")),
+    })
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def operation(request, public_id, kind):
+    vault.require_manager(request.user)
+    if kind not in VaultEvent.Kind.values:
+        raise Http404
+    record = get_object_or_404(VaultAccount.objects.select_related("customer"), public_id=public_id)
+    now = timezone.localtime(timezone.now(), TEHRAN)
+    form = OperationForm(request.POST if request.method == "POST" else None, kind=kind,
+                         initial={"effective_date": jalali_date(now), "request_key": uuid.uuid4()})
+    priced = token = None
+    if request.method == "POST" and form.is_valid() and request.POST.get("operation") != "edit":
+        data = form.cleaned_data
+        request_key = data["request_key"]
+        try:
+            if existing := vault.posted(record, request.user, request_key, kind):
+                return redirect("vault-receipt", public_id=public_id, pk=existing.pk)
+            if request.POST.get("operation") == "confirm":
+                event = vault.confirm(record, request.user, kind, data, request_key, data["token"])
+                return redirect("vault-receipt", public_id=public_id, pk=event.pk)
+            priced = vault.quote(record, kind, data)
+            token = vault.review_token(record, request.user, request_key, data, priced)
+        except ValidationError as error:
+            form.add_error(None, error)
+    return render(request, "counter/vault_operation.html", {
+        "account": record, "form": form, "kind": kind, "label": VaultEvent.Kind(kind).label,
+        "priced": priced, "token": token,
+    })
+
+
+@never_cache
+@require_GET
+def receipt(request, public_id, pk):
+    vault.require_manager(request.user)
+    event = get_object_or_404(VaultEvent.objects.select_related("account__customer"), account__public_id=public_id, pk=pk)
+    return render(request, "counter/vault_receipt.html", {"event": event, "account": event.account})

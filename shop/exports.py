@@ -26,8 +26,7 @@ PIECE_HEADINGS = (
 )
 
 
-def write_workbook(file, title, headings, rows):
-    book = Workbook(write_only=True)
+def write_sheet(book, title, headings, rows):
     sheet = book.create_sheet(title)
     sheet.sheet_view.rightToLeft = True
     sheet.freeze_panes = "A2"
@@ -46,7 +45,17 @@ def write_workbook(file, title, headings, rows):
                 cell.data_type = "s"
             cells.append(cell)
         sheet.append(cells)
+
+
+def write_workbook_sheets(file, sheets):
+    book = Workbook(write_only=True)
+    for title, headings, rows in sheets:
+        write_sheet(book, title, headings, rows)
     book.save(file)
+
+
+def write_workbook(file, title, headings, rows):
+    write_workbook_sheets(file, [(title, headings, rows)])
 
 
 def attachment(filename, write):

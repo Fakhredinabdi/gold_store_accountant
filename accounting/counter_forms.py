@@ -45,8 +45,12 @@ class DocumentForm(ClubCustomerForm):
     gram_rate = toman("نرخ هر گرم طلا (تومان)", min_value=1)
     adjustment = toman("", required=False, max_digits=24, initial=0)
     panel = forms.ChoiceField(label="وضعیت پنل آب‌شده", widget=forms.RadioSelect, initial=PanelStatus.DONE)
+    reason = forms.CharField(label="دلیل اصلاح", max_length=300, widget=forms.Textarea(attrs={"rows": 2}))
+    panel_rate = toman("نرخ واقعی اجرای پنل (تومان برای هر گرم)", required=False, min_value=1)
+    return_location = forms.ModelChoiceField(label="محل بازگشت قطعه‌های حذف‌شده", queryset=Location.objects.all(),
+                                             required=False, empty_label="محل قبلی قطعه")
 
-    def __init__(self, *args, direction, **kwargs):
+    def __init__(self, *args, direction, correction=False, **kwargs):
         now = timezone.now()
         initial = {"traded_date": jalali_date(now), "traded_time": local_minute(now), **kwargs.pop("initial", {})}
         super().__init__(*args, initial=initial, **kwargs)
@@ -54,6 +58,11 @@ class DocumentForm(ClubCustomerForm):
         self.fields["panel"].choices = panel_choices(direction == SALE)
         self.fields["adjustment"].label = ("تخفیف کل فروش (تومان)" if direction == SALE
                                            else "مبلغ اضافه‌تر خرید (تومان)")
+        if not correction:
+            for name in ("reason", "panel_rate", "return_location"):
+                del self.fields[name]
+        elif direction != SALE:
+            del self.fields["return_location"]
 
     def clean_traded_time(self):
         value = digits(self.cleaned_data["traded_time"])
@@ -70,6 +79,7 @@ class DocumentForm(ClubCustomerForm):
 
 
 class SaleLineForm(forms.Form):
+    kind = forms.ChoiceField(choices=Piece.Kind, required=False, widget=forms.HiddenInput, initial=Piece.Kind.GOLD)
     code = forms.CharField(label="کد قطعه", max_length=40, widget=forms.TextInput(
         attrs={"dir": "ltr", "readonly": True, "data-piece-code": ""},
     ))
@@ -81,7 +91,8 @@ class SaleLineForm(forms.Form):
 
 
 class PurchaseLineForm(forms.Form):
-    kind = forms.ChoiceField(label="نوع کالا", choices=Piece.Kind, initial=Piece.Kind.GOLD)
+    kind = forms.ChoiceField(label="نوع کالا", choices=Piece.Kind, initial=Piece.Kind.GOLD, widget=forms.HiddenInput)
+    previous_line = forms.IntegerField(required=False, widget=forms.HiddenInput, min_value=1)
     name = forms.CharField(label="نام قطعه", max_length=100, required=False)
     net_weight = weight_field(label="وزن خالص ترازو (گرم)", min_value=Decimal("0.001"))
     entered_weight = weight_field(label="وزن توافقی خرید (گرم)", min_value=Decimal("0.001"), required=False)
@@ -97,6 +108,8 @@ class PurchaseLineForm(forms.Form):
         cleaned["coin_adjustment"] = cleaned.get("coin_adjustment") or Decimal(0)
         if cleaned.get("intake"):
             for name in ("category", "location"):
+                if name == "location" and cleaned.get("previous_line"):
+                    continue
                 if not cleaned.get(name) and name not in self.errors:
                     self.add_error(name, "برای ورود قطعه به موجودی این گزینه را انتخاب کنید.")
         else:
@@ -126,6 +139,21 @@ class PanelForm(forms.Form):
         widget=forms.RadioSelect, initial=PanelStatus.DONE,
     )
     rate = toman("نرخ اجرا (تومان برای هر گرم)", required=False, min_value=1)
+    reference = forms.CharField(label="مرجع تطبیق", required=False, max_length=150)
+    note = forms.CharField(label="نتیجهٔ تطبیق خارج سامانه", required=False, max_length=300,
+                           widget=forms.Textarea(attrs={"rows": 2}))
+
+    def __init__(self, *args, matching=False, reversed_doc=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        if matching:
+            self.fields["reference"].required = self.fields["note"].required = True
+            self.fields["status"].choices = [(PanelStatus.DONE, "اجرای سند اصلاحی ثبت شد"),
+                                            (PanelStatus.SKIPPED, "تطبیق انجام شد")]
+        else:
+            del self.fields["reference"], self.fields["note"]
+        if reversed_doc:
+            self.fields["status"].choices = [(PanelStatus.SKIPPED, "تطبیق ابطال انجام شد")]
+            self.fields["status"].initial = PanelStatus.SKIPPED
 
     def clean(self):
         cleaned = super().clean()
@@ -137,8 +165,9 @@ class PanelForm(forms.Form):
 
 
 class ReversalForm(forms.Form):
-    reason = forms.CharField(label="دلیل برگشت", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))
-    location = forms.ModelChoiceField(label="محل بازگشت", queryset=Location.objects.all())
+    reason = forms.CharField(label="دلیل ابطال", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))
+    location = forms.ModelChoiceField(label="محل بازگشت", queryset=Location.objects.all(),
+                                      required=False, empty_label="محل قبلی هر قطعه")
 
     def __init__(self, *args, sale, **kwargs):
         super().__init__(*args, **kwargs)
@@ -147,12 +176,21 @@ class ReversalForm(forms.Form):
 
 
 class LogFilters(forms.Form):
+    q = forms.CharField(label="نام، موبایل، شمارهٔ سند یا کد قطعه", max_length=150, required=False)
     start = JalaliDateField(label="از تاریخ شمسی", required=False)
     end = JalaliDateField(label="تا تاریخ شمسی", required=False)
     customer = forms.CharField(label="نام یا موبایل مشتری", max_length=150, required=False)
     code = forms.CharField(label="کد قطعه", max_length=40, required=False)
     direction = forms.ChoiceField(label="جهت معامله", choices=[("", "همه"), *Document.Direction.choices], required=False)
     status = forms.ChoiceField(label="وضعیت پنل", choices=[("", "همه"), *PanelStatus.choices], required=False)
+    kind = forms.ChoiceField(label="نوع کالا", choices=[("", "همه"), ("gold", "حاوی طلا"), ("coin", "حاوی سکه")],
+                             required=False)
+    history = forms.ChoiceField(label="وضعیت سند و تاریخچه", choices=[
+        ("", "فعال"), ("void", "ابطال شده"), ("previous", "نسخهٔ قبلی"), ("all", "همهٔ نسخه‌ها"),
+        ("queue", "اسناد جاری و ابطال‌های نیازمند تطبیق"),
+    ], required=False)
+    result = forms.ChoiceField(label="نوع نتیجه", choices=[("", "همه"), ("fixed", "قطعی"), ("estimated", "برآورد")],
+                               required=False)
 
     def clean(self):
         cleaned = super().clean()

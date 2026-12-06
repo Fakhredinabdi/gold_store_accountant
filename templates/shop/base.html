@@ -58,6 +58,7 @@
 <div class="{% if user.is_authenticated %}workspace{% else %}auth-workspace{% endif %}">
   <main id="main" class="main">
     {% if messages %}<div class="messages" aria-live="polite">{% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% block workspace_nav %}{% endblock %}
     {% block content %}{% endblock %}
   </main>
 </div>

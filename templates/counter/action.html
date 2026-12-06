@@ -1,10 +1,12 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}{{ title }} | کمند{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><a class="back" href="{% url 'accounting:document' document.pk %}">بازگشت به سند</a><h1>{{ title }}</h1><p><bdi class="code">{{ document.code }}</bdi> · {{ document.customer_name }} · {{ document.amount|toman }} تومان</p></div></div>
+<div class="heading hero-heading"><div><a class="back" href="{% url 'accounting:document' document.pk %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">بازگشت به سند</a><h1>{{ title }}</h1><p><bdi class="code">{{ document.code }}</bdi> · {{ document.customer_name }} · {{ document.amount|toman }} تومان</p></div></div>
 <form method="post" class="panel simple-panel narrow stack"{% if panel_action %} data-panel-action{% endif %}>
   {% csrf_token %}{{ form.non_field_errors }}
-  {% if not panel_action %}<p>{% if sale %}قطعه‌ها به محل انتخابی بازمی‌گردند.{% else %}قطعه‌های این خرید از موجودی خارج می‌شوند.{% endif %}</p>{% endif %}
+  {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+  {% if dependency %}<a class="text-link" href="{{ dependency }}">مشاهدهٔ سند فروش وابسته</a>{% endif %}
+  {% if not panel_action %}<p>{% if sale %}قطعه‌ها به محل قبلی فعال یا محل انتخابی بازمی‌گردند.{% else %}قطعه‌های این خرید از موجودی خارج می‌شوند.{% endif %}</p>{% endif %}
   {% for field in form %}{% include 'counter/field.html' %}{% endfor %}
   <div><button class="button primary" type="submit">{{ submit }}</button></div>
 </form>

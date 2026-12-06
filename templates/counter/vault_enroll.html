@@ -1,0 +1,19 @@
+{% extends 'counter/base.html' %}
+{% block title %}ثبت‌نام صندوق | کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div><a class="back" href="{% url 'vault' %}">بازگشت به صندوق</a><h1>ثبت‌نام صندوق طلا</h1></div></div>
+{% if form %}
+<form method="post" class="panel simple-panel stack">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="counter-fields">{% for field in form %}{% include 'counter/field.html' %}{% endfor %}</div>
+  <div class="actions"><button type="submit" class="button primary" name="operation" value="confirm">تأیید و ایجاد حساب</button>
+    <a class="button secondary" href="{% url 'vault-register' %}">بازگشت به موبایل</a></div>
+</form>
+{% else %}
+<form method="post" class="panel simple-panel stack">
+  {% csrf_token %}{% include 'counter/field.html' with field=mobile_form.mobile %}
+  <div><button type="submit" class="button primary">جست‌وجوی باشگاه</button></div>
+</form>
+{% endif %}
+{% endblock %}

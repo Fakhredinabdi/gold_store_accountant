@@ -1,6 +1,17 @@
-{% extends 'counter/base.html' %}
+{% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}صندوق طلا | کمند{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><a class="back" href="{% url 'sections' %}">انتخاب بخش</a><h1>صندوق طلا</h1></div></div>
-<p class="panel simple-panel">این بخش برای صندوق طلا رزرو شده است.</p>
+<div class="heading hero-heading"><div><a class="back" href="{% url 'sections' %}">تغییر بخش</a><h1>صندوق طلا</h1></div>
+<div class="actions"><a class="button primary" href="{% url 'vault-register' %}">ثبت‌نام</a><a class="button secondary" href="{% url 'vault-settings' %}">تنظیمات صندوق</a></div></div>
+<form class="panel simple-panel stack" method="get">
+  <label for="vault-search">نام، موبایل یا کد ملی</label>
+  <div class="search-row"><input id="vault-search" name="q" value="{{ term }}" type="search"><button class="button primary">جست‌وجو</button></div>
+</form>
+<section class="panel simple-panel stack">
+  <h2>{{ page.paginator.count|fa }} حساب</h2>
+  {% for account in page %}<div class="counter-link-row"><strong>{{ account.customer.full_name }}</strong>
+    <bdi>{{ account.customer.mobile_key|fa }}</bdi><a class="button secondary" href="{% url 'vault-account' account.public_id %}">ورود به پنل</a></div>
+  {% empty %}<p>حسابی پیدا نشد.</p>{% endfor %}
+  {% include 'shop/pagination.html' %}
+</section>
 {% endblock %}
