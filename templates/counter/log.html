@@ -14,12 +14,12 @@
     {% include 'counter/field.html' with field=form.start %}
     {% include 'counter/field.html' with field=form.end %}
   </div>
-  <div class="actions"><button class="button primary" type="submit">جست‌وجو</button>{% if active_filters %}<a class="button quiet" href="{% url 'accounting:log' %}">پاک کردن فیلترها</a>{% endif %}</div>
-  <details{% if form.errors and not form.q.errors %} open{% endif %}><summary>فیلترهای بیشتر</summary>
+  <div class="actions"><button class="button primary" type="submit">جست‌وجو</button></div>
+  <details class="counter-log-more"{% if form.errors and not form.q.errors %} open{% endif %}><summary>فیلترهای بیشتر</summary>
     <div class="counter-fields">
       {% for field in form %}{% if field.name != 'q' and field.name != 'start' and field.name != 'end' %}{% include 'counter/field.html' %}{% endif %}{% endfor %}
     </div>
-    <button class="button secondary" type="submit">اعمال فیلترها</button>
+    <div class="actions"><button class="button secondary" type="submit">اعمال فیلترها</button>{% if active_filters %}<a class="button quiet" href="{% url 'accounting:log' %}">پاک کردن فیلترها</a>{% endif %}</div>
   </details>
 </form>
 <section class="panel simple-panel stack counter-log-results">

@@ -122,21 +122,21 @@
   border-radius: 8px;
 }
 .counter-nav a[aria-current] { background: var(--mint); }
-.counter-compact-heading, .counter-workspace main > .counter-compact-heading:has(> div > h1) {
+.counter-workspace main > .heading.counter-compact-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   margin-block-end: 8px;
 }
-.counter-workspace main > .counter-compact-heading > div:has(> h1) {
+.counter-workspace main > .heading.counter-compact-heading > div:has(> h1) {
   min-height: 0;
   padding: 0;
   color: var(--ink);
   background: none;
   box-shadow: none;
 }
-.counter-workspace main > .counter-compact-heading > div:has(> h1)::before { display: none; }
-.counter-workspace main > .counter-compact-heading > div:has(> h1) :is(.back, p) { color: var(--green); }
+.counter-workspace main > .heading.counter-compact-heading > div:has(> h1)::before { display: none; }
+.counter-workspace main > .heading.counter-compact-heading > div:has(> h1) :is(.back, p) { color: var(--green); }
 .counter-log-search {
   display: grid;
   grid-template-columns: minmax(180px, 2fr) repeat(2, minmax(100px, 1fr));
@@ -145,7 +145,11 @@
 }
 .counter-log-search .jalali-picker { font-size: .85rem; }
 .counter-log-search .jalali-picker > summary { min-height: 32px; padding: 2px 6px; margin-block-end: 0; }
-.counter-log-filter { gap: 8px; }
+.counter-log-filter { gap: 8px; grid-template-columns: auto 1fr; align-items: start; }
+.counter-log-filter > :not(.actions, .counter-log-more), .counter-log-more[open] { grid-column: 1 / -1; }
+.counter-log-more:not([open]) { justify-self: end; align-self: center; }
+.counter-log-more:not([open]) > summary { margin: 0; min-height: 44px; align-content: center; }
+.counter-log-more > .actions { margin-block-start: 10px; }
 .counter-log-results { margin-block-start: 8px; }
 .counter-log-results .panel-heading { padding: 0; flex-wrap: wrap; }
 .counter-log-results .panel-heading h2 { order: -1; }
@@ -162,8 +166,27 @@
   .counter-log-search { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .counter-log-search > :first-child { grid-column: 1 / -1; }
   .counter-log-search .jalali-picker { margin: 0; }
+  .counter-log-search .counter-field label { font-size: .86rem; margin-block-end: 0; }
+  .counter-log-search .counter-field input { min-height: 38px; }
   .counter-nav { font-size: .83rem; }
   .counter-log-results td[data-label="مبلغ سند"],
-  .counter-log-results td[data-label="وضعیت"] { order: -1; }
+  .counter-log-results td[data-label="وضعیت"],
+  .counter-log-results td[data-label="اقدام"] { order: -1; }
+  .counter-log-results td[data-label="اقدام"] { grid-column: 1 / -1; }
   .counter-log-results td[data-label="سند"] { order: -2; }
+}
+@media (min-width: 834px) and (max-width: 900px) {
+  .counter-log-results .responsive-table { display: table; }
+  .counter-log-results .responsive-table thead {
+    position: static;
+    display: table-header-group;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+  .counter-log-results .responsive-table tbody { display: table-row-group; padding: 0; }
+  .counter-log-results .responsive-table tr { display: table-row; }
+  .counter-log-results .responsive-table td { padding: .5rem; border-block-end: 1px solid var(--line); }
+  .counter-log-results .responsive-table td[data-label]::before { display: none; }
 }

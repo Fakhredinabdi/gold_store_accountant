@@ -518,10 +518,12 @@ def log(request):
     next_url = back or request.get_full_path()
     active_filters = []
     for field in form:
-        if not field.value():
+        if not field.value() or field.name in ("start", "end"):
             continue
         choices = dict(getattr(field.field, "choices", ()))
         active_filters.append(choices.get(field.value(), f"{field.label} · {field.value()}"))
+    if form["start"].value() or form["end"].value():
+        active_filters.insert(0, f"{form['start'].value() or 'ابتدا'} تا {form['end'].value() or 'امروز'}")
     return render(request, "counter/log.html", {
         "form": form, "page": page, "next": next_url, "back": back,
         "totals": reports.store_totals(rows), "can_export": export, "export_query": params.urlencode(),
