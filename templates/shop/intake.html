@@ -1,0 +1,47 @@
+{% extends 'shop/base.html' %}
+{% block title %}ثبت قطعه | کمند{% endblock %}
+{% block section %}موجودی / ثبت قطعه{% endblock %}
+{% block content %}
+<div class="heading intake-heading"><div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>ثبت قطعه</h1></div></div>
+<form method="post" enctype="multipart/form-data" class="panel simple-panel stack intake-form" data-intake-form>
+  {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <fieldset class="intake-kind">
+    <legend>{{ form.kind.label }}</legend>
+    {{ form.kind.errors }}
+    <div class="intake-kind-options">
+      {% for option in form.kind %}
+        <label class="piece-kind-option kind-{{ option.data.value }}" for="{{ option.id_for_label }}">
+          {{ option.tag }}<span>{{ option.choice_label }}</span>
+        </label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <div class="field-grid intake-fields">
+    {% include 'shop/intake_field.html' with field=form.quantity %}
+    {% include 'shop/intake_field.html' with field=form.category %}
+    {% include 'shop/intake_field.html' with field=form.location %}
+    {% include 'shop/intake_field.html' with field=form.name %}
+  </div>
+  <div class="field-grid intake-fields intake-specs kind-gold" data-intake-kind-fields="gold">
+    {% include 'shop/intake_field.html' with field=form.net_weight %}
+    {% include 'shop/intake_field.html' with field=form.fee_method %}
+  </div>
+  <div class="field-grid intake-fields intake-specs kind-coin" data-intake-kind-fields="coin">
+    {% include 'shop/intake_field.html' with field=form.coin_weight %}
+    {% include 'shop/intake_field.html' with field=form.coin_unit %}
+  </div>
+  <div class="field-grid intake-fields">
+    {% include 'shop/intake_field.html' with field=form.non_gold_weight %}
+    <div>
+      {{ form.fee_amount.label_tag }}{{ form.fee_amount }}{{ form.fee_amount.errors }}
+    </div>
+  </div>
+  <label class="check">{{ form.used }} {{ form.used.label }}</label>{{ form.used.errors }}
+  {% include 'shop/intake_field.html' with field=form.photo %}
+  <div class="actions">
+    <button class="button primary" type="submit">ثبت قطعه</button>
+    <a class="button secondary" href="{% url 'inventory' %}">بازگشت به موجودی</a>
+  </div>
+</form>
+{% endblock %}

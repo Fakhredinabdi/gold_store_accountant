@@ -24,10 +24,10 @@ from accounting.access import allowed, audit, is_owner, owner_id, require
 from . import services
 from .forms import (
     AliasForm, CategoryForm, CheckoutForm, ClubCustomerForm, LocationForm, MoveForm,
-    PieceForm, ReverseForm,
+    PieceIntakeForm, ReverseForm,
 )
 from .inventory_audit import audited
-from .models import Category, Customer, IntakePreference, InventoryEvent, Location, Movement, Observation, Piece, Receipt, Stocktake
+from .models import Category, Customer, IntakeBatch, IntakePreference, InventoryEvent, Location, Movement, Observation, Piece, Receipt, Stocktake
 from .photos import download_raw, render_photo
 from .presentation import digits, jalali_date, key, local_minute, manager, mobile_key
 from .query import INVENTORY_SORTS, inventory_queryset, inventory_totals, location_queryset, numeric_id, receipt_queryset, weight_limit
@@ -71,8 +71,19 @@ def inventory_controls(request):
     invalid_weight = any(params.get(k) and weight_limit(params[k]) is None for k in ("min_weight", "max_weight"))
     low, high = (weight_limit(params.get(k, "")) for k in ("min_weight", "max_weight"))
     filters = {name: params[name] for name in (
-        "sort", "category", "location", "status", "condition", "photo", "min_weight", "max_weight", "incomplete",
+        "sort", "kind", "category", "location", "status", "condition", "photo", "min_weight", "max_weight", "incomplete",
     ) if params.get(name)}
+    kind = params.get("kind") if params.get("kind") in Piece.Kind.values else ""
+    kinds = []
+    for value, label in [("", "همه"), *Piece.Kind.choices]:
+        query = params.copy()
+        query.pop("page", None)
+        query.pop("kind", None)
+        if value or not query:
+            query["kind"] = value
+        if params.get("q"):
+            query["match"] = "list"
+        kinds.append((value, label, query.urlencode(), value == kind))
     chips = []
     labels = {
         "category": "دسته", "location": "محل نگهداری", "status": "وضعیت فروش", "condition": "صفر یا کارکرده", "photo": "عکس",
@@ -87,6 +98,7 @@ def inventory_controls(request):
         "params": params,
         "search_filters": filters,
         "filter_chips": sorted(chips),
+        "kind": kind, "kind_options": kinds,
         "sort_options": [(key, spec[0]) for key, spec in INVENTORY_SORTS.items()],
         "selected_sort": selection if selection in INVENTORY_SORTS else "recent",
         "weight_error": invalid_weight or (low is not None and high is not None and low > high),
@@ -139,7 +151,13 @@ def inventory_redirect(request):
 def search(request):
     term = request.GET.get("q", "").strip()[:100]
     if term and request.GET.get("match") != "list" and (record := services.resolve_code(term)):
-        return detail_redirect(record.piece or record.location)
+        kind = request.GET.get("kind")
+        if kind not in Piece.Kind.values:
+            return detail_redirect(record.piece or record.location)
+        if record.location:
+            return redirect(reverse("location", args=[record.location.code]) + f"?kind={kind}")
+        if record.piece.kind == kind:
+            return detail_redirect(record.piece)
     if not term:
         return inventory_redirect(request)
     return render(request, "shop/search.html", {
@@ -151,8 +169,12 @@ def search(request):
 def search_hints(request):
     term = request.GET.get("q", "").strip()[:100]
     found = services.resolve_code(term) if term else None
+    kind = request.GET.get("kind")
     return render(request, "shop/hints.html", {
-        "hint_piece": found.piece if found else None, "hint_location": found.location if found else None,
+        "hint_piece": found.piece if found and found.piece and (
+            kind not in Piece.Kind.values or found.piece.kind == kind
+        ) else None,
+        "hint_location": found.location if found else None,
     })
 
 
@@ -183,23 +205,38 @@ def piece_create(request):
     ).first() or {}
     preferred_category = IntakePreference.objects.filter(user=request.user).values_list("category_id", flat=True).first()
     location_id = numeric_id(request.GET.get("location", "")) or latest.get("to_location_id")
-    form = PieceForm(
+    kind = request.GET.get("kind")
+    form = PieceIntakeForm(
         request.POST if request.method == "POST" else None, request.FILES or None,
         initial={
             "location": location_id if location_id and Location.objects.filter(pk=location_id).exists() else None,
             "category": preferred_category or latest.get("piece__category_id"),
             "fee_method": Piece.Fee.PERCENT,
+            "kind": kind if kind in Piece.Kind.values else Piece.Kind.GOLD,
         },
     )
     if request.method == "POST" and form.is_valid():
         try:
-            piece = services.intake(form.save(commit=False), request.user, remember=True)
+            batch, pieces = services.register_pieces(
+                form.save(commit=False), request.user, remember=True, quantity=form.cleaned_data["quantity"],
+                request_key=form.cleaned_data["request_key"] or uuid.uuid4(),
+            )
         except ValidationError as error:
             form.add_error("location", error)
         else:
-            messages.success(request, "قطعه ثبت شد و کد آن آمادهٔ چاپ است.")
-            return detail_redirect(piece)
-    return form_page(request, form, "ثبت قطعهٔ جدید", "ثبت قطعه", note="عکس یا جزئیات را همین حالا وارد کنید، یا بعداً تکمیل کنید.")
+            if len(pieces) == 1 and Piece.all_objects.filter(intake_batch=batch).count() == 1:
+                messages.success(request, "قطعه ثبت شد و کد آن آمادهٔ چاپ است.")
+                return detail_redirect(pieces[0])
+            return redirect("intake-batch", request_key=batch.request_key)
+    return render(request, "shop/intake.html", {"form": form})
+
+
+@manager_required
+@require_GET
+def intake_batch(request, request_key):
+    batch = get_object_or_404(IntakeBatch, request_key=request_key)
+    pieces = list(batch.pieces.select_related("location", "category").order_by("pk"))
+    return render(request, "shop/intake_batch.html", {"pieces": pieces, "first": pieces[0] if pieces else None})
 
 
 @require_GET

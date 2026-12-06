@@ -39,7 +39,9 @@
       main.replaceWith(next);
       window.htmx?.process(next);
       if (push && url.href !== location.href) history.pushState({ filtered: true }, "", url);
-      if (focus?.name) {
+      if (focus?.kindFilter) {
+        next.querySelector('[data-kind-filter][aria-current="page"]')?.focus({ preventScroll: true });
+      } else if (focus?.name) {
         const control = next.querySelector(formSelector).elements.namedItem(focus.name);
         control?.focus({ preventScroll: true });
         if (control?.setSelectionRange && focus.selectionStart !== null && focus.selectionStart !== undefined) {
@@ -95,7 +97,7 @@
     const link = event.target.closest("[data-filter-link]");
     if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    apply(new URL(link.href), { keepDrawer: false });
+    apply(new URL(link.href), { keepDrawer: false, focus: { kindFilter: link.hasAttribute("data-kind-filter") } });
   });
   window.addEventListener("popstate", () => {
     if (document.querySelector(formSelector)) apply(new URL(location.href), { push: false });

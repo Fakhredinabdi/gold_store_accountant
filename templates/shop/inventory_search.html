@@ -5,7 +5,7 @@
       {% include 'shop/icon.html' with name='search' %}
       <span class="sr-only">کد قطعه یا محل</span>
       <input id="inventory-search" name="q" value="{{ term }}" placeholder="جست‌وجوی نام یا کد" dir="auto" autocomplete="off"
-        hx-get="{% url 'search-hints' %}" hx-trigger="input changed delay:250ms" hx-target="#search-hints" hx-sync="this:replace">
+        hx-get="{% url 'search-hints' %}" hx-include="closest form" hx-trigger="input changed delay:250ms" hx-target="#search-hints" hx-sync="this:replace">
     </label>
     {% include 'shop/scanbutton.html' with target='inventory-search' submit_scan=True %}
     <button class="button primary" type="submit">جست‌وجو</button>

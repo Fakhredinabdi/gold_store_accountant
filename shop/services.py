@@ -9,7 +9,7 @@ from django.utils import timezone
 from .forms import LocationForm, PieceForm
 from .inventory_audit import log_actor
 from .models import (
-    Category, Code, Customer, DisplayGroup, IntakePreference, InventoryState, Location, Movement,
+    Category, Code, Customer, DisplayGroup, IntakeBatch, IntakePreference, InventoryState, Location, Movement,
     Observation, Piece, Receipt, ReceiptReturn, SaleLine, Stocktake,
 )
 from .presentation import code_label, key, manager, mobile_key
@@ -114,26 +114,45 @@ def record_movement(piece, kind, actor, source=None, destination=None, **kwargs)
     return movement
 
 
-@transaction.atomic
 def intake(piece, actor, *, remember=False):
+    return register_pieces(piece, actor, remember=remember)[1][0]
+
+
+@transaction.atomic
+def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=False):
+    if quantity < 1:
+        raise ValidationError("تعداد قطعه باید دست‌کم یک باشد.")
     lock_inventory()
-    validate_destination(piece.location)
+    if request_key and (existing := IntakeBatch.objects.filter(request_key=request_key).first()):
+        if existing.actor_id != actor.pk:
+            raise PermissionDenied
+        return existing, list(existing.pieces.order_by("pk"))
+    destination = piece.location
+    validate_destination(destination)
     category = Category.objects.select_for_update().get(pk=piece.category_id)
+    batch = IntakeBatch.objects.create(request_key=request_key, actor=actor) if request_key else None
+    fields = ("category_id", "location_id", "name", "kind", "used", "net_weight", "non_gold_weight",
+              "fee_method", "fee_amount")
+    shared = {field: getattr(piece, field) for field in fields}
+    pieces = []
     number = category.next_number
-    while True:
+    for index in range(quantity):
         label = f"{category.prefix}{number:04d}"
-        if not Code.objects.filter(pk=key(label)).exists():
-            break
+        while Code.objects.filter(pk=key(label)).exists():
+            number += 1
+            label = f"{category.prefix}{number:04d}"
         number += 1
-    category.next_number = number + 1
+        item = piece if index == 0 else Piece(**shared, photo=piece.photo.name)
+        item.code, item.intake_batch = label, batch
+        item.save()
+        reserve(label, piece=item)
+        record_movement(item, Movement.Kind.INTAKE, actor, destination=destination)
+        pieces.append(item)
+    category.next_number = number
     category.save(update_fields=["next_number"])
-    piece.code = label
-    piece.save()
-    reserve(label, piece=piece)
-    record_movement(piece, Movement.Kind.INTAKE, actor, destination=piece.location)
     if remember:
         IntakePreference.objects.update_or_create(user=actor, defaults={"category": category})
-    return piece
+    return batch, pieces
 
 
 @transaction.atomic

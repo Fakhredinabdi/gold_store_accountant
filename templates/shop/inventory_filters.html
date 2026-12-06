@@ -1,6 +1,12 @@
 {% load shop_ui %}
 <form class="inventory-controls" method="get" data-auto-filter>
   {% if term %}<input type="hidden" name="q" value="{{ term }}"><input type="hidden" name="match" value="list">{% endif %}
+  {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+  <nav class="inventory-kind-switch" aria-label="نوع کالا">
+    {% for value, label, query, selected in kind_options %}
+      <a class="button kind-{{ value|default:'all' }}" data-filter-link data-kind-filter href="?{{ query }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
   <div class="inventory-controls-top">
     <label class="sort-control"><span class="sr-only">مرتب‌سازی</span>
       <select name="sort">

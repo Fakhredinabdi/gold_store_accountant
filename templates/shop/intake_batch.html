@@ -1,0 +1,25 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}کدهای ثبت گروهی | کمند{% endblock %}
+{% block section %}موجودی / ثبت گروهی{% endblock %}
+{% block content %}
+<div class="heading intake-heading no-print">
+  <div><h1>کدهای ثبت گروهی</h1>
+    {% if first %}<p>{{ pieces|length|fa }} قطعه · {{ first.get_kind_display }}{% if first.location %} · {{ first.location.name }}{% endif %}</p>{% endif %}
+  </div>
+  <div class="actions">
+    {% if first %}<button type="button" class="button primary" data-print>چاپ برچسب‌ها</button>{% endif %}
+    <a class="button secondary" href="{% url 'piece-create' %}{% if first %}?kind={{ first.kind }}{% if first.location %}&amp;location={{ first.location_id }}{% endif %}{% endif %}">ثبت قطعه</a>
+    <a class="button secondary" href="{% url 'inventory' %}{% if first %}?kind={{ first.kind }}{% endif %}">موجودی</a>
+  </div>
+</div>
+{% if pieces %}
+<ul class="intake-labels">
+  {% for piece in pieces %}
+  <li class="intake-label panel">
+    <a class="text-link no-print" href="{% url 'piece' piece.code %}">{{ piece.name|default:piece.category.name }} <bdi class="code">{{ piece.code }}</bdi></a>
+    <div class="print-label" dir="ltr"><img src="{% url 'qr' piece.code %}" alt="QR"><strong>{{ piece.code }}</strong></div>
+  </li>
+  {% endfor %}
+</ul>
+{% else %}<p class="notice">قطعه‌ای از این ثبت گروهی در موجودی فعال نیست.</p>{% endif %}
+{% endblock %}

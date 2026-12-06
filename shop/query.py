@@ -5,7 +5,7 @@ from django.db.models import Count, F, Prefetch, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 
 from .models import Code, Location, Piece, Receipt
-from .presentation import digits, key
+from .presentation import PERSIAN, digits, key
 
 INVENTORY_SORTS = {
     "recent": ("آخرین ویرایش", F("last_edit").desc(), "code"),
@@ -34,6 +34,8 @@ def inventory_queryset(params, location=None):
         stock = stock.filter(location=location, available=True)
     if category_id := numeric_id(params.get("category", "")):
         stock = stock.filter(category_id=category_id)
+    if (kind := params.get("kind")) in Piece.Kind.values:
+        stock = stock.filter(kind=kind)
     if (condition := params.get("condition")) in {"new", "used"}:
         stock = stock.filter(used=condition == "used")
     if location is None:
@@ -61,7 +63,11 @@ def inventory_queryset(params, location=None):
             stock = stock.filter(**{lookup: limit})
     if term := params.get("q", "").strip()[:100]:
         code_matches = Code.objects.filter(key__contains=key(term)).values("piece_id")
-        stock = stock.filter(Q(pk__in=Subquery(code_matches)) | Q(name__icontains=term))
+        names = Q(name__icontains=term)
+        persian = digits(term).translate(PERSIAN).replace(".", "٫")
+        if persian != term:
+            names |= Q(name__icontains=persian)
+        stock = stock.filter(Q(pk__in=Subquery(code_matches)) | names)
     ordering = INVENTORY_SORTS.get(params.get("sort"), INVENTORY_SORTS["recent"])
     return stock.annotate(last_edit=Coalesce("modified_at", "created_at")).order_by(*ordering[1:])
 

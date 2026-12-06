@@ -127,19 +127,28 @@ document.addEventListener("keydown", event => {
   }
 });
 
-const intakeCategory = document.querySelector("[data-intake-category]");
-const intakeName = document.querySelector("[data-intake-name]");
-if (intakeCategory && intakeName) {
-  let prefix = "";
-  function supplyCategoryName() {
-    const suffix = prefix && (intakeName.value === prefix || intakeName.value.startsWith(prefix + " "))
-      ? intakeName.value.slice(prefix.length).trimStart() : intakeName.value;
-    prefix = intakeCategory.value ? intakeCategory.selectedOptions[0].textContent.trim() : "";
-    intakeName.value = prefix ? prefix + " " + suffix.trim() : suffix;
+const intake = document.querySelector("[data-intake-form]");
+if (intake) {
+  const { kind, category, name, coin_weight: coinWeight, coin_unit: coinUnit } = intake.elements;
+  const groups = intake.querySelectorAll("[data-intake-kind-fields]");
+  const feeLabel = intake.querySelector('label[for="id_fee_amount"]');
+  function syncIntakeKind() {
+    const coin = kind.value === "coin";
+    for (const group of groups) {
+      const active = group.dataset.intakeKindFields === kind.value;
+      group.hidden = !active;
+      for (const input of group.querySelectorAll("input, select")) input.disabled = !active;
+    }
+    feeLabel.textContent = coin ? "اجرت هر سکه (تومان)" : "مقدار اجرت";
+    const grams = coinUnit.value === "gram";
+    coinWeight.placeholder = grams ? "۱" : "۴۰۰";
+    name.placeholder = coin ? (grams ? "سکه پارسیان ۱ گرم" : "سکه پارسیان ۴۰۰ سوت")
+      : (category.value ? category.selectedOptions[0].textContent.trim() : "");
   }
-  if (!intakeName.value) supplyCategoryName();
-  else if (intakeCategory.value) prefix = intakeCategory.selectedOptions[0].textContent.trim();
-  intakeCategory.addEventListener("change", supplyCategoryName);
+  intake.addEventListener("change", event => {
+    if (["kind", "category", "coin_unit"].includes(event.target.name)) syncIntakeKind();
+  });
+  syncIntakeKind();
 }
 
 if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {

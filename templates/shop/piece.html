@@ -24,7 +24,7 @@
     {% if piece.missing %}<p class="notice warning">نیاز به تکمیل · {{ piece.missing|join:'، ' }}</p>{% endif %}
     <dl class="facts">
       <div><dt>دسته</dt><dd>{{ piece.category.name }}</dd></div>
-      <div><dt>نوع کالا</dt><dd>{{ piece.get_kind_display }} · {% if piece.used %}کارکرده{% else %}صفر{% endif %}</dd></div>
+      <div><dt>نوع کالا</dt><dd><span class="badge piece-kind kind-{{ piece.kind }}">{{ piece.get_kind_display }}</span> · {% if piece.used %}کارکرده{% else %}صفر{% endif %}</dd></div>
       <div><dt>محل فعلی</dt><dd>{% if piece.location %}<a href="{% url 'location' piece.location.code %}">{{ piece.location.name }}</a>{% else %}—{% endif %}</dd></div>
       <div><dt>وزن خالص طلا</dt><dd>{{ piece.net_weight|weight }} {% if piece.net_weight != None %}گرم{% endif %}</dd></div>
       <div><dt>وزن غیرطلا</dt><dd>{{ piece.non_gold_weight|weight }} {% if piece.non_gold_weight != None %}گرم{% endif %}</dd></div>

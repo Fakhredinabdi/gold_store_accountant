@@ -1,5 +1,6 @@
 import json
 import re
+import uuid
 from datetime import datetime
 from decimal import Decimal
 
@@ -9,7 +10,7 @@ from django.core.validators import RegexValidator
 from PIL import Image
 
 from .models import Category, Customer, Location, Piece
-from .presentation import TEHRAN, code_label, digits, key, mobile_key, parse_jalali
+from .presentation import PERSIAN, TEHRAN, code_label, digits, key, mobile_key, parse_jalali
 
 
 class PersianDecimal(forms.DecimalField):
@@ -133,9 +134,6 @@ class PieceForm(forms.ModelForm):
                 widget=forms.TextInput(attrs={"dir": "ltr"}),
             )
             self.order_fields(["code", *self.Meta.fields])
-        else:
-            self.fields["category"].widget.attrs["data-intake-category"] = ""
-            self.fields["name"].widget.attrs["data-intake-name"] = ""
 
     def clean_code(self):
         return code_label(self.cleaned_data["code"])
@@ -151,7 +149,7 @@ class PieceForm(forms.ModelForm):
                 self.add_error("fee_amount", "مقدار اجرت را وارد کنید.")
         elif not cleaned.get("fee_method"):
             self.add_error("fee_method", "روش اجرت را انتخاب کنید.")
-        if not self.instance.pk and (category := cleaned.get("category")):
+        if not self.instance.pk and cleaned.get("kind") != Piece.Kind.COIN and (category := cleaned.get("category")):
             name = cleaned.get("name", "")
             if not name:
                 cleaned["name"] = category.name
@@ -161,6 +159,43 @@ class PieceForm(forms.ModelForm):
                     self.add_error("name", "نام قطعه به همراه دسته باید حداکثر ۱۰۰ حرف باشد.")
                 else:
                     cleaned["name"] = name
+        return cleaned
+
+
+class PieceIntakeForm(PieceForm):
+    kind = forms.ChoiceField(label="نوع کالا", choices=Piece.Kind, initial=Piece.Kind.GOLD, widget=forms.RadioSelect)
+    quantity = forms.IntegerField(label="تعداد", min_value=1, max_value=500, initial=1, required=False,
+                                  widget=forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr", "maxlength": 3}))
+    coin_weight = weight_field(label="وزن هر سکه", min_value=Decimal("0.001"), required=False,
+                               widget=forms.TextInput(attrs={"placeholder": "۴۰۰"}))
+    coin_unit = forms.ChoiceField(label="واحد وزن", choices=[("sot", "سوت"), ("gram", "گرم")],
+                                 initial="sot", required=False)
+    request_key = forms.UUIDField(required=False, widget=forms.HiddenInput)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial.setdefault("request_key", uuid.uuid4())
+        self.fields["name"].label = "نام قطعه یا سکه"
+
+    def clean(self):
+        cleaned = super().clean()
+        cleaned["quantity"] = cleaned.get("quantity") or 1
+        if cleaned.get("kind") != Piece.Kind.COIN:
+            return cleaned
+        weight = cleaned.get("net_weight")
+        if (entered := cleaned.get("coin_weight")) is not None:
+            if cleaned.get("coin_unit") != "gram":
+                if entered != entered.to_integral_value():
+                    self.add_error("coin_weight", "وزن را به سوت کامل یا به گرم وارد کنید.")
+                    return cleaned
+                entered /= 1000
+            weight = cleaned["net_weight"] = entered
+        if not cleaned.get("name"):
+            cleaned["name"] = "سکه پارسیان"
+            if weight is not None:
+                number, unit = (weight * 1000, "سوت") if weight < 1 else (weight, "گرم")
+                label = format(number.normalize(), "f").translate(PERSIAN).replace(".", "٫")
+                cleaned["name"] += f" {label} {unit}"
         return cleaned
 
 

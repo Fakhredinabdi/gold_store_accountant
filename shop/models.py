@@ -65,6 +65,12 @@ class DisplayGroup(models.Model):
     closed_at = models.DateTimeField(null=True, blank=True)
 
 
+class IntakeBatch(models.Model):
+    request_key = models.UUIDField(unique=True, editable=False)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class Piece(models.Model):
     class Kind(models.TextChoices):
         GOLD = "gold", "طلا"
@@ -87,6 +93,7 @@ class Piece(models.Model):
     fee_amount = models.DecimalField(max_digits=20, decimal_places=3, null=True, blank=True)
     location = models.ForeignKey(Location, null=True, blank=True, on_delete=models.PROTECT)
     group = models.ForeignKey(DisplayGroup, null=True, blank=True, on_delete=models.PROTECT)
+    intake_batch = models.ForeignKey(IntakeBatch, null=True, on_delete=models.PROTECT, related_name="pieces")
     available = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     modified_at = models.DateTimeField(auto_now=True, null=True)

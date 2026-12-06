@@ -20,6 +20,7 @@ urlpatterns = [
     path("inventory/history/", views.inventory_history, name="inventory-history"),
     path("inventory/roles/", views.inventory_roles, name="inventory-roles"),
     path("items/new/", views.piece_create, name="piece-create"),
+    path("items/batches/<uuid:request_key>/", views.intake_batch, name="intake-batch"),
     path("items/<str:code>/", views.piece_detail, name="piece"),
     path("items/<str:code>/edit/", views.piece_edit, name="piece-edit"),
     path("items/<str:code>/delete/", views.piece_delete, name="piece-delete"),
