@@ -12,7 +12,7 @@ from .models import (
     Category, Code, Customer, DisplayGroup, IntakePreference, InventoryState, Location, Movement,
     Observation, Piece, Receipt, ReceiptReturn, SaleLine, Stocktake,
 )
-from .presentation import code_label, key, manager
+from .presentation import code_label, key, manager, mobile_key
 
 
 def lock_inventory():
@@ -504,4 +504,11 @@ def update_customer(customer_id, data):
     lock_inventory()
     if data["national_id"] and Customer.objects.filter(national_id=data["national_id"]).exclude(pk=customer_id).exists():
         raise ValidationError("این کد ملی به مشتری دیگری تعلق دارد.")
-    Customer.objects.filter(pk=customer_id).update(**{**data, "national_id": data["national_id"] or None})
+    mobile = mobile_key(data["mobile"])
+    if not mobile:
+        raise ValidationError("شمارهٔ همراه معتبر نیست.")
+    if Customer.objects.filter(mobile_key=mobile).exclude(pk=customer_id).exists():
+        raise ValidationError("این شمارهٔ همراه به مشتری دیگری تعلق دارد.")
+    Customer.objects.filter(pk=customer_id).update(**{
+        **data, "mobile": mobile, "mobile_key": mobile, "national_id": data["national_id"] or None,
+    })

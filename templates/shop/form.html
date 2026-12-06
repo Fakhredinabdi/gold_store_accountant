@@ -5,6 +5,7 @@
 <form method="post" enctype="multipart/form-data" class="panel simple-panel narrow stack">
   {% csrf_token %}
   {{ form.as_div }}
-  <div><button class="button primary" type="submit">{{ submit }}</button></div>
+  <div class="actions"><button class="button primary" type="submit">{{ submit }}</button>
+    {% if return_to_draft %}<a class="button secondary" href="{{ return_to_draft }}">بازگشت به پیش‌نویس</a>{% endif %}</div>
 </form>
 {% endblock %}

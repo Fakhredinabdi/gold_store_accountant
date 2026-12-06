@@ -9,7 +9,7 @@ from django.core.validators import RegexValidator
 from PIL import Image
 
 from .models import Category, Customer, Location, Piece
-from .presentation import TEHRAN, code_label, digits, key, parse_jalali
+from .presentation import TEHRAN, code_label, digits, key, mobile_key, parse_jalali
 
 
 class PersianDecimal(forms.DecimalField):
@@ -114,11 +114,19 @@ class PieceForm(forms.ModelForm):
 
     class Meta:
         model = Piece
-        fields = ["category", "name", "photo", "net_weight", "non_gold_weight", "fee_method", "fee_amount", "location"]
-        labels = {"category": "دسته", "name": "نام قطعه", "fee_method": "روش اجرت", "location": "محل"}
+        fields = ["category", "name", "kind", "used", "photo", "net_weight", "non_gold_weight", "fee_method", "fee_amount", "location"]
+        labels = {"category": "دسته", "name": "نام قطعه", "kind": "نوع کالا",
+                  "used": "کارکرده است", "fee_method": "روش اجرت", "location": "محل"}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # A stock form opened before the new fields were introduced can still be saved.
+        if self.is_bound and self.add_prefix("kind") not in self.data:
+            self.data = self.data.copy()
+            self.data[self.add_prefix("kind")] = self.instance.kind
+            if self.instance.used:
+                self.data[self.add_prefix("used")] = "on"
+        self.fields["fee_amount"].help_text = "اجرت خرید سکه به تومان برای هر قطعه است."
         if self.instance.pk:
             self.fields["code"] = forms.CharField(
                 label="کد قطعه", max_length=40, initial=self.instance.code,
@@ -134,6 +142,8 @@ class PieceForm(forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
+        if cleaned.get("kind") == Piece.Kind.COIN:
+            cleaned["fee_method"] = Piece.Fee.FIXED if cleaned.get("fee_amount") is not None else ""
         if cleaned.get("fee_amount") is None:
             if not self.instance.pk and cleaned.get("fee_method") == Piece.Fee.PERCENT:
                 cleaned["fee_method"] = ""
@@ -194,8 +204,13 @@ class NationalID(forms.CharField):
             raise ValidationError("کد ملی را با ۱۰ رقم وارد کنید.")
 
 
+class JalaliPicker(forms.TextInput):
+    template_name = "shop/jalali_input.html"
+
+
 class JalaliDateField(forms.CharField):
-    widget = forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۴۰۵/۰۹/۰۷"})
+    widget = JalaliPicker(attrs={"dir": "ltr", "placeholder": "۱۴۰۵/۰۹/۰۷", "inputmode": "text",
+                                "data-jalali-input": ""})
 
     def clean(self, value):
         value = super().clean(value)
@@ -213,6 +228,17 @@ class CustomerForm(forms.Form):
         if value and not re.fullmatch(r"\+?[0-9]{5,15}", value):
             raise ValidationError("شماره همراه معتبر وارد کنید.")
         return value
+
+
+class ClubCustomerForm(CustomerForm):
+    mobile = forms.CharField(label="موبایل", max_length=24, widget=forms.TextInput(
+        attrs={"dir": "ltr", "inputmode": "tel", "autocomplete": "tel"},
+    ))
+
+    def clean_mobile(self):
+        if value := mobile_key(self.cleaned_data["mobile"]):
+            return value
+        raise ValidationError("شمارهٔ همراه را با ۰۹ یا کد کشور ۹۸ وارد کنید.")
 
 
 class CheckoutForm(CustomerForm):

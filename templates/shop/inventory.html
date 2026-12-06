@@ -12,6 +12,7 @@
   <span class="empty-icon">{% include 'shop/icon.html' with name='gem' %}</span>
   <h2>موجودی فروشگاه خالی است</h2>
   <p>برای اینکه گنجینه به قطعه‌ها کد بدهد، اولین دسته را بسازید.</p>
+  {% include 'shop/inventory_totals.html' %}
   {% if is_manager %}<a class="button primary" href="{% url 'category-create' %}">{% include 'shop/icon.html' with name='plus' %} ساخت اولین دسته</a>
   {% else %}<p>مدیر فروشگاه می‌تواند دستهٔ اول را بسازد.</p>{% endif %}
 </div>
@@ -22,7 +23,7 @@
 </div>
 <section class="inventory-results">
   <div class="panel-heading">
-    <h2>{{ page.paginator.count|fa }} قطعه</h2>
+    {% include 'shop/inventory_totals.html' %}
     <details class="inventory-summary" data-nav-menu>
       <summary class="button secondary">خلاصه و خروجی موجودی</summary>
       <div class="inventory-summary-panel panel simple-panel">

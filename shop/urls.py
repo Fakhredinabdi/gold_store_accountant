@@ -4,6 +4,9 @@ from . import exports, views
 
 urlpatterns = [
     path("", views.inventory, name="inventory"),
+    path("sections/", views.sections, name="sections"),
+    path("sections/inventory/", views.open_inventory, name="open-inventory"),
+    path("sections/vault/", views.vault, name="vault"),
     path("search/", views.search, name="search"),
     path("search/hints/", views.search_hints, name="search-hints"),
     path("categories/new/", views.category_create, name="category-create"),
@@ -31,7 +34,7 @@ urlpatterns = [
     path("stocktakes/<int:pk>/", views.stocktake_detail, name="count"),
     path("stocktakes/<int:pk>/scan/", views.stocktake_scan, name="count-scan"),
     path("stocktakes/<int:pk>/close/", views.stocktake_close, name="count-close"),
-    path("checkout/", views.checkout, name="checkout"),
+    path("checkout/", views.counter_sale, name="checkout"),
     path("checkout/piece/", views.checkout_piece, name="checkout-piece"),
     path("checkout/buyer/", views.buyer_lookup, name="buyer-lookup"),
     path("customers/", views.customers, name="customers"),

@@ -50,6 +50,9 @@ def require(*permissions, legacy=False, owner=False):
 
 
 def context(request):
+    from .counter_services import can_post, can_view
+    from .documents import Document
+
     user = request.user
     owner = is_owner(user)
     can_manage = manager(user)
@@ -60,7 +63,9 @@ def context(request):
         "ledger_photos": allowed(user, "read_ledger", "read_evidence"),
         "ledger_export": allowed(user, "read_ledger", "export_ledger"),
         "customer_read": allowed(user, "read_customers", legacy=True),
-        "checkout_write": can_manage and allowed(user, "use_checkout", "read_customers", legacy=True),
+        "checkout_write": can_post(user, Document.Direction.SALE),
+        "counter_access": can_view(user) or can_post(user, Document.Direction.SALE),
+        "counter_read": can_view(user),
     }
 
 

@@ -605,3 +605,11 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
   .hero-heading :is(p, .page-crumb, .back, .code),
   body:not(.accounting-page) main > .heading > div:has(> h1) :is(p, .code) { color: #000; }
 }
+
+.inventory-result-totals { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.inventory-result-totals h2 { margin: 0; }
+.inventory-result-totals small { color: var(--muted); }
+.jalali-picker { margin-block: 4px; }
+.jalali-picker > summary { width: fit-content; }
+.jalali-picker > .jalali-parts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-block: 6px; }
+.jalali-parts select { width: 100%; padding-inline: 5px; }

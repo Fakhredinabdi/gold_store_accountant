@@ -8,7 +8,7 @@
       </select>
     </label>
   </div>
-  <details class="filter-drawer"{% if weight_error or params.category or params.location or params.status or params.incomplete or params.photo or params.min_weight or params.max_weight %} open{% endif %}>
+  <details class="filter-drawer"{% if weight_error or params.category or params.location or params.status or params.condition or params.incomplete or params.photo or params.min_weight or params.max_weight %} open{% endif %}>
     <summary class="button secondary">فیلترها</summary>
     <div class="filters">
       <label>دسته <select name="category"><option value="">همهٔ دسته‌ها</option>
@@ -20,6 +20,7 @@
       </select></label>
       <label>وضعیت <select name="status"><option value="">همهٔ وضعیت‌ها</option><option value="available" {% if params.status == 'available' %}selected{% endif %}>موجود</option><option value="sold" {% if params.status == 'sold' %}selected{% endif %}>فروخته‌شده</option></select></label>
       {% endif %}
+      <label>صفر یا کارکرده <select name="condition"><option value="">همه</option><option value="new" {% if params.condition == 'new' %}selected{% endif %}>صفر</option><option value="used" {% if params.condition == 'used' %}selected{% endif %}>کارکرده</option></select></label>
       <label>عکس <select name="photo"><option value="">همه</option><option value="yes" {% if params.photo == 'yes' %}selected{% endif %}>دارای عکس</option><option value="no" {% if params.photo == 'no' %}selected{% endif %}>بدون عکس</option></select></label>
       <label>حداقل وزن (گرم)<input name="min_weight" inputmode="decimal" maxlength="11" value="{{ params.min_weight }}"></label>
       <label>حداکثر وزن (گرم)<input name="max_weight" inputmode="decimal" maxlength="11" value="{{ params.max_weight }}"></label>

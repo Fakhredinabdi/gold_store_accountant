@@ -1,0 +1,10 @@
+{% include "django/forms/widgets/text.html" %}
+<details class="jalali-picker" data-jalali-picker>
+  <summary class="button secondary">انتخاب تاریخ</summary>
+  <div class="jalali-parts">
+    <label>سال<select data-date-part="year"></select></label>
+    <label>ماه<select data-date-part="month"></select></label>
+    <label>روز<select data-date-part="day"></select></label>
+  </div>
+  <button type="button" class="button primary" data-date-apply>انتخاب</button>
+</details>

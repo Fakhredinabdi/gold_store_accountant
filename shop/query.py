@@ -1,7 +1,7 @@
 from decimal import Decimal
 import re
 
-from django.db.models import F, Prefetch, Q, Subquery
+from django.db.models import Count, F, Prefetch, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 
 from .models import Code, Location, Piece, Receipt
@@ -34,6 +34,8 @@ def inventory_queryset(params, location=None):
         stock = stock.filter(location=location, available=True)
     if category_id := numeric_id(params.get("category", "")):
         stock = stock.filter(category_id=category_id)
+    if (condition := params.get("condition")) in {"new", "used"}:
+        stock = stock.filter(used=condition == "used")
     if location is None:
         place = params.get("location", "")
         if place == "unassigned":
@@ -46,6 +48,7 @@ def inventory_queryset(params, location=None):
     if params.get("incomplete") == "1":
         stock = stock.filter(
             Q(net_weight__isnull=True) | Q(fee_method="") | Q(fee_amount__isnull=True)
+            | (Q(kind=Piece.Kind.COIN) & ~Q(fee_method=Piece.Fee.FIXED))
             | Q(available=True, location__isnull=True),
         )
     if params.get("photo") == "yes":
@@ -61,6 +64,13 @@ def inventory_queryset(params, location=None):
         stock = stock.filter(Q(pk__in=Subquery(code_matches)) | Q(name__icontains=term))
     ordering = INVENTORY_SORTS.get(params.get("sort"), INVENTORY_SORTS["recent"])
     return stock.annotate(last_edit=Coalesce("modified_at", "created_at")).order_by(*ordering[1:])
+
+
+def inventory_totals(stock):
+    return stock.aggregate(
+        count=Count("pk"), weight=Sum("net_weight", default=Decimal(0)),
+        missing_weight=Count("pk", filter=Q(net_weight__isnull=True)),
+    )
 
 
 def location_queryset(term):

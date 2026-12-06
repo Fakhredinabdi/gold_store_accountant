@@ -1,0 +1,4 @@
+<div class="counter-field{% if field.errors %} has-error{% endif %}"{% if field.name %} data-field="{{ field.name }}"{% endif %}>
+  {{ field.label_tag }}{{ field }}{{ field.errors }}
+  {% if field.help_text %}<small>{{ field.help_text }}</small>{% endif %}
+</div>

@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from django import template
 
@@ -21,7 +21,24 @@ def toman(value):
 def weight(value):
     if value is None:
         return "—"
-    return f"{value:.3f}".translate(PERSIAN).replace(".", "٫")
+    with localcontext() as context:
+        context.prec = 60
+        rounded = Decimal(value).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    return f"{rounded:.3f}".translate(PERSIAN).replace(".", "٫")
+
+
+@register.filter
+def counter_toman(value):
+    with localcontext() as context:
+        context.prec = 60
+        return toman(Decimal(value).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+
+
+@register.filter
+def profit_label(value):
+    if value == 0:
+        return "سر به سر · صفر تومان"
+    return f"{'زیان' if value < 0 else 'سود'} {counter_toman(abs(value))} تومان"
 
 
 @register.filter
@@ -79,7 +96,8 @@ def audit_action(value):
     return {
         "intake": "ثبت قطعه", "edit": "ویرایش قطعه", "location": "ثبت یا ویرایش محل",
         "alias": "افزودن نام مستعار", "bind": "اتصال", "detach": "قطع اتصال", "move": "انتقال", "sale": "فروش",
-        "return": "برگشت فروش", "insert": "ثبت", "update": "ویرایش", "delete": "حذف",
+        "return": "برگشت فروش", "purchase": "خرید از مشتری", "purchase_return": "برگشت خرید",
+        "insert": "ثبت", "update": "ویرایش", "delete": "حذف",
     }.get(value, value)
 
 
@@ -89,7 +107,7 @@ def audit_field(value):
         "alias": "کد جایگزین", "code": "کد", "name": "نام", "category_id": "شناسهٔ دسته", "photo": "فایل عکس",
         "net_weight": "وزن خالص", "non_gold_weight": "وزن غیرطلا", "fee_method": "روش اجرت",
         "fee_amount": "مقدار اجرت", "location_id": "شناسهٔ محل", "group_id": "شناسهٔ اتصال",
-        "available": "وضعیت فروش", "kind": "نوع محل", "color": "رنگ", "size": "اندازه", "side": "سمت",
+        "available": "وضعیت فروش", "kind": "نوع", "used": "صفر یا کارکرده", "color": "رنگ", "size": "اندازه", "side": "سمت",
         "deleted_at": "وضعیت ثبت",
     }.get(value, value)
 
@@ -102,10 +120,13 @@ def audit_value(value, field):
         return "—"
     if field == "available":
         return "موجود" if value else "فروخته‌شده"
+    if field == "used":
+        return "کارکرده" if value else "صفر"
     if field == "fee_method":
         return {"percent": "درصد ارزش طلا", "per_gram": "تومان / گرم", "fixed": "تومان / قطعه"}.get(value, value)
     if field in {"kind", "side"}:
-        return {"mannequin": "مانکن", "safe": "گاوصندوق", "left": "چپ", "right": "راست"}.get(value, value)
+        return {"mannequin": "مانکن", "safe": "گاوصندوق", "left": "چپ", "right": "راست",
+                "gold": "طلا", "coin": "سکه"}.get(value, value)
     if field in {"net_weight", "non_gold_weight"}:
         return f"{weight(Decimal(str(value)))} گرم"
     if field == "fee_amount":

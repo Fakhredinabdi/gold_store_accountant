@@ -24,7 +24,7 @@
     <dl class="facts">
       <div><dt>نوع · رنگ · اندازه · سمت</dt><dd>{{ place.get_kind_display }} · {{ place.color|default:'—' }} · {{ place.size|default:'—' }} · {{ place.get_side_display|default:'—' }}</dd></div>
       <div><dt>تعداد قطعه</dt><dd>{{ stats.count|fa }}</dd></div>
-      <div><dt>وزن خالص ثبت‌شده</dt><dd>{{ stats.known_weight|default_if_none:0|weight }} گرم</dd></div>
+      <div><dt>وزن خالص نتایج</dt><dd>{{ stats.weight|weight }} گرم · {{ stats.missing_weight|fa }} قطعه بدون وزن</dd></div>
       <div><dt>نام‌های مستعار</dt><dd>{% for alias in aliases %}<bdi class="code">{{ alias.label }}</bdi> {% empty %}—{% endfor %} {% if is_manager %}<a class="text-link" href="{% url 'alias-create' place.code %}">افزودن</a>{% endif %}</dd></div>
     </dl>
     <a class="button secondary" href="#connections">اتصال قطعه‌ها</a>

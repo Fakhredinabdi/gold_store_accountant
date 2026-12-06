@@ -1,0 +1,20 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}رسید {{ document.code }} | کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading no-print"><div><h1>رسید مشتری</h1></div><div class="actions">
+  {% if counter_read %}<a class="button secondary" href="{% url 'accounting:document' document.pk %}">جزئیات سند</a>{% endif %}
+  <button class="button primary" data-print>چاپ یا ذخیرهٔ رسید</button>
+</div></div>
+<article class="panel simple-panel receipt counter-receipt stack">
+  <h2>کمند · رسید {{ document.get_direction_display }} <bdi class="code">{{ document.code }}</bdi></h2>
+  {% if document.reversal %}<p class="notice">سند معکوس شده است.</p>{% endif %}
+  <dl class="facts">
+    <div><dt>مشتری</dt><dd>{{ document.customer_name }}</dd></div>
+    <div><dt>تاریخ معامله</dt><dd>{{ document.traded_at|jalali }} · {{ document.traded_at|minute }}</dd></div>
+    <div><dt>نرخ هر گرم</dt><dd>{{ document.gram_rate|toman }} تومان</dd></div>
+  </dl>
+  {% for line in lines %}<div class="counter-link-row"><span>{{ line.piece_name }} <bdi class="code">{{ line.code }}</bdi></span><span>{{ line.entered_weight|weight }} گرم</span><strong>{{ line.amount|counter_toman }} تومان</strong></div>{% endfor %}
+  {% if document.adjustment %}<p>{% if sale %}تخفیف{% else %}اضافه‌پرداخت{% endif %} · {{ document.adjustment|toman }} تومان</p>{% endif %}
+  <strong>مبلغ {% if sale %}دریافت{% else %}پرداخت{% endif %} · {{ document.amount|toman }} تومان</strong>
+</article>
+{% endblock %}

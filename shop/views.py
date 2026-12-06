@@ -23,14 +23,14 @@ from accounting.access import allowed, audit, is_owner, owner_id, require
 
 from . import services
 from .forms import (
-    AliasForm, CategoryForm, CheckoutForm, CustomerForm, LocationForm, MoveForm,
+    AliasForm, CategoryForm, CheckoutForm, ClubCustomerForm, LocationForm, MoveForm,
     PieceForm, ReverseForm,
 )
 from .inventory_audit import audited
 from .models import Category, Customer, IntakePreference, InventoryEvent, Location, Movement, Observation, Piece, Receipt, Stocktake
 from .photos import download_raw, render_photo
-from .presentation import digits, jalali_date, key, local_minute, manager
-from .query import INVENTORY_SORTS, inventory_queryset, location_queryset, numeric_id, receipt_queryset, weight_limit
+from .presentation import digits, jalali_date, key, local_minute, manager, mobile_key
+from .query import INVENTORY_SORTS, inventory_queryset, inventory_totals, location_queryset, numeric_id, receipt_queryset, weight_limit
 
 
 def manager_required(view):
@@ -71,11 +71,11 @@ def inventory_controls(request):
     invalid_weight = any(params.get(k) and weight_limit(params[k]) is None for k in ("min_weight", "max_weight"))
     low, high = (weight_limit(params.get(k, "")) for k in ("min_weight", "max_weight"))
     filters = {name: params[name] for name in (
-        "sort", "category", "location", "status", "photo", "min_weight", "max_weight", "incomplete",
+        "sort", "category", "location", "status", "condition", "photo", "min_weight", "max_weight", "incomplete",
     ) if params.get(name)}
     chips = []
     labels = {
-        "category": "دسته", "location": "محل نگهداری", "status": "وضعیت فروش", "photo": "عکس",
+        "category": "دسته", "location": "محل نگهداری", "status": "وضعیت فروش", "condition": "صفر یا کارکرده", "photo": "عکس",
         "min_weight": "حداقل وزن", "max_weight": "حداکثر وزن", "incomplete": "نیاز به تکمیل",
     }
     for name in labels.keys() & filters.keys():
@@ -94,10 +94,12 @@ def inventory_controls(request):
 
 
 def inventory_context(request):
+    results = inventory_queryset(request.GET)
     return {
         "categories": Category.objects.all(),
         "places": Location.objects.all(),
-        "page": page_for(request, inventory_queryset(request.GET)),
+        "page": page_for(request, results),
+        "result_totals": inventory_totals(results),
         **inventory_controls(request),
         "export_query": request.GET.urlencode(),
     }
@@ -105,6 +107,8 @@ def inventory_context(request):
 
 @require_GET
 def inventory(request):
+    if not request.session.get("inventory_open") and not request.GET:
+        return redirect("sections")
     stock = Piece.objects.all()
     stats = stock.aggregate(
         in_stock=Count("pk", filter=Q(available=True)),
@@ -117,12 +121,32 @@ def inventory(request):
 
 
 @require_GET
+def sections(request):
+    return render(request, "counter/sections.html")
+
+
+@require_GET
+def open_inventory(request):
+    return inventory_redirect(request)
+
+
+def inventory_redirect(request):
+    request.session["inventory_open"] = True
+    return redirect("inventory")
+
+
+@require_GET
+def vault(request):
+    return render(request, "counter/vault.html")
+
+
+@require_GET
 def search(request):
     term = request.GET.get("q", "").strip()[:100]
     if term and request.GET.get("match") != "list" and (record := services.resolve_code(term)):
         return detail_redirect(record.piece or record.location)
     if not term:
-        return redirect("inventory")
+        return inventory_redirect(request)
     return render(request, "shop/search.html", {
         **inventory_context(request), "term": term, "matching_locations": location_queryset(term)[:24],
     })
@@ -148,7 +172,7 @@ def category_create(request):
             form.add_error(None, error)
         else:
             messages.success(request, "دسته ثبت شد.")
-            return redirect("inventory")
+            return inventory_redirect(request)
     return form_page(request, form, "ساخت دسته", "ساخت دسته")
 
 
@@ -158,7 +182,7 @@ def category_create(request):
 def piece_create(request):
     if not Category.objects.exists():
         messages.info(request, "برای ثبت قطعه ابتدا یک دسته بسازید.")
-        return redirect("inventory")
+        return inventory_redirect(request)
     latest = Movement.objects.filter(actor=request.user, kind=Movement.Kind.INTAKE).order_by("-pk").values(
         "piece__category_id", "to_location_id",
     ).first() or {}
@@ -185,6 +209,8 @@ def piece_create(request):
 
 @require_GET
 def piece_detail(request, code):
+    from accounting.counter_services import can_view
+
     piece = by_code(code, "piece")
     return render(request, "shop/piece.html", {
         "piece": piece, "members": Piece.objects.filter(group_id=piece.group_id).exclude(pk=piece.pk) if piece.group_id else [],
@@ -193,6 +219,9 @@ def piece_detail(request, code):
             "-receipt__purchased_at", "-pk",
         ) if allowed(request.user, "read_customers", legacy=True) else [],
         "aliases": piece.code_set.filter(is_alias=True),
+        "purchase_line": piece.document_lines.select_related("document").filter(
+            document__direction="buy",
+        ).first() if can_view(request.user) else None,
     })
 
 
@@ -200,15 +229,18 @@ def piece_detail(request, code):
 @require_http_methods(["GET", "POST"])
 @audited("edit")
 def piece_edit(request, code):
+    from accounting.counter_views import draft_url
+
     piece = by_code(code, "piece")
+    back = draft_url(request, request.GET.get("draft", ""))
     if request.method == "POST":
         form = services.update_piece(piece.pk, request.POST, request.FILES, request.user)
         if not form.errors:
             messages.success(request, "جزئیات قطعه ذخیره شد.")
-            return detail_redirect(form.instance)
+            return redirect(back) if back else detail_redirect(form.instance)
     else:
         form = PieceForm(instance=piece)
-    return form_page(request, form, "ویرایش قطعه", object_code=piece.code)
+    return form_page(request, form, "ویرایش قطعه", object_code=piece.code, return_to_draft=back)
 
 
 @manager_required
@@ -223,7 +255,7 @@ def piece_delete(request, code):
             blocked = error.messages[0]
         else:
             messages.success(request, "قطعه از موجودی حذف شد و رویداد آن در تاریخچه ثبت شد.")
-            return redirect("inventory")
+            return inventory_redirect(request)
     return render(request, "shop/confirm_delete.html", {
         "title": "حذف قطعه از موجودی", "target_name": piece.name or piece.category.name, "code": piece.code,
         "description": "قطعه از موجودی حذف می‌شود. سوابق آن در تاریخچه و گزارش‌های قبلی باقی می‌ماند.",
@@ -345,7 +377,7 @@ def location_delete(request, code):
 def location_detail(request, code):
     location = by_code(code, "location")
     pieces = inventory_queryset(request.GET, location=location)
-    stats = pieces.aggregate(count=Count("pk"), known_weight=Sum("net_weight"))
+    stats = inventory_totals(pieces)
     grouped = Piece.objects.filter(location=location, available=True, group__isnull=False)
     groups = {}
     for piece in grouped:
@@ -581,14 +613,24 @@ def checkout(request):
     })
 
 
+@require_GET
+def counter_sale(request):
+    url = reverse("accounting:entry", args=["sale"])
+    return redirect(f"{url}?{request.GET.urlencode()}" if request.GET else url)
+
+
 @never_cache
 @require_GET
 @require("read_customers", legacy=True)
 def customers(request):
     term = request.GET.get("q", "").strip()[:100]
-    rows = Customer.objects.annotate(receipt_count=Count("receipts")).order_by("full_name", "pk")
+    rows = Customer.objects.filter(Q(documents__isnull=False) | Q(receipts__isnull=False)).annotate(
+        document_count=Count("documents", distinct=True),
+        archive_count=Count("receipts", filter=Q(receipts__counter_document__isnull=True), distinct=True),
+    ).order_by("full_name", "pk")
     if term:
-        rows = rows.filter(Q(full_name__icontains=term) | Q(national_id__contains=digits(term)) | Q(mobile__contains=digits(term)))
+        rows = rows.filter(Q(full_name__icontains=term) | Q(national_id__contains=digits(term))
+                           | Q(mobile__contains=mobile_key(term) or digits(term)))
     return render(request, "shop/customers.html", {"page": page_for(request, rows), "term": term})
 
 
@@ -597,7 +639,7 @@ def customers(request):
 @require("read_customers", legacy=True)
 def customer_detail(request, public_id):
     customer = get_object_or_404(Customer, public_id=public_id)
-    form = CustomerForm(request.POST if request.method == "POST" else None, initial={
+    form = ClubCustomerForm(request.POST if request.method == "POST" else None, initial={
         "national_id": customer.national_id, "full_name": customer.full_name,
         "mobile": customer.mobile, "birthday": jalali_date(customer.birthday) if customer.birthday else "",
     })
@@ -605,13 +647,23 @@ def customer_detail(request, public_id):
         try:
             services.update_customer(customer.pk, form.cleaned_data)
         except ValidationError as error:
-            form.add_error("national_id", error)
+            form.add_error(None, error)
         else:
             audit("customer_updated", request.user, customer=customer.pk)
             messages.success(request, "اطلاعات مشتری ذخیره شد.")
             return redirect("customer", public_id=customer.public_id)
+    documents = customer.documents.all()
+    historical = customer.receipts.filter(counter_document__isnull=True)
+    totals = documents.filter(reversal__isnull=True).aggregate(
+        sales=Sum("amount", filter=Q(direction="sale"), default=0),
+        purchases=Sum("amount", filter=Q(direction="buy"), default=0),
+    )
+    totals["sales"] += historical.filter(return_event__isnull=True).aggregate(
+        total=Sum("final_amount", default=0),
+    )["total"]
     return render(request, "shop/customer.html", {
-        "customer": customer, "form": form, "page": page_for(request, customer.receipts.all()),
+        "customer": customer, "form": form, "page": page_for(request, documents),
+        "historical": historical, "totals": totals, "can_edit": manager(request.user) or is_owner(request.user),
     })
 
 
@@ -631,6 +683,8 @@ def sales(request):
 @require("read_customers", legacy=True)
 def receipt_detail(request, pk):
     receipt = get_object_or_404(Receipt.objects.select_related("customer", "return_event__location", "ledger_trade"), pk=pk)
+    if hasattr(receipt, "counter_document"):
+        return redirect("accounting:document-receipt", pk=receipt.counter_document.pk)
     return render(request, "shop/receipt.html", {"receipt": receipt, "lines": receipt.lines.select_related("piece"), "can_return": is_owner(request.user) if owner_id() else manager(request.user)})
 
 
@@ -641,6 +695,8 @@ def receipt_reverse(request, pk):
     if not (is_owner(request.user) if owner_id() else manager(request.user)):
         raise PermissionDenied
     receipt = get_object_or_404(Receipt, pk=pk)
+    if hasattr(receipt, "counter_document"):
+        return redirect("accounting:reversal", pk=receipt.counter_document.pk)
     if receipt.reversed_at:
         return redirect("receipt", pk=pk)
     form = ReverseForm(request.POST if request.method == "POST" else None)

@@ -27,6 +27,15 @@ def key(value):
     return digits(value).strip().lower()
 
 
+def mobile_key(value):
+    value = re.sub(r"[\s\-]", "", digits(value))
+    for prefix in ("+98", "0098"):
+        if value.startswith(prefix):
+            value = "0" + value[len(prefix):]
+            break
+    return value if re.fullmatch(r"09[0-9]{9}", value) else None
+
+
 def manager(user):
     return user.is_authenticated and (user.is_superuser or user.groups.filter(name="managers").exists())
 

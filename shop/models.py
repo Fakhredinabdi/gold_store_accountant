@@ -66,6 +66,10 @@ class DisplayGroup(models.Model):
 
 
 class Piece(models.Model):
+    class Kind(models.TextChoices):
+        GOLD = "gold", "طلا"
+        COIN = "coin", "سکه"
+
     class Fee(models.TextChoices):
         PERCENT = "percent", "درصد ارزش طلا"
         PER_GRAM = "per_gram", "تومان برای هر گرم"
@@ -75,6 +79,8 @@ class Piece(models.Model):
     category = models.ForeignKey(Category, on_delete=models.PROTECT)
     name = models.CharField(max_length=100, blank=True)
     photo = models.FileField(upload_to=photo_path, blank=True)
+    kind = models.CharField(max_length=4, choices=Kind, default=Kind.GOLD)
+    used = models.BooleanField(default=False)
     net_weight = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     non_gold_weight = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
     fee_method = models.CharField(max_length=10, choices=Fee, blank=True)
@@ -102,7 +108,8 @@ class Piece(models.Model):
         return [
             label for missing, label in (
                 (self.net_weight is None, "وزن خالص"),
-                (not self.fee_method or self.fee_amount is None, "اجرت"),
+                (not self.fee_method or self.fee_amount is None
+                 or (self.kind == self.Kind.COIN and self.fee_method != self.Fee.FIXED), "اجرت"),
                 (self.available and self.location_id is None, "محل"),
             ) if missing
         ]
@@ -135,6 +142,7 @@ class Customer(models.Model):
     full_name = models.CharField(max_length=150)
     national_id = models.CharField(max_length=10, unique=True, null=True, blank=True)
     mobile = models.CharField(max_length=20, blank=True)
+    mobile_key = models.CharField(max_length=11, unique=True, null=True, editable=False)
     birthday = models.DateField(null=True, blank=True)
 
     class Meta:

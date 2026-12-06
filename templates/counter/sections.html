@@ -1,0 +1,10 @@
+{% extends 'counter/base.html' %}
+{% block title %}انتخاب بخش | کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><h1>انتخاب بخش</h1></div>
+<nav class="counter-choices" aria-label="بخش‌های فروشگاه">
+  <a class="panel counter-choice" href="{% url 'open-inventory' %}">{% include 'shop/icon.html' with name='box' %}<strong>موجودی</strong></a>
+  <a class="panel counter-choice" href="{% url 'accounting:dashboard' %}">{% include 'shop/icon.html' with name='weight' %}<strong>حسابداری</strong></a>
+  <a class="panel counter-choice" href="{% url 'vault' %}">{% include 'shop/icon.html' with name='gem' %}<strong>صندوق طلا</strong></a>
+</nav>
+{% endblock %}

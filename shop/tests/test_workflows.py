@@ -11,14 +11,19 @@ from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, close_old_connections, connections, transaction
 from django.test import TestCase, TransactionTestCase, override_settings
-from django.urls import reverse
+from django.urls import path, reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 from PIL import Image
 
-from shop import services
+from ganjineh.urls import urlpatterns as public_urls
+from shop import services, views
 from shop.models import Category, Code, Customer, IntakePreference, InventoryEvent, Location, Movement, Observation, Piece, Receipt
 from shop.presentation import key, local_minute
+
+
+# Exercise the original receipt pipeline without making it a public posting endpoint.
+urlpatterns = [path("test/legacy-checkout/", views.checkout), *public_urls]
 
 
 class Fixture:
@@ -33,6 +38,7 @@ class Fixture:
         self.safe = Location.objects.create(code="Safe01", name="گاوصندوق", kind=Location.Kind.SAFE)
         services.reserve(self.safe.code, location=self.safe)
         self.client.force_login(self.manager)
+        self.client.get(reverse("open-inventory"))
 
     def piece(self, category=None, **fields):
         details = {
@@ -56,6 +62,7 @@ class Fixture:
         return load_workbook(io.BytesIO(b"".join(response.streaming_content)))
 
 
+@override_settings(ROOT_URLCONF=__name__)
 class Workflows(Fixture, TestCase):
     def test_full_sale_count_and_receipt_history(self):
         half = self.piece()
@@ -66,7 +73,7 @@ class Workflows(Fixture, TestCase):
         self.assertRedirects(self.client.get("/search/", {"q": "sabzjackl۰۱"}), "/locations/Sabzjack01L/")
         self.assertContains(self.client.get("/locations/Sabzjack01L/"), "اتصال قطعه‌ها")
         payload = self.data([half])
-        confirmed = self.client.post("/checkout/", payload)
+        confirmed = self.client.post("/test/legacy-checkout/", payload)
         self.assertEqual(confirmed.status_code, 302)
         receipt = Receipt.objects.get()
         self.assertEqual(receipt.estimate, Decimal("20640000"))
@@ -79,7 +86,7 @@ class Workflows(Fixture, TestCase):
         self.assertEqual(receipt.customer.national_id, "0001234567")
         self.assertFalse(receipt.customer.mobile)
         self.assertIsNone(receipt.customer.birthday)
-        self.assertRedirects(self.client.post("/checkout/", payload), confirmed.url)
+        self.assertRedirects(self.client.post("/test/legacy-checkout/", payload), confirmed.url)
         self.assertEqual(Receipt.objects.count(), 1)
 
         chain.refresh_from_db()
@@ -128,9 +135,9 @@ class Workflows(Fixture, TestCase):
             {"code": half.code},
             {"code": chain.code, "net_weight": "۰٫۰۰۱", "fee_method": "fixed", "fee_amount": "۰"},
         ]))
-        self.assertContains(self.client.post("/checkout/", payload), "هویت")
+        self.assertContains(self.client.post("/test/legacy-checkout/", payload), "هویت")
         self.assertEqual(Receipt.objects.count(), 0)
-        response = self.client.post("/checkout/", payload | {"buyer_confirmed": "on"})
+        response = self.client.post("/test/legacy-checkout/", payload | {"buyer_confirmed": "on"})
         self.assertEqual(response.status_code, 302)
         receipt = Receipt.objects.get(customer=buyer)
         self.assertEqual(receipt.lines.count(), 2)
@@ -321,7 +328,7 @@ class Workflows(Fixture, TestCase):
         self.assertIsNotNone(group[0].group_id)
         self.assertTrue(all(p.group_id == group[0].group_id for p in group))
         self.assertContains(self.client.get("/"), "متصل به")
-        self.client.post("/checkout/", self.data(group[:3]))
+        self.client.post("/test/legacy-checkout/", self.data(group[:3]))
         for piece in group:
             piece.refresh_from_db()
             self.assertIsNone(piece.group_id)

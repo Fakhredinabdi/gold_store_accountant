@@ -8,7 +8,7 @@
 {% endif %}
 {% include 'shop/inventory_filters.html' %}
 <section class="panel">
-  <div class="panel-heading"><h2>قطعه‌ها <small>{{ page.paginator.count|fa }}</small></h2>
+  <div class="panel-heading">{% include 'shop/inventory_totals.html' %}
     {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
     {% include 'shop/piece_exports.html' with photo_downloads=True %}
   </div>

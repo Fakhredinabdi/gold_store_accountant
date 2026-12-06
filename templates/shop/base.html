@@ -13,21 +13,22 @@
   <script src="{% static 'shop/photo-viewer.js' %}" defer></script>
   <script src="{% static 'shop/review.js' %}" defer></script>
   <script src="{% static 'shop/filters.js' %}" defer></script>
+  <script src="{% static 'shop/jalali.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}" data-view="{{ request.resolver_match.url_name }}">
 <a class="skip" href="#main">رفتن به محتوا</a>
 {% if user.is_authenticated %}
 <header class="topbar">
-  <a class="brand" href="{% url 'inventory' %}"><strong>کمند</strong></a>
+  <a class="brand" href="{% url 'sections' %}"><strong>کمند</strong></a>
   <div class="rail">
     <nav class="nav" aria-label="ناوبری اصلی">
       {% with name=request.resolver_match.url_name %}
-      <a href="{% url 'inventory' %}"{% if name == 'inventory' or name == 'search' or name == 'piece' or name == 'piece-edit' or name == 'piece-move' or name == 'piece-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='box' %}<span>موجودی</span></a>
+      <a href="{% url 'open-inventory' %}"{% if name == 'inventory' or name == 'search' or name == 'piece' or name == 'piece-edit' or name == 'piece-move' or name == 'piece-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='box' %}<span>موجودی</span></a>
       <a href="{% url 'locations' %}"{% if name == 'locations' or name == 'location' or name == 'location-create' or name == 'location-edit' or name == 'location-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='pin' %}<span>مانکن‌ها</span></a>
       {% if is_manager %}<a href="{% url 'piece-create' %}"{% if name == 'piece-create' or name == 'category-create' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='plus' %}<span>ثبت قطعه</span></a>{% endif %}
       <a href="{% url 'counts' %}"{% if name == 'count' or name == 'counts' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='count' %}<span>موجودی‌گیری</span></a>
-      {% if ledger_read %}<a href="{% url 'accounting:dashboard' %}"{% if request.resolver_match.namespace == 'accounting' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='weight' %}<span>دفتر طلا</span></a>{% endif %}
+      {% if counter_access %}<a href="{% url 'accounting:dashboard' %}"{% if request.resolver_match.namespace == 'accounting' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='weight' %}<span>حسابداری</span></a>{% endif %}
       {% endwith %}
     </nav>
   </div>
@@ -37,6 +38,7 @@
       <summary class="button secondary"><span class="account-wide">حساب کاربری</span><span class="account-compact">بیشتر</span></summary>
       <div class="account-options">
         <p class="top-section">{% block section %}پیشخوان فروشگاه{% endblock %}</p>
+        <a href="{% url 'sections' %}">تغییر بخش</a>
         {% block global_search %}
         <form action="{% url 'search' %}" method="get" class="top-search" role="search">
           <button type="submit" class="icon-button" aria-label="جست‌وجوی کد">{% include 'shop/icon.html' with name='search' %}</button>
@@ -45,7 +47,7 @@
         {% endblock %}
         {% if is_manager %}<a href="{% url 'inventory-history' %}">تاریخچهٔ تغییرات</a><a href="{% url 'category-create' %}">ساخت دسته</a>{% endif %}
         {% if checkout_write %}<a href="{% url 'checkout' %}">ثبت فروش</a>{% endif %}
-        {% if customer_read %}<a href="{% url 'customers' %}">مشتریان و فروش‌ها</a>{% endif %}
+        {% if customer_read %}<a href="{% url 'customers' %}">باشگاه مشتریان</a>{% endif %}
         {% if ledger_owner %}<a href="{% url 'accounting:settings' %}">تنظیمات حسابداری</a>{% endif %}
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="button quiet" type="submit">{% include 'shop/icon.html' with name='logout' %} خروج</button></form>
       </div>

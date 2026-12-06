@@ -1,0 +1,25 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}حسابداری | کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div><a class="back" href="{% url 'sections' %}">تغییر بخش</a><h1>پیشخوان حسابداری</h1></div>
+  <div class="actions">
+    {% if read %}<a class="button secondary" href="{% url 'accounting:log' %}">لاگ معاملات</a>{% endif %}
+    {% if customer_read %}<a class="button secondary" href="{% url 'customers' %}">باشگاه مشتریان</a>{% endif %}
+    {% if ledger_owner %}<a class="button secondary" href="{% url 'accounting:settings' %}">تنظیمات</a>{% endif %}
+  </div>
+</div>
+{% if sale or buy %}
+<div class="counter-choices">
+  {% if sale %}<a class="panel counter-choice" href="{% url 'accounting:entry' 'sale' %}">{% include 'shop/icon.html' with name='bag' %}<strong>فروش به مشتری</strong></a>{% endif %}
+  {% if buy %}<a class="panel counter-choice" href="{% url 'accounting:entry' 'buy' %}">{% include 'shop/icon.html' with name='plus' %}<strong>خرید از مشتری</strong></a>{% endif %}
+</div>
+{% endif %}
+<section class="panel simple-panel stack">
+  <div class="panel-heading"><h2>معاملات در انتظار پنل <span class="badge gold">{{ pending_count|fa }}</span></h2>
+  {% if read %}<a class="button secondary" href="{% url 'accounting:log' %}?status=pending">همهٔ معاملات در انتظار</a>{% endif %}</div>
+  {% for document in pending %}
+    <a class="counter-link-row" href="{% url 'accounting:document' document.pk %}"><bdi class="code">{{ document.code }}</bdi><span>{{ document.customer_name }}</span><span>{{ document.get_direction_display }}</span><strong>{{ document.amount|toman }} تومان</strong></a>
+  {% empty %}<p class="muted">معامله‌ای در انتظار نیست.</p>{% endfor %}
+</section>
+{% if ledger_read %}<p><a class="text-link" href="{% url 'accounting:report' 'trades' %}">بایگانی دفتر قدیمی</a></p>{% endif %}
+{% endblock %}

@@ -22,7 +22,7 @@ from .views import by_code, count_rows
 
 PIECE_HEADINGS = (
     "کد قطعه", "نام قطعه", "دسته", "وزن خالص (گرم)", "وزن غیرطلا (گرم)", "روش اجرت",
-    "مقدار اجرت", "کد محل", "محل", "وضعیت", "نیاز به تکمیل",
+    "مقدار اجرت", "کد محل", "محل", "وضعیت", "نیاز به تکمیل", "نوع کالا", "صفر یا کارکرده",
 )
 
 
@@ -71,7 +71,7 @@ def piece_rows(pieces):
         (piece.code, piece.name, piece.category.name, piece.net_weight, piece.non_gold_weight,
          piece.get_fee_method_display(), piece.fee_amount, piece.location.code if piece.location else "",
          piece.location.name if piece.location else "", "موجود" if piece.available else "فروخته شده",
-         "، ".join(piece.missing))
+         "، ".join(piece.missing), piece.get_kind_display(), "کارکرده" if piece.used else "صفر")
         for piece in pieces
     )
 

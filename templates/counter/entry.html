@@ -1,0 +1,62 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}{{ title }} | کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div><a class="back" href="{% url 'accounting:dashboard' %}">پیشخوان حسابداری</a><h1>{{ title }}</h1></div></div>
+<form method="post" class="counter-entry" data-counter-entry data-direction="{{ direction }}"
+      data-customer-url="{% url 'accounting:club-lookup' %}" data-search-url="{% url 'accounting:piece-search' %}" novalidate>
+  {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}{{ rows.management_form }}
+  <div class="counter-main stack">
+    {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <section class="panel simple-panel stack">
+      <h2>مشتری</h2>
+      <div class="counter-fields">
+        {% include 'counter/field.html' with field=form.mobile %}
+        {% include 'counter/field.html' with field=form.full_name %}
+        {% include 'counter/field.html' with field=form.national_id %}
+        {% include 'counter/field.html' with field=form.birthday %}
+      </div>
+      <p data-customer-message class="muted" role="status" hidden></p>
+      <button type="button" class="button secondary" data-use-customer hidden>استفاده از مشخصات پرونده</button>
+    </section>
+    <section class="panel simple-panel stack">
+      <h2>قطعه‌ها</h2>
+      {% if sale %}
+      <div class="stack counter-search">
+        <label for="counter-piece-search">جست‌وجوی کد، نام یا نام مستعار</label>
+        <div class="search-row"><input id="counter-piece-search" data-piece-search autocomplete="off" dir="auto">
+          <button type="button" class="button secondary" data-search-button>جست‌وجو</button>
+          {% include 'shop/scanbutton.html' with target="counter-piece-search" %}
+        </div>
+        <div data-piece-results aria-label="نتایج جست‌وجوی قطعه"></div>
+        <p data-piece-feedback role="status" class="muted" hidden></p>
+      </div>
+      {% elif not has_locations %}<p class="notice">برای ورود قطعه به موجودی، ابتدا <a href="{% url 'location-create' %}">محل نگهداری</a> بسازید.</p>{% endif %}
+      {{ rows.non_form_errors }}
+      <div data-counter-rows class="stack">{% for row in rows %}{% include 'counter/edit_line.html' %}{% endfor %}</div>
+      {% if not sale %}<div><button type="button" class="button secondary" data-add-line>افزودن ردیف</button></div>{% endif %}
+      <template data-empty-line>{% include 'counter/edit_line.html' with row=rows.empty_form %}</template>
+      {{ selected_pieces|json_script:"counter-selected" }}
+    </section>
+    <section class="panel simple-panel stack">
+      <h2>تاریخ و شرح</h2>
+      <div class="counter-fields">{% include 'counter/field.html' with field=form.traded_date %}{% include 'counter/field.html' with field=form.traded_time %}</div>
+      {% include 'counter/field.html' with field=form.description %}
+    </section>
+  </div>
+  <aside class="counter-side stack">
+    <section class="panel simple-panel stack">
+      <h2>مبلغ معامله</h2>
+      {% include 'counter/field.html' with field=form.gram_rate %}
+      {% include 'counter/field.html' with field=form.adjustment %}
+    </section>
+    <fieldset class="panel simple-panel stack counter-panel">
+      <legend>وضعیت پنل آب‌شده</legend>
+      {{ form.panel.errors }}{{ form.panel }}
+    </fieldset>
+    <div class="panel simple-panel counter-commit">
+      <div><span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span><strong data-preview-amount>پس از تکمیل سند</strong><small data-preview-profit hidden></small></div>
+      <button type="submit" class="button primary" name="operation" value="review">بازبینی سند</button>
+    </div>
+  </aside>
+</form>
+{% endblock %}

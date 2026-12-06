@@ -75,7 +75,7 @@ DEMO_MODE = os.environ.get("GANJINEH_DEMO") == "1"
 DEMO_DB_NAME = "ganjineh_demo"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "inventory"
+LOGIN_REDIRECT_URL = "sections"
 LOGOUT_REDIRECT_URL = "login"
 
 if os.environ.get("BEHIND_HTTPS_PROXY") == "1":

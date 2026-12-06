@@ -178,3 +178,7 @@ class Evidence(models.Model):
 class CodeCounter(models.Model):
     year = models.PositiveSmallIntegerField(primary_key=True)
     next_number = models.PositiveBigIntegerField(default=1)
+
+
+# Register the counter models alongside the historical ledger.
+from .documents import Document, DocumentLine, DocumentReversal, PanelEvent  # noqa: E402,F401

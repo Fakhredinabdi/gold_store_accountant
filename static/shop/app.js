@@ -151,3 +151,17 @@ if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
     banner.addEventListener("pointerleave", () => banner.style.removeProperty("--reflection"));
   }
 }
+
+const pieceKind = document.getElementById("id_kind");
+const feeMethod = document.getElementById("id_fee_method");
+if (pieceKind && feeMethod) {
+  function syncFeeMethod() {
+    const coin = pieceKind.value === "coin";
+    if (coin) feeMethod.value = "fixed";
+    for (const option of feeMethod.options) {
+      option.disabled = coin && option.value !== "fixed";
+    }
+  }
+  pieceKind.addEventListener("change", syncFeeMethod);
+  syncFeeMethod();
+}

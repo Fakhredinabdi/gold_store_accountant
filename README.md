@@ -16,7 +16,7 @@ Ganjineh is a Persian, right-to-left inventory, sales, and accounting app for a 
    docker compose up -d --wait
    ```
 
-4. Open the shop HTTPS address after trusting the local certificate. The manager's first screen offers **ساخت اولین دسته**. Add individual accounts under **حسابداری → تنظیمات**. The account owner can assign inventory roles under **تاریخچهٔ تغییرات → نقش‌های فروشگاه**.
+4. Open the shop HTTPS address after trusting the local certificate. After signing in, choose **موجودی** and use **ساخت اولین دسته** from the inventory screen. Add individual accounts under **حسابداری → تنظیمات**. The account owner can assign inventory roles under **تاریخچهٔ تغییرات → نقش‌های فروشگاه**.
 
 On Linux hosts where Docker bridge port publishing is filtered, set `COMPOSE_FILE=compose.yaml:deploy/compose.host-network.yaml` in `.env`. The proxy then listens on `BIND_ADDRESS` and reaches Gunicorn through a shared Unix socket.
 The live stack starts with empty categories, pieces, locations and customers. Database, photo and certificate data live in separate Docker volumes. The first image build needs internet access to fetch dependencies. Staff use the LAN for checkout, QR scanning and exports after installation.
@@ -43,7 +43,7 @@ Visit the shop address and confirm the browser opens it without a certificate wa
 
 - On **موجودی**, search by code or name. Entering or scanning an exact code opens the piece or location. Filter by category, location, sale status or **نیاز به تکمیل**, then use **خروجی اکسل** to export all matching rows. Use **اکسل و عکس‌ها (ZIP)** on inventory, search results or an individual location to save that workbook with labeled JPEGs such as `photos/NimS0012.jpeg`. Use **دانلود گروهی عکس** to download photos for every matching result as a ZIP, with a choice of raw or labeled JPEGs. The workbook still lists pieces awaiting a photo. If a previously uploaded original is unavailable, the ZIP lists the affected codes in `photo-errors.txt`.
 - For **مانکن‌ها و گاوصندوق‌ها**, open a location to see its pieces and display groups, print QR labels or start a count. Scan, type or mark the photographed piece as seen. Reopening a count resumes the snapshot. Close it to save the dated discrepancy report.
-- In **ثبت فروش**, scan or enter a piece. Add any linked pieces that the buyer is taking. Complete missing weights and fees, enter the 18k gram rate, review the estimate, enter the agreed total and confirm the buyer. The receipt uses Tehran time and the sales details saved at confirmation.
+- In **فروش به مشتری**, select pieces by code, name, alias or scan. Enter the sale weight for gold and the fixed selling fee for coins. Complete missing purchase details in inventory and return to the saved draft. Enter the gram rate, apply any document discount and review the final amount before confirming.
 - Managers can register and edit stock, manage locations and linked pieces, record stocktakes, and perform sales with the applicable accounting permissions. Standard accounts can view the inventory. The manager’s history panel reads the append-only `logs` schema. PostgreSQL records inventory edits and their history in the same transaction, and database backups include the history.
 
 ## Separate repeatable demo
@@ -62,23 +62,17 @@ docker compose --env-file .deploy/demo-default.env --project-name ganjineh-demo-
 ```
 
 1. Search `sabzjack01l` or `SabzjackL01`. The left mannequin shows `NimS0012` and `zj0003` together. Explore the right mannequin and `Safe01` under locations.
-2. Start a sale and add only `NimS0012`. Use **عرفان عبدی**, synthetic national ID `0001234567`, time `11:20`, gram rate `8000000` and agreed amount `20500000`. The estimate is `20640000`.
+2. Start a sale and add `NimS0012`. Use **عرفان عبدی**, synthetic mobile `09123456789`, gram rate `8000000`, sale weight `2.600` and a discount of `300000` toman. The amount due is `20500000` toman.
 3. Reopen the left mannequin, start a count and scan `zj0003` twice. The chain remains in stock and the count records one observation. Search `nims۰۰۱۲` to open the sold piece and its receipt.
 4. In a fresh demo instance, add both linked pieces and confirm a two-line sale. Start another instance with a new name and unused port to repeat either scenario.
 
 ## Accounting
 
-### شروع روز اول
+از «انتخاب بخش» وارد «حسابداری» شوید. خرید و فروش با نرخ دستی هر گرم، مشتری و یک یا چند ردیف ثبت می‌شوند. برای مشتری جدید، نام و موبایل را وارد کنید. شمارهٔ یک مشتری قبلی، مشخصات او را از باشگاه بازیابی می‌کند.
 
-۱. از «حسابداری» وارد «ثبت موجودی اول دوره» شوید. وزن کل طلای فیزیکی و آب‌شده را پیش از اولین معامله، همراه با قیمت هر گرم وارد کنید. اگر چند روز قبل را هم وارد می‌کنید، تاریخ شروع و موجودی ابتدای همان روز را بنویسید. مدیر تا پایان روز بعد از راه‌اندازی برای ورود اولیه فرصت دارد و می‌تواند در تنظیمات زودتر آن را تمام کند.
+برای خرید، «ورود به موجودی» با انتخاب دسته و محل یک قطعهٔ کارکرده و کد آن را همراه سند ثبت می‌کند. این گزینه را برای خرید ذوبی خاموش کنید. مبلغ قطعی دریافت یا پرداخت در بازبینی و رسید مشخص است. نرخ ثبت، سود و وضعیت پنل در جزئیات داخلی دیده می‌شوند.
 
-۲. در «ثبت معامله»، خرید از مشتری یا فروش به مشتری را انتخاب کنید. نام و تلفن، وزن طلا، مبلغ واقعی توافق به تومان و وزن خرید یا فروش انجام‌شده در اپ آب‌شده را وارد کنید. عکس جنس و فاکتور را انتخاب کنید. فقط پس از جابه‌جایی پول، تیک تسویه را بزنید. مشتریان و معامله‌های این دفتر مستقل از انبار هستند.
-
-۳. برای پرداخت یا دریافت بعدی از «در انتظار تسویه» روی «ثبت تسویه» بزنید. این دکمه جابه‌جایی واقعی پول را ثبت می‌کند. سود خرید برابر وزن دریافتی منهای وزن فروخته‌شده در اپ است. سود فروش برابر وزن خریده‌شده در اپ منهای وزن تحویلی است. هر گرم هزار سوت است.
-
-۴. «دفتر طلا» سود امروز و دارایی را نشان می‌دهد. با «ثبت قیمت هر گرم» ارزش تومانی را به‌روز کنید. در «معامله‌ها» بازه را انتخاب و «دریافت اکسل» را بزنید. کد هر معامله در اکسل، صفحهٔ عکس‌ها و تاریخچه را باز می‌کند.
-
-هر روز در پایان فردای آن روز به وقت تهران بسته می‌شود. برای اشتباه، مدیر از صفحهٔ همان معامله «ثبت معکوس معامله» را می‌زند. این سند در تاریخ ثبت خود، اثر طلا، سود و ثبت‌های تسویه را خنثی می‌کند. اصل و دلیل اصلاح باقی می‌مانند. برای ثبت درست، معاملهٔ تازه‌ای وارد کنید.
+اگر عملیات پنل آب‌شده انجام نشد، گزینهٔ انتظار را انتخاب کنید. از لاگ، معامله را باز کنید و برای اجرای بعدی فقط نرخ اجرا را وارد کنید. اگر تصمیم گرفتید وارد پنل نکنید، همان گزینه را ثبت کنید. اگر سند باید برگشت بخورد، مدیر دلیل را در «ثبت سند معکوس» ثبت می‌کند. برای برگشت فروش، محل بازگشت لازم است. لاگ دفتر قدیمی و رسیدهای تاریخی از مسیر بایگانی قابل مشاهده‌اند.
 
 ## Backup and restore
 
@@ -113,7 +107,8 @@ python -m pip install -r requirements.txt playwright
 python -m playwright install chromium
 python demo/browser_check.py https://localhost:8443 --screenshots docs/screenshots
 python demo/browser_check.py https://localhost:8444 --both
-python demo/accounting_browser_check.py https://localhost:8455
+# Supply eight unused gold piece codes in the isolated demo.
+python demo/counter_browser_check.py https://localhost:8467 <eight-piece-codes> --screenshots .deploy/counter-screens
 ```
 
 [Empty live installation](docs/screenshots/live-first-run.png) · [Desktop inventory](docs/screenshots/desktop-inventory.png) · [Desktop mannequin](docs/screenshots/desktop-mannequin.png) · [Mobile checkout](docs/screenshots/mobile-checkout.png) · [Mobile receipt](docs/screenshots/mobile-receipt.png) · [Mobile stocktake](docs/screenshots/mobile-stocktake.png)

@@ -1,0 +1,30 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}بازبینی سند | کمند{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div><a class="back" href="{{ back }}">بازگشت به فرم</a><h1>بازبینی {% if sale %}فروش{% else %}خرید{% endif %}</h1></div></div>
+<div class="counter-entry">
+  <div class="counter-main stack">
+    <section class="panel simple-panel stack"><h2>{{ price.customer.full_name }}</h2>
+      <p><bdi>{{ price.customer.mobile_key|fa }}</bdi> · {{ data.traded_at|jalali }} · {{ data.traded_at|minute }}</p>
+      {% if data.description %}<p>{{ data.description }}</p>{% endif %}
+    </section>
+    <section class="panel simple-panel stack"><h2>قطعه‌ها</h2>{% include 'counter/read_lines.html' with internal=True %}</section>
+  </div>
+  <aside class="counter-side stack">
+    <section class="panel simple-panel stack"><h2>خلاصهٔ سند</h2>
+      <dl class="facts">
+        <div><dt>نرخ هر گرم</dt><dd>{{ price.rate|toman }} تومان</dd></div>
+        <div><dt>جمع ردیف‌ها</dt><dd>{{ price.subtotal|counter_toman }} تومان</dd></div>
+        <div><dt>{% if sale %}تخفیف{% else %}اضافه‌پرداخت{% endif %}</dt><dd>{{ data.adjustment|toman }} تومان</dd></div>
+        <div><dt>نتیجهٔ اولیه</dt><dd>{{ price.profit|profit_label }} · {{ price.grams|weight }} گرم</dd></div>
+        <div><dt>پنل آب‌شده</dt><dd>{{ panel_label }}</dd></div>
+      </dl>
+    </section>
+    <form method="post" class="panel simple-panel counter-commit">
+      {% csrf_token %}
+      <div><span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span><strong>{{ price.amount|toman }} تومان</strong></div>
+      <button class="button primary" type="submit">تأیید و ثبت {% if sale %}فروش{% else %}خرید{% endif %}</button>
+    </form>
+  </aside>
+</div>
+{% endblock %}
