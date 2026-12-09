@@ -6,9 +6,10 @@
   {% elif previous %}<a class="back" href="{% url 'accounting:document' previous.pk %}">جزئیات سند</a>
   {% else %}<a class="back" href="{% url 'accounting:dashboard' %}">پیشخوان حسابداری</a>{% endif %}
   <h1>{{ title }}</h1></div></div>
-<form method="post" class="counter-entry" data-counter-entry data-direction="{{ direction }}"
+<form method="post" id="counter-entry-form" class="counter-entry" data-counter-entry data-direction="{{ direction }}"
       data-customer-url="{% url 'accounting:club-lookup' %}" data-search-url="{% url 'accounting:piece-search' %}" novalidate>
   {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}{{ rows.management_form }}
+  {% if sale %}<button type="submit" hidden>بازبینی سند</button>{% endif %}
   {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
   <div class="counter-main stack">
     {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
@@ -29,7 +30,7 @@
       <div class="actions">
         <button type="button" class="button secondary" data-add-line="gold">افزودن طلا</button>
         <button type="button" class="button secondary" data-add-line="coin">افزودن سکه</button>
-        {% if sale %}<button type="button" class="button primary" data-open-piece-picker>انتخاب قطعه از موجودی</button>{% endif %}
+        {% if sale %}<button type="submit" name="operation" value="pick" class="button primary" data-open-piece-picker>انتخاب قطعه از موجودی</button>{% endif %}
       </div>
       {% if sale %}
       <div class="stack counter-search">
@@ -80,6 +81,7 @@
   </header>
   <div class="piece-picker-scroll">
     <p data-picker-message role="status" hidden></p>
+    <button type="submit" name="operation" value="pick" form="counter-entry-form" class="button secondary" data-picker-fallback hidden>انتخاب در صفحهٔ جداگانه</button>
     <div data-picker-results></div>
   </div>
 </dialog>

@@ -11,7 +11,7 @@
     {% endif %}
     <div class="piece-card-info">
       <div class="piece-card-heading">
-      <h3 class="piece-card-title">{% if picker %}<button type="button" class="piece-link picker-piece-title" data-picker-piece>{{ name }}</button>{% else %}<a class="piece-link" href="{% url 'piece' piece.code %}">{{ name }}</a>{% endif %}</h3>
+      <h3 class="piece-card-title">{% if picker %}<button class="piece-link picker-piece-title"{% if picker_page %} type="submit" form="picker-selection-form" name="code" value="{{ piece.code }}"{% else %} type="button" data-picker-piece{% endif %}>{{ name }}</button>{% else %}<a class="piece-link" href="{% url 'piece' piece.code %}">{{ name }}</a>{% endif %}</h3>
       <div class="piece-card-identity"><bdi class="code">{{ piece.code }}</bdi><span class="badge piece-kind kind-{{ piece.kind }}">{{ piece.get_kind_display }}</span>
         <span class="piece-status badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته‌شده{% endif %}</span>
       </div>
@@ -27,8 +27,8 @@
       {% endif %}
       {% if piece.missing %}<span class="badge gold">نیاز به تکمیل</span>{% endif %}
       <p class="edited">ویرایش · <bdi>{{ piece.last_edit|jalali }} · {{ piece.last_edit|minute }}</bdi></p>
-      {% if picker %}<button type="button" class="button primary picker-piece-action" data-picker-piece>انتخاب قطعه</button>{% endif %}
-      {% if bulk_coin and piece.available %}<label class="check coin-bulk-check"><input type="checkbox" name="pieces" value="{{ piece.pk }}" form="coin-removal-form" data-coin-checkbox> انتخاب <bdi class="sr-only">{{ piece.code }}</bdi></label>{% endif %}
+      {% if picker %}<button class="button primary picker-piece-action"{% if picker_page %} type="submit" form="picker-selection-form" name="code" value="{{ piece.code }}"{% else %} type="button" data-picker-piece{% endif %}>انتخاب قطعه</button>{% endif %}
+      {% if bulk_remove and piece.available %}<label class="check inventory-bulk-check"><input type="checkbox" name="pieces" value="{{ piece.pk }}" form="inventory-removal-form" data-removal-checkbox> انتخاب <bdi class="sr-only">{{ piece.code }}</bdi></label>{% endif %}
       </div>
     </div>
     {% endwith %}

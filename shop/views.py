@@ -159,10 +159,7 @@ def inventory_context(request, *, picker=False):
         params["status"] = "available"
     results = inventory_queryset(params)
     controls = inventory_controls(request, picker=picker)
-    bulk_coin = (
-        not picker and params.get("kind") == Piece.Kind.COIN and params.get("status") != "sold"
-        and not controls["weight_error"] and manager(request.user)
-    )
+    bulk_remove = not picker and params.get("status") != "sold" and manager(request.user)
     return {
         "categories": Category.objects.all(),
         "places": Location.objects.all(),
@@ -171,7 +168,7 @@ def inventory_context(request, *, picker=False):
         **controls,
         "term": request.GET.get("q", "").strip()[:100],
         "picker": picker,
-        "bulk_coin": bulk_coin,
+        "bulk_remove": bulk_remove,
         "export_query": request.GET.urlencode(),
     }
 
@@ -303,12 +300,12 @@ def intake_batch(request, request_key):
     pieces = list(batch.pieces.select_related("location", "category").order_by("pk"))
     return render(request, "shop/intake_batch.html", {
         "batch": batch, "pieces": pieces, "first": pieces[0] if pieces else None,
-        "removable_coins": any(piece.kind == Piece.Kind.COIN and piece.available for piece in pieces),
+        "removable_pieces": any(piece.available for piece in pieces),
     })
 
 
-def coin_removal_rows(filters, piece_ids=None, intake=None):
-    rows = inventory_queryset({**filters, "status": "available", "kind": Piece.Kind.COIN})
+def removal_rows(filters, piece_ids=None, intake=None):
+    rows = inventory_queryset({**filters, "status": "available"})
     if filters.get("status") == "sold" or inventory_weights(filters)[1]:
         return rows.none()
     if piece_ids is not None:
@@ -326,16 +323,16 @@ def removal_fingerprint(rows):
 
 @manager_required
 @require_POST
-def coin_remove(request):
+def bulk_remove(request, coin_only=False):
     if token := request.POST.get("confirm"):
         try:
             data = signing.loads(token, salt=REMOVAL_SALT, max_age=900)
         except signing.BadSignature:
             messages.error(request, "مهلت تأیید حذف تمام شده است. دوباره قطعه‌ها را انتخاب کنید.")
-            return redirect(reverse("inventory") + "?kind=coin")
+            return redirect("open-inventory")
         if data["user"] != request.user.pk:
             raise PermissionDenied
-        rows = coin_removal_rows(data["filters"], data["ids"], data["intake"])
+        rows = removal_rows(data["filters"], data["ids"], data["intake"])
         try:
             with transaction.atomic():
                 services.lock_inventory()
@@ -345,13 +342,16 @@ def coin_remove(request):
         except ValidationError as error:
             messages.error(request, error.messages[0])
             return redirect(data["back"])
-        messages.success(request, "سکه‌ها از موجودی حذف شدند. از همین صفحه می‌توانید آن‌ها را بازیابی کنید.")
+        request.session["clear_inventory_selection"] = True
+        messages.success(request, "قطعه‌ها از موجودی حذف شدند. از همین صفحه می‌توانید آن‌ها را بازیابی کنید.")
         return redirect("inventory-removal", pk=batch.pk)
 
     filters = {name: request.GET[name] for name in (*INVENTORY_FILTERS, "q") if name in request.GET}
-    filters["kind"] = Piece.Kind.COIN
+    if coin_only:
+        filters["kind"] = Piece.Kind.COIN
     intake = None
     piece_ids = None
+    request.session["inventory_open"] = True
     back = reverse("inventory") + "?" + urlencode(filters)
     mode = request.POST.get("mode")
     if mode == "intake":
@@ -361,25 +361,28 @@ def coin_remove(request):
             raise Http404
         get_object_or_404(IntakeBatch, request_key=intake)
         back = reverse("intake-batch", args=[intake])
-        filters = {"kind": Piece.Kind.COIN}
+        filters = {"kind": Piece.Kind.COIN} if coin_only else {}
     elif mode == "selected":
-        piece_ids = list(dict.fromkeys(filter(None, map(numeric_id, request.POST.getlist("pieces")))))[:24]
+        selected = request.POST.get("selected_ids")
+        requested = selected.split(",") if selected else request.POST.getlist("pieces")
+        piece_ids = list(dict.fromkeys(filter(None, map(numeric_id, requested))))
+        filters = {"kind": Piece.Kind.COIN} if coin_only else {}
         if not piece_ids:
-            messages.error(request, "حداقل یک سکه را انتخاب کنید.")
+            messages.error(request, "حداقل یک قطعه را انتخاب کنید.")
             return redirect(back)
     elif mode != "all":
         raise Http404
 
-    rows = coin_removal_rows(filters, piece_ids, intake)
+    rows = removal_rows(filters, piece_ids, intake)
     count, fingerprint = removal_fingerprint(rows)
     if not count or (piece_ids is not None and count != len(piece_ids)):
-        messages.error(request, "سکه‌های انتخاب‌شده دیگر در موجودی قابل حذف نیستند.")
+        messages.error(request, "قطعه‌های انتخاب‌شده دیگر در موجودی قابل حذف نیستند.")
         return redirect(back)
     token = signing.dumps({
         "user": request.user.pk, "filters": filters, "ids": piece_ids, "intake": intake,
         "fingerprint": fingerprint, "back": back,
     }, salt=REMOVAL_SALT, compress=True)
-    return render(request, "shop/coin_remove.html", {
+    return render(request, "shop/bulk_remove.html", {
         "count": count, "pieces": rows[:24], "token": token, "back": back,
     })
 
@@ -399,6 +402,7 @@ def inventory_removal(request, pk):
     return render(request, "shop/inventory_removal.html", {
         "batch": batch, "page": page_for(request, movements), "count": movements.count(),
         "pending": services.pending_removal(batch).count(),
+        "clear_selection": request.session.pop("clear_inventory_selection", False),
     })
 
 

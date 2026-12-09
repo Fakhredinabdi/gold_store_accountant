@@ -1,0 +1,17 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}تأیید حذف قطعه‌ها | کمند{% endblock %}
+{% block content %}
+<div class="heading"><h1>تأیید حذف {{ count|fa }} قطعه</h1></div>
+<section class="panel simple-panel stack">
+  <p>این قطعه‌ها از موجودی خارج می‌شوند. می‌توانید این عملیات را از تاریخچه بازیابی کنید.</p>
+  {% if count > 24 %}<h2>۲۴ قطعهٔ اول از {{ count|fa }} قطعه</h2>{% endif %}
+  <ul>
+    {% for piece in pieces %}<li>{{ piece.name|default:piece.category.name }} · <bdi class="code">{{ piece.code }}</bdi></li>{% endfor %}
+  </ul>
+  <form method="post" action="{% url 'bulk-remove' %}" class="actions">
+    {% csrf_token %}<input type="hidden" name="confirm" value="{{ token }}">
+    <button class="button danger">تأیید حذف {{ count|fa }} قطعه</button>
+    <a class="button secondary" href="{{ back }}">انصراف</a>
+  </form>
+</section>
+{% endblock %}

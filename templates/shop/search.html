@@ -12,7 +12,7 @@
     {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
     {% include 'shop/piece_exports.html' with photo_downloads=True %}
   </div>
-  {% if bulk_coin %}{% include 'shop/coin_remove_controls.html' %}{% endif %}
+  {% if bulk_remove %}{% include 'shop/bulk_remove_controls.html' %}{% endif %}
   {% include 'shop/piece_table.html' with pieces=page.object_list %}
   {% include 'shop/pagination.html' %}
 </section>

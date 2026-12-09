@@ -212,7 +212,7 @@
 }
 .piece-picker-heading h2 { margin: 0; font-size: 1.15rem; }
 .piece-picker-scroll { max-height: 75dvh; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; }
-.piece-picker .picker-piece-title { padding: 0; border: 0; background: transparent; color: inherit; text-align: start; }
+.picker-piece-title { padding: 0; border: 0; background: transparent; color: inherit; text-align: start; }
 .picker-piece-action { justify-self: start; margin-block-start: 4px; }
 .piece-picker .inventory-controls { margin-block-start: 8px; }
 @media (max-width: 600px) {

@@ -1,0 +1,12 @@
+<details class="inventory-bulk" data-inventory-bulk="{{ user.pk }}">
+  <summary class="button secondary">انتخاب و حذف گروهی قطعه‌ها</summary>
+  <form method="post" action="{% url 'bulk-remove' %}?{{ export_query }}" id="inventory-removal-form" class="actions">
+    {% csrf_token %}
+    <input type="hidden" name="selected_ids" value="">
+    <button type="button" class="button secondary" data-select-removal-page hidden>انتخاب همهٔ قطعه‌های موجود این صفحه</button>
+    <span data-removal-count role="status" hidden></span>
+    <button type="button" class="button quiet" data-clear-removal hidden>پاک کردن انتخاب‌ها</button>
+    <button class="button danger-outline" name="mode" value="selected">حذف انتخاب‌شده‌ها</button>
+    {% if page.object_list and not weight_error %}<button class="button danger-outline" name="mode" value="all">حذف همهٔ قطعه‌های موجود در نتایج فیلتر</button>{% endif %}
+  </form>
+</details>

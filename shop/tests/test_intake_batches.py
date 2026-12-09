@@ -212,3 +212,52 @@ class IntakeBatchTests(Fixture, TestCase):
         self.assertEqual(jalali_birthday(BirthdayField().clean("۱۲/۳۰")), "12/30")
         with self.assertRaises(ValidationError):
             BirthdayField().clean("۰۷/۳۱")
+
+    def test_sale_picker_page_keeps_unfinished_entry_and_prevents_duplicates(self):
+        coin = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED, net_weight=Decimal(".040"))
+        gold = self.piece()
+        draft = uuid.uuid4()
+        picker_url = reverse("accounting:piece-picker-page", args=[draft])
+        sale_url = reverse("accounting:entry", args=["sale"])
+        back = f"{sale_url}?draft={draft}"
+        payload = {
+            "operation": "pick", "request_key": draft, "full_name": "مشتری موقت", "description": "شرح موقت",
+            "rows-TOTAL_FORMS": 1, "rows-INITIAL_FORMS": 0, "rows-0-kind": "gold", "rows-0-code": "",
+        }
+        self.assertRedirects(self.client.post(sale_url, payload), picker_url)
+        self.assertContains(self.client.get(picker_url, {"kind": "coin", "weight_sot": "۴۰"}), coin.code)
+        self.assertRedirects(self.client.post(f"{picker_url}?kind=coin", {"code": coin.code}), back)
+        entry = self.client.get(back)
+        self.assertEqual(entry.context["form"]["full_name"].value(), payload["full_name"])
+        self.assertEqual(entry.context["form"]["description"].value(), payload["description"])
+        self.assertEqual(entry.context["rows"][0]["kind"].value(), Piece.Kind.COIN)
+        self.assertEqual(entry.context["rows"][0]["code"].value(), coin.code)
+        self.assertContains(self.client.post(picker_url, {"code": coin.code}), "این قطعه قبلاً انتخاب شده است.")
+        self.assertRedirects(self.client.post(picker_url, {"code": gold.code}), back)
+        self.assertEqual([row["code"].value() for row in self.client.get(back).context["rows"]], [coin.code, gold.code])
+        self.assertFalse(Document.objects.exists())
+
+    def test_bulk_removal_can_select_more_than_one_page_across_types(self):
+        _, gold = services.register_pieces(Piece(category=self.category, location=self.left), self.manager, quantity=26)
+        coin = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED)
+        sold = self.piece()
+        Piece.objects.filter(pk=sold.pk).update(available=False)
+        url = reverse("bulk-remove")
+        for kind in ("gold", "coin", ""):
+            response = self.client.get(reverse("inventory"), {"kind": kind})
+            self.assertContains(response, "انتخاب و حذف گروهی قطعه‌ها")
+        selected = [*gold, coin]
+        selected_ids = ",".join(str(piece.pk) for piece in selected)
+        preview = self.client.post(f"{url}?kind=gold", {"mode": "selected", "selected_ids": selected_ids})
+        self.assertEqual(preview.context["count"], 27)
+        self.assertEqual(self.client.post(url, {
+            "mode": "selected", "selected_ids": f"{selected_ids},{sold.pk}",
+        }).status_code, 302)
+        self.assertFalse(RemovalBatch.objects.exists())
+        response = self.client.post(url, {"confirm": preview.context["token"]})
+        batch = RemovalBatch.objects.get()
+        batch_url = reverse("inventory-removal", args=[batch.pk])
+        self.assertRedirects(response, batch_url)
+        self.assertEqual(list(Piece.objects.all()), [sold])
+        self.assertRedirects(self.client.post(batch_url), batch_url)
+        self.assertEqual(Piece.objects.count(), 28)

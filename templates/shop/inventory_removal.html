@@ -1,11 +1,11 @@
 {% extends 'shop/base.html' %}{% load shop_ui %}
 {% block title %}جزئیات حذف قطعه‌ها | کمند{% endblock %}
 {% block content %}
-<div class="heading">
+<div class="heading"{% if clear_selection %} data-clear-removal-selection="{{ user.pk }}"{% endif %}>
   <div><a class="back" href="{% url 'inventory-history' %}">تاریخچهٔ تغییرات</a><h1>حذف {{ count|fa }} قطعه</h1>
     <p>{{ batch.actor.get_full_name|default:batch.actor.username }} · <bdi>{{ batch.created_at|jalali }} · {{ batch.created_at|minute }}</bdi></p>
   </div>
-  <a class="button secondary" href="{% url 'inventory' %}?kind=coin">موجودی سکه‌ها</a>
+  <a class="button secondary" href="{% url 'open-inventory' %}">موجودی</a>
 </div>
 <section class="panel simple-panel stack">
   {% if pending %}

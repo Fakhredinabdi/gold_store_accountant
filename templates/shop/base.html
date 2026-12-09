@@ -6,13 +6,13 @@
   <meta name="color-scheme" content="light">
   <title>{% block title %}کمند{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'shop/app.css' %}">
-  <link rel="stylesheet" href="{% static 'shop/kamand.css' %}?v=inventory-rows-2">
+  <link rel="stylesheet" href="{% static 'shop/kamand.css' %}?v=bulk-remove-2">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'vendor/jsQR.js' %}" defer></script>
   <script src="{% static 'shop/app.js' %}" defer></script>
   <script src="{% static 'shop/photo-viewer.js' %}" defer></script>
   <script src="{% static 'shop/review.js' %}" defer></script>
-  <script src="{% static 'shop/filters.js' %}" defer></script>
+  <script src="{% static 'shop/filters.js' %}?v=bulk-remove-2" defer></script>
   <script src="{% static 'shop/jalali.js' %}" defer></script>
   {% block scripts %}{% endblock %}
 </head>

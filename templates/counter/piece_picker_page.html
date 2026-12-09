@@ -1,0 +1,7 @@
+{% extends 'counter/base.html' %}
+{% block title %}انتخاب قطعه از موجودی | کمند{% endblock %}
+{% block content %}
+<div class="heading"><h1>انتخاب قطعه از موجودی</h1><a class="button secondary" href="{{ back }}">بازگشت به فرم فروش</a></div>
+<form method="post" id="picker-selection-form">{% csrf_token %}</form>
+{% include 'counter/piece_picker.html' %}
+{% endblock %}

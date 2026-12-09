@@ -730,9 +730,10 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
   .piece-rows .photo-empty span { font-size: .65rem; }
 }
 
-.coin-bulk { margin-block: 0 12px; }
-.coin-bulk summary { list-style: none; }
-.coin-bulk summary::-webkit-details-marker { display: none; }
-.coin-bulk form { margin-block-start: 8px; }
-.coin-bulk-check { color: var(--green); margin-block-start: 8px; min-height: 36px; }
-section:not(:has(> .coin-bulk[open])) > .piece-gallery .coin-bulk-check { display: none; }
+.inventory-bulk { margin-block: 0 12px; }
+.inventory-bulk summary { list-style: none; }
+.inventory-bulk summary::-webkit-details-marker { display: none; }
+.inventory-bulk form { margin-block-start: 8px; }
+.inventory-bulk-check { color: var(--green); margin-block-start: 8px; min-height: 36px; }
+section:not(:has(> .inventory-bulk[open])) > .piece-gallery .inventory-bulk-check { display: none; }
+[data-removal-count] { color: var(--green); font-weight: 750; }

@@ -5,7 +5,7 @@
   {% if row_view %}<input type="hidden" name="view" value="rows">{% endif %}
   <nav class="inventory-kind-switch" aria-label="نوع کالا">
     {% for value, label, query, selected in kind_options %}
-      <a class="button kind-{{ value|default:'all' }}" data-filter-link data-kind-filter href="?{{ query }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
+      <a class="button kind-{{ value|default:'all' }}"{% if not picker_page %} data-filter-link data-kind-filter{% endif %} href="?{{ query }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
   <nav class="inventory-view-switch"{% if not picker %} id="inventory-layout"{% endif %} aria-label="نمای موجودی">
@@ -19,6 +19,7 @@
         {% for value, label in sort_options %}<option value="{{ value }}"{% if selected_sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
       </select>
     </label>
+    {% if picker_page %}<button class="button secondary" type="submit">اعمال ترتیب</button>{% endif %}
   </div>
   <details class="filter-drawer"{% if weight_error %} open{% endif %}>
     <summary class="button secondary">فیلترها{% if filter_chips %} <span class="filter-count">{{ filter_chips|length|fa }}</span>{% endif %}</summary>

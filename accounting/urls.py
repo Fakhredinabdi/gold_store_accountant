@@ -19,6 +19,7 @@ urlpatterns = [
     path("reports/", counter_report_views.report, name="reports"),
     path("pieces/search/", counter_views.piece_search, name="piece-search"),
     path("pieces/select/", counter_views.piece_picker, name="piece-picker"),
+    path("pieces/select/<uuid:draft_id>/", counter_views.piece_picker_page, name="piece-picker-page"),
     path("club/lookup/", counter_views.customer_lookup, name="club-lookup"),
     path("legacy/", views.dashboard, name="legacy-dashboard"),
     path("customers/lookup/", views.lookup, name="lookup"),

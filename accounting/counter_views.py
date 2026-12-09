@@ -167,6 +167,47 @@ def piece_picker(request):
 
 
 @never_cache
+@require_http_methods(["GET", "POST"])
+def piece_picker_page(request, draft_id):
+    _, raw = draft_query(request, draft_id)
+    if raw.get("direction") != SALE:
+        raise Http404
+    previous = get_object_or_404(Document, pk=raw["previous"], direction=SALE) if raw.get("previous") else None
+    if not (services.can_reverse(request.user) if previous else services.can_post(request.user, SALE)):
+        raise PermissionDenied
+    if previous and (hasattr(previous, "supersession") or hasattr(previous, "reversal")):
+        return redirect("accounting:document", pk=previous.pk)
+    back = draft_url(request, str(draft_id))
+    if request.method == "POST":
+        piece = Piece.objects.filter(code=request.POST.get("code", "")[:40], available=True).first()
+        rows = forms.SALE_LINES(raw, prefix="rows")
+        if not piece:
+            messages.error(request, "این قطعه دیگر در موجودی قابل انتخاب نیست.")
+        elif not rows.management_form.is_valid():
+            return redirect(back)
+        else:
+            active = [row for row in rows if not row.fields["DELETE"].clean(row["DELETE"].value())]
+            codes = {key(row["code"].value() or "") for row in active}
+            blank = next((row for row in active if not row["code"].value()), None)
+            if Code.objects.filter(pk__in=codes, piece=piece).exists():
+                messages.info(request, "این قطعه قبلاً انتخاب شده است.")
+            elif blank is None and (len(active) >= rows.max_num or len(rows) >= rows.absolute_max):
+                messages.error(request, "حداکثر ۴۰ قطعه در هر سند قابل ثبت است.")
+            else:
+                prefix = blank.prefix if blank else f"rows-{len(rows)}"
+                if blank is None:
+                    raw["rows-TOTAL_FORMS"] = str(len(rows) + 1)
+                raw[f"{prefix}-kind"] = piece.kind
+                raw[f"{prefix}-code"] = piece.code
+                store_draft(request, draft_id, raw.dict())
+                messages.success(request, "قطعه به فرم فروش اضافه شد.")
+                return redirect(back)
+    return render(request, "counter/piece_picker_page.html", {
+        **inventory_context(request, picker=True), "picker_page": True, "back": back,
+    })
+
+
+@never_cache
 @require_GET
 def customer_lookup(request):
     if not any(services.can_post(request.user, direction) for direction in Document.Direction.values):
@@ -281,6 +322,13 @@ def entry_form(request, direction, previous=None):
         return render_entry(request, direction, form, rows, previous)
 
     operation = request.POST.get("operation", "review")
+    if operation == "pick" and direction == SALE:
+        try:
+            draft_id = uuid.UUID(request.POST.get("request_key", ""))
+        except ValueError as error:
+            raise Http404 from error
+        store_draft(request, draft_id, draft_payload(request, direction, previous))
+        return redirect("accounting:piece-picker-page", draft_id=draft_id)
     if operation.startswith("piece:"):
         if direction != SALE or not manager(request.user):
             raise PermissionDenied

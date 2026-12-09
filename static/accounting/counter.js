@@ -61,11 +61,12 @@
     sync();
   }
 
-  function initPiecePicker(currentKind, choose, feedback) {
+  function initPiecePicker(choose, feedback) {
     const dialog = document.querySelector("[data-piece-picker]");
-    if (!dialog) return;
+    if (typeof dialog?.showModal !== "function") return;
     const results = dialog.querySelector("[data-picker-results]");
     const message = dialog.querySelector("[data-picker-message]");
+    const fallback = dialog.querySelector("[data-picker-fallback]");
     const scroll = dialog.querySelector(".piece-picker-scroll");
     const endpoint = new URL(dialog.dataset.pickerUrl, location.origin);
     let currentUrl = endpoint;
@@ -78,6 +79,7 @@
       pending = request;
       results.inert = true;
       results.setAttribute("aria-busy", "true");
+      fallback.hidden = true;
       say("در حال دریافت موجودی…");
       try {
         const response = await fetch(url, {signal: request.signal});
@@ -94,7 +96,10 @@
         scroll.scrollTop = 0;
         if (focus?.name) results.querySelector(`[name="${CSS.escape(focus.name)}"]:not([type=hidden])`)?.focus();
       } catch (error) {
-        if (!request.signal.aborted) say("موجودی بارگذاری نشد. دوباره تلاش کنید.");
+        if (!request.signal.aborted) {
+          say("موجودی در این پنجره بارگذاری نشد.");
+          fallback.hidden = false;
+        }
       } finally {
         if (pending === request) {
           results.inert = false;
@@ -103,14 +108,19 @@
       }
     }
 
-    document.querySelector("[data-open-piece-picker]").addEventListener("click", () => {
-      const url = new URL(endpoint);
-      url.searchParams.set("kind", currentKind());
+    document.querySelector("[data-open-piece-picker]").addEventListener("click", event => {
+      try {
+        dialog.showModal();
+      } catch {
+        return;
+      }
+      event.preventDefault();
       results.replaceChildren();
-      dialog.showModal();
-      load(url);
+      load(endpoint);
     });
-    dialog.addEventListener("close", () => pending?.abort());
+    dialog.addEventListener("close", () => {
+      if (!dialog.open) pending?.abort();
+    });
     results.addEventListener("click", event => {
       const button = event.target.closest("[data-picker-piece]");
       if (button) {
@@ -400,7 +410,7 @@
       input.addEventListener("shop:scan", () => search(true));
       button.addEventListener("click", () => search());
       selectRow(activeSaleRow, false);
-      initPiecePicker(() => searchKind, (piece, finish) => choose(piece, piece.kind !== searchKind, finish), feedback);
+      initPiecePicker((piece, finish) => choose(piece, piece.kind !== searchKind, finish), feedback);
       form.addEventListener("click", event => {
         const rowButton = event.target.closest("[data-search-in-row]");
         if (rowButton) selectRow(rowButton.closest("[data-counter-row]"), true, true);

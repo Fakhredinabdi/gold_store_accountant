@@ -8,10 +8,10 @@
   </div>
   <div class="actions">
     {% if first %}<button type="button" class="button primary" data-print>چاپ برچسب‌ها</button>{% endif %}
-    {% if removable_coins %}
-      <form method="post" action="{% url 'coin-remove' %}">
+    {% if removable_pieces %}
+      <form method="post" action="{% url 'bulk-remove' %}">
         {% csrf_token %}<input type="hidden" name="intake" value="{{ batch.request_key }}">
-        <button class="button danger-outline" name="mode" value="intake">حذف گروهی سکه‌های موجود در این ثبت</button>
+        <button class="button danger-outline" name="mode" value="intake">حذف گروهی قطعه‌های موجود در این ثبت</button>
       </form>
     {% endif %}
     <a class="button secondary" href="{% url 'piece-create' %}{% if first %}?kind={{ first.kind }}{% if first.location %}&amp;location={{ first.location_id }}{% endif %}{% endif %}">ثبت قطعه</a>

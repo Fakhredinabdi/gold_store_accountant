@@ -2,6 +2,60 @@
   let timer;
   let pending;
   const formSelector = "[data-auto-filter]";
+  const removalSelector = "[data-inventory-bulk]";
+  const selectionKey = user => `inventory-removal:${user}`;
+  const removal = document.querySelector(removalSelector);
+  const cleared = document.querySelector("[data-clear-removal-selection]");
+  const selected = new Set();
+  function readSelection(panel) {
+    if (!panel) return;
+    const stored = sessionStorage.getItem(selectionKey(panel.dataset.inventoryBulk)) || "";
+    selected.clear();
+    for (const id of stored.split(",")) if (id) selected.add(id);
+  }
+  try {
+    if (cleared) sessionStorage.removeItem(selectionKey(cleared.dataset.clearRemovalSelection));
+    readSelection(removal);
+  } catch {
+    // Keep selections in memory when session storage is disabled.
+  }
+
+  function pageBoxes(panel) {
+    return [...panel.closest("section").querySelectorAll("[data-removal-checkbox]")];
+  }
+
+  function syncSelection(panel, preserveOpen = false) {
+    if (!panel) return;
+    if (preserveOpen || selected.size) panel.open = true;
+    const boxes = pageBoxes(panel);
+    for (const box of boxes) box.checked = selected.has(box.value);
+    const toggle = panel.querySelector("[data-select-removal-page]");
+    toggle.hidden = !boxes.length;
+    toggle.textContent = boxes.length && boxes.every(box => box.checked)
+      ? "برداشتن انتخاب‌های این صفحه" : "انتخاب همهٔ قطعه‌های موجود این صفحه";
+    const count = panel.querySelector("[data-removal-count]");
+    count.hidden = !selected.size;
+    count.textContent = new Intl.NumberFormat("fa-IR").format(selected.size) + " قطعه انتخاب شده";
+    panel.querySelector("[data-clear-removal]").hidden = !selected.size;
+    panel.querySelector('[name="selected_ids"]').value = [...selected].join(",");
+  }
+
+  function saveSelection(panel) {
+    try {
+      sessionStorage.setItem(selectionKey(panel.dataset.inventoryBulk), [...selected].join(","));
+    } catch {
+      // The current selection still works on this page.
+    }
+    syncSelection(panel);
+  }
+
+  syncSelection(removal);
+  window.addEventListener("pageshow", event => {
+    if (!event.persisted) return;
+    const panel = document.querySelector(removalSelector);
+    try { readSelection(panel); } catch { /* The in-memory selection is still available. */ }
+    syncSelection(panel);
+  });
 
   function formUrl(form) {
     const url = new URL(form.action, location.href);
@@ -36,6 +90,7 @@
         const drawer = next.querySelector(".filter-drawer, [data-report-options]");
         if (drawer) drawer.open = true;
       }
+      syncSelection(next.querySelector(removalSelector), main.querySelector(removalSelector)?.open);
       main.replaceWith(next);
       window.htmx?.process(next);
       if (push && url.href !== location.href) history.pushState({ filtered: true }, "", url);
@@ -84,6 +139,11 @@
   });
   document.addEventListener("change", event => {
     const control = event.target;
+    if (control.matches("[data-removal-checkbox]")) {
+      if (control.checked) selected.add(control.value);
+      else selected.delete(control.value);
+      saveSelection(control.closest("section").querySelector(removalSelector));
+    }
     if (control.form?.matches(formSelector) && control.matches("select, input[type=checkbox], input[type=radio]")) {
       update(control.form, control);
     }
@@ -94,8 +154,23 @@
     update(event.target, document.activeElement);
   });
   document.addEventListener("click", event => {
+    const selectionAction = event.target.closest("[data-select-removal-page], [data-clear-removal]");
+    if (selectionAction) {
+      const panel = selectionAction.closest(removalSelector);
+      if (selectionAction.hasAttribute("data-clear-removal")) selected.clear();
+      else {
+        const boxes = pageBoxes(panel);
+        const check = boxes.some(box => !box.checked);
+        for (const box of boxes) {
+          if (check) selected.add(box.value);
+          else selected.delete(box.value);
+        }
+      }
+      saveSelection(panel);
+      return;
+    }
     const link = event.target.closest("[data-filter-link]");
-    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    if (!link || !document.querySelector(formSelector) || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
     apply(new URL(link.href), { keepDrawer: false, focus: { kindFilter: link.hasAttribute("data-kind-filter") } });
   });
@@ -103,12 +178,3 @@
     if (document.querySelector(formSelector)) apply(new URL(location.href), { push: false });
   });
 })();
-
-document.addEventListener("click", event => {
-  const button = event.target.closest("[data-select-page-coins]");
-  if (!button) return;
-  const coins = [...button.closest("section").querySelectorAll("[data-coin-checkbox]")];
-  const checked = coins.some(coin => !coin.checked);
-  for (const coin of coins) coin.checked = checked;
-  button.textContent = checked ? "برداشتن انتخاب‌های این صفحه" : "انتخاب همهٔ سکه‌های موجود این صفحه";
-});
