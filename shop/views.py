@@ -3,6 +3,8 @@ import json
 import re
 import uuid
 from functools import wraps
+from hashlib import sha256
+from urllib.parse import urlencode
 
 import qrcode
 from django.contrib import messages
@@ -10,12 +12,14 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
+from django.core import signing
 from django.db import transaction
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, F, Q, Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -27,10 +31,22 @@ from .forms import (
     PieceIntakeForm, ReverseForm,
 )
 from .inventory_audit import audited
-from .models import Category, Customer, IntakeBatch, IntakePreference, InventoryEvent, Location, Movement, Observation, Piece, Receipt, Stocktake
+from .models import (
+    Category, Customer, IntakeBatch, IntakePreference, InventoryEvent, Location, Movement, Observation,
+    Piece, Receipt, RemovalBatch, Stocktake,
+)
 from .photos import download_raw, render_photo
-from .presentation import digits, jalali_date, key, local_minute, manager, mobile_key
-from .query import INVENTORY_SORTS, inventory_queryset, inventory_totals, location_queryset, numeric_id, receipt_queryset, weight_limit
+from .presentation import PERSIAN, digits, jalali_birthday, jalali_date, key, local_minute, manager, mobile_key
+from .query import (
+    INVENTORY_SORTS, inventory_queryset, inventory_totals, location_queryset, numeric_id, receipt_queryset,
+    sot_weight, weight_limit,
+)
+
+INVENTORY_FILTERS = (
+    "sort", "kind", "category", "location", "status", "condition", "photo", "min_weight", "max_weight",
+    "weight_sot", "min_sot", "max_sot", "incomplete", "view",
+)
+REMOVAL_SALT = "shop.coin-removal"
 
 
 def manager_required(view):
@@ -65,20 +81,34 @@ def page_for(request, rows, size=24):
     return Paginator(rows, size).get_page(request.GET.get("page"))
 
 
-def inventory_controls(request):
+def inventory_weights(params):
+    weight_keys = {"min_weight": weight_limit, "max_weight": weight_limit}
+    if params.get("kind") == Piece.Kind.COIN:
+        weight_keys.update(weight_sot=sot_weight, min_sot=sot_weight, max_sot=sot_weight)
+    weights = {name: parse(params.get(name, "")) for name, parse in weight_keys.items()}
+    invalid_weight = any(params.get(name) and value is None for name, value in weights.items())
+    invalid_range = any(
+        weights.get(low) is not None and weights.get(high) is not None and weights[low] > weights[high]
+        for low, high in (("min_weight", "max_weight"), ("min_sot", "max_sot"))
+    )
+    return weights, invalid_weight or invalid_range
+
+
+def inventory_controls(request, *, picker=False):
     params = request.GET
     selection = params.get("sort")
-    invalid_weight = any(params.get(k) and weight_limit(params[k]) is None for k in ("min_weight", "max_weight"))
-    low, high = (weight_limit(params.get(k, "")) for k in ("min_weight", "max_weight"))
-    filters = {name: params[name] for name in (
-        "sort", "kind", "category", "location", "status", "condition", "photo", "min_weight", "max_weight", "incomplete",
-    ) if params.get(name)}
     kind = params.get("kind") if params.get("kind") in Piece.Kind.values else ""
+    weights, invalid_weight = inventory_weights(params)
+    filters = {name: params[name] for name in INVENTORY_FILTERS if params.get(name)}
+    row_view = params.get("view") == "rows"
     kinds = []
     for value, label in [("", "همه"), *Piece.Kind.choices]:
         query = params.copy()
         query.pop("page", None)
         query.pop("kind", None)
+        if value != Piece.Kind.COIN:
+            for name in ("weight_sot", "min_sot", "max_sot"):
+                query.pop(name, None)
         if value or not query:
             query["kind"] = value
         if params.get("q"):
@@ -88,31 +118,56 @@ def inventory_controls(request):
     labels = {
         "category": "دسته", "location": "محل نگهداری", "status": "وضعیت فروش", "condition": "صفر یا کارکرده", "photo": "عکس",
         "min_weight": "حداقل وزن", "max_weight": "حداکثر وزن", "incomplete": "نیاز به تکمیل",
+        "weight_sot": "وزن سکه", "min_sot": "حداقل وزن سکه", "max_sot": "حداکثر وزن سکه",
     }
-    for name in labels.keys() & filters.keys():
+    for name in (labels.keys() & filters.keys()) - ({"status"} if picker else set()):
+        if name in {"weight_sot", "min_sot", "max_sot"} and kind != Piece.Kind.COIN:
+            continue
         query = params.copy()
         query.pop(name, None)
         query.pop("page", None)
-        chips.append((labels[name], query.urlencode()))
+        label = labels[name]
+        if name in weights:
+            value = digits(filters[name]).translate(PERSIAN).replace(".", "٫")
+            label = f"{label} {value} {'سوت' if name.endswith('_sot') else 'گرم'}"
+        chips.append((label, query.urlencode()))
+    view_query = params.copy()
+    view_query.pop("page", None)
+    view_query.pop("view", None)
+    reset_query = {name: params[name] for name in ("kind", "view", "sort", "q", "match") if params.get(name)}
     return {
         "params": params,
         "search_filters": filters,
         "filter_chips": sorted(chips),
         "kind": kind, "kind_options": kinds,
+        "row_view": row_view, "card_query": view_query.urlencode(),
+        "row_query": urlencode({**view_query.dict(), "view": "rows"}),
+        "reset_query": urlencode(reset_query),
         "sort_options": [(key, spec[0]) for key, spec in INVENTORY_SORTS.items()],
         "selected_sort": selection if selection in INVENTORY_SORTS else "recent",
-        "weight_error": invalid_weight or (low is not None and high is not None and low > high),
+        "weight_error": invalid_weight,
     }
 
 
-def inventory_context(request):
-    results = inventory_queryset(request.GET)
+def inventory_context(request, *, picker=False):
+    params = request.GET.copy()
+    if picker:
+        params["status"] = "available"
+    results = inventory_queryset(params)
+    controls = inventory_controls(request, picker=picker)
+    bulk_coin = (
+        not picker and params.get("kind") == Piece.Kind.COIN and params.get("status") != "sold"
+        and not controls["weight_error"] and manager(request.user)
+    )
     return {
         "categories": Category.objects.all(),
         "places": Location.objects.all(),
         "page": page_for(request, results),
         "result_totals": inventory_totals(results),
-        **inventory_controls(request),
+        **controls,
+        "term": request.GET.get("q", "").strip()[:100],
+        "picker": picker,
+        "bulk_coin": bulk_coin,
         "export_query": request.GET.urlencode(),
     }
 
@@ -159,6 +214,12 @@ def search(request):
         if record.piece.kind == kind:
             return detail_redirect(record.piece)
     if not term:
+        params = request.GET.copy()
+        params.pop("q", None)
+        params.pop("match", None)
+        if params:
+            request.session["inventory_open"] = True
+            return redirect(reverse("inventory") + "?" + params.urlencode())
         return inventory_redirect(request)
     return render(request, "shop/search.html", {
         **inventory_context(request), "term": term, "matching_locations": location_queryset(term)[:24],
@@ -236,7 +297,116 @@ def piece_create(request):
 def intake_batch(request, request_key):
     batch = get_object_or_404(IntakeBatch, request_key=request_key)
     pieces = list(batch.pieces.select_related("location", "category").order_by("pk"))
-    return render(request, "shop/intake_batch.html", {"pieces": pieces, "first": pieces[0] if pieces else None})
+    return render(request, "shop/intake_batch.html", {
+        "batch": batch, "pieces": pieces, "first": pieces[0] if pieces else None,
+        "removable_coins": any(piece.kind == Piece.Kind.COIN and piece.available for piece in pieces),
+    })
+
+
+def coin_removal_rows(filters, piece_ids=None, intake=None):
+    rows = inventory_queryset({**filters, "status": "available", "kind": Piece.Kind.COIN})
+    if filters.get("status") == "sold" or inventory_weights(filters)[1]:
+        return rows.none()
+    if piece_ids is not None:
+        rows = rows.filter(pk__in=piece_ids)
+    if intake:
+        rows = rows.filter(intake_batch__request_key=intake)
+    return rows.order_by("pk")
+
+
+def removal_fingerprint(rows):
+    facts = list(rows.values_list("pk", "modified_at"))
+    digest = sha256(repr(facts).encode()).hexdigest()
+    return len(facts), digest
+
+
+@manager_required
+@require_POST
+def coin_remove(request):
+    if token := request.POST.get("confirm"):
+        try:
+            data = signing.loads(token, salt=REMOVAL_SALT, max_age=900)
+        except signing.BadSignature:
+            messages.error(request, "مهلت تأیید حذف تمام شده است. دوباره قطعه‌ها را انتخاب کنید.")
+            return redirect(reverse("inventory") + "?kind=coin")
+        if data["user"] != request.user.pk:
+            raise PermissionDenied
+        rows = coin_removal_rows(data["filters"], data["ids"], data["intake"])
+        try:
+            with transaction.atomic():
+                services.lock_inventory()
+                if removal_fingerprint(rows)[1] != data["fingerprint"]:
+                    raise ValidationError("موجودی تغییر کرده است. قطعه‌ها را دوباره انتخاب کنید.")
+                batch = services.remove_pieces(rows, request.user)
+        except ValidationError as error:
+            messages.error(request, error.messages[0])
+            return redirect(data["back"])
+        messages.success(request, "سکه‌ها از موجودی حذف شدند. از همین صفحه می‌توانید آن‌ها را بازیابی کنید.")
+        return redirect("inventory-removal", pk=batch.pk)
+
+    filters = {name: request.GET[name] for name in (*INVENTORY_FILTERS, "q") if name in request.GET}
+    filters["kind"] = Piece.Kind.COIN
+    intake = None
+    piece_ids = None
+    back = reverse("inventory") + "?" + urlencode(filters)
+    mode = request.POST.get("mode")
+    if mode == "intake":
+        try:
+            intake = str(uuid.UUID(request.POST.get("intake", "")))
+        except ValueError:
+            raise Http404
+        get_object_or_404(IntakeBatch, request_key=intake)
+        back = reverse("intake-batch", args=[intake])
+        filters = {"kind": Piece.Kind.COIN}
+    elif mode == "selected":
+        piece_ids = list(dict.fromkeys(filter(None, map(numeric_id, request.POST.getlist("pieces")))))[:24]
+        if not piece_ids:
+            messages.error(request, "حداقل یک سکه را انتخاب کنید.")
+            return redirect(back)
+    elif mode != "all":
+        raise Http404
+
+    rows = coin_removal_rows(filters, piece_ids, intake)
+    count, fingerprint = removal_fingerprint(rows)
+    if not count or (piece_ids is not None and count != len(piece_ids)):
+        messages.error(request, "سکه‌های انتخاب‌شده دیگر در موجودی قابل حذف نیستند.")
+        return redirect(back)
+    token = signing.dumps({
+        "user": request.user.pk, "filters": filters, "ids": piece_ids, "intake": intake,
+        "fingerprint": fingerprint, "back": back,
+    }, salt=REMOVAL_SALT, compress=True)
+    return render(request, "shop/coin_remove.html", {
+        "count": count, "pieces": rows[:24], "token": token, "back": back,
+    })
+
+
+@manager_required
+@require_http_methods(["GET", "POST"])
+def inventory_removal(request, pk):
+    batch = get_object_or_404(RemovalBatch.objects.select_related("actor"), pk=pk)
+    if request.method == "POST":
+        count = services.restore_removal_batch(batch, request.user)
+        if count:
+            messages.success(request, f"{str(count).translate(PERSIAN)} قطعه به موجودی برگشت.")
+        else:
+            messages.info(request, "قطعه‌ای برای بازیابی در این عملیات باقی نمانده است.")
+        return redirect("inventory-removal", pk=pk)
+    movements = batch.movement_set.filter(kind=Movement.Kind.REMOVAL).select_related("piece").order_by("pk")
+    return render(request, "shop/inventory_removal.html", {
+        "batch": batch, "page": page_for(request, movements), "count": movements.count(),
+        "pending": services.pending_removal(batch).count(),
+    })
+
+
+@manager_required
+@require_POST
+def inventory_restore_event(request, pk):
+    event = get_object_or_404(InventoryEvent, pk=pk, target="piece", action="delete")
+    if services.restore_removal_event(event, request.user):
+        messages.success(request, "قطعه به موجودی برگشت.")
+    else:
+        messages.info(request, "این رویداد دیگر قابل بازیابی نیست.")
+    return redirect(reverse("inventory-history") + "?" + urlencode({"q": event.code}))
 
 
 @require_GET
@@ -461,12 +631,38 @@ def group_dissolve(request, code, group_id):
 @manager_required
 @require_GET
 def inventory_history(request):
+    term = request.GET.get("q", "").strip()[:100]
+    if request.GET.get("show") == "removals":
+        batches = RemovalBatch.objects.select_related("actor").annotate(
+            count=Count("movement", filter=Q(movement__kind=Movement.Kind.REMOVAL), distinct=True),
+            pending=Count("movement", filter=Q(
+                movement__kind=Movement.Kind.REMOVAL, movement__piece__deleted_at=F("created_at"),
+            ), distinct=True),
+        ).order_by("-pk")
+        if term:
+            batches = batches.filter(
+                Q(actor__username__icontains=term) | Q(movement__piece__code__icontains=term),
+            ).distinct()
+        return render(request, "shop/history.html", {
+            "page": page_for(request, batches), "params": request.GET, "removal_list": True,
+        })
+
     events = InventoryEvent.objects.all()
     if target := request.GET.get("target"):
         events = events.filter(target=target)
-    if term := request.GET.get("q", "").strip()[:100]:
+    if term:
         events = events.filter(Q(code__icontains=term) | Q(actor_name__icontains=term))
-    return render(request, "shop/history.html", {"page": page_for(request, events), "params": request.GET})
+    page = page_for(request, events)
+    deletions = [event for event in page if event.target == "piece" and event.action == "delete"]
+    removed = dict(Piece.all_objects.filter(
+        pk__in=[event.target_id for event in deletions], deleted_at__isnull=False,
+    ).values_list("pk", "deleted_at"))
+    for event in deletions:
+        timestamp = event.changes.get("deleted_at", [None, None])[1]
+        event.can_restore = timestamp and removed.get(event.target_id) == parse_datetime(timestamp)
+    return render(request, "shop/history.html", {
+        "page": page, "params": request.GET,
+    })
 
 
 @manager_required
@@ -675,7 +871,7 @@ def customer_detail(request, public_id):
     customer = get_object_or_404(Customer, public_id=public_id)
     form = ClubCustomerForm(request.POST if request.method == "POST" else None, initial={
         "national_id": customer.national_id, "full_name": customer.full_name,
-        "mobile": customer.mobile, "birthday": jalali_date(customer.birthday) if customer.birthday else "",
+        "mobile": customer.mobile, "birthday": jalali_birthday(customer.birthday),
     })
     if request.method == "POST" and form.is_valid():
         try:

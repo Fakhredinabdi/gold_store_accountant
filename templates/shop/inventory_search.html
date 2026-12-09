@@ -1,14 +1,14 @@
 <section class="search-panel" aria-label="جست‌وجو">
-  <form method="get" action="{% url 'search' %}" class="search-row" role="search">
+  <form method="get"{% if not picker %} action="{% url 'search' %}"{% endif %} class="search-row" role="search">
     {% for name, value in search_filters.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
     <label class="search-input">
       {% include 'shop/icon.html' with name='search' %}
       <span class="sr-only">کد قطعه یا محل</span>
-      <input id="inventory-search" name="q" value="{{ term }}" placeholder="جست‌وجوی نام یا کد" dir="auto" autocomplete="off"
-        hx-get="{% url 'search-hints' %}" hx-include="closest form" hx-trigger="input changed delay:250ms" hx-target="#search-hints" hx-sync="this:replace">
+      <input id="inventory-search" name="q" value="{{ term }}" placeholder="جست‌وجوی نام، کد یا نام مستعار" dir="auto" autocomplete="off"
+        {% if not picker %}hx-get="{% url 'search-hints' %}" hx-include="closest form" hx-trigger="input changed delay:250ms" hx-target="#search-hints" hx-sync="this:replace"{% endif %}>
     </label>
-    {% include 'shop/scanbutton.html' with target='inventory-search' submit_scan=True %}
+    {% if not picker %}{% include 'shop/scanbutton.html' with target='inventory-search' submit_scan=True %}{% endif %}
     <button class="button primary" type="submit">جست‌وجو</button>
   </form>
-  <div id="search-hints" aria-live="polite"></div>
+  {% if not picker %}<div id="search-hints" aria-live="polite"></div>{% endif %}
 </section>

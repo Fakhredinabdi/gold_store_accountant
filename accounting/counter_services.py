@@ -10,7 +10,7 @@ from django.utils import timezone
 from shop import services as stock
 from shop.inventory_audit import log_actor
 from shop.models import Code, Customer, Movement, Piece, Receipt, ReceiptReturn, SaleLine
-from shop.presentation import key, manager
+from shop.presentation import jalali_birthday, key, manager
 
 from .access import actor_name, allowed, is_owner, owner_id
 from .documents import Document, DocumentLine, DocumentReversal, DocumentRevision, PanelEvent, PanelStatus
@@ -47,8 +47,10 @@ def whole(value):
 def customer_for(data, *, create=False, previous=None):
     national_id = data["national_id"] or None
     mobile = data["mobile"]
-    if previous and (mobile, data["full_name"], national_id, data["birthday"]) == (
-        previous.customer_mobile, previous.customer_name, previous.customer_national_id or None, previous.customer_birthday,
+    birthday = jalali_birthday(data["birthday"])
+    if previous and (mobile, data["full_name"], national_id, birthday) == (
+        previous.customer_mobile, previous.customer_name, previous.customer_national_id or None,
+        jalali_birthday(previous.customer_birthday),
     ):
         snapshot = copy(previous.customer)
         snapshot.mobile_key, snapshot.full_name = previous.customer_mobile, previous.customer_name
@@ -61,7 +63,7 @@ def customer_for(data, *, create=False, previous=None):
     if customer:
         if (customer.full_name != data["full_name"]
                 or (customer.national_id and national_id and customer.national_id != national_id)
-                or (customer.birthday and data["birthday"] and customer.birthday != data["birthday"])):
+                or (customer.birthday and birthday and jalali_birthday(customer.birthday) != birthday)):
             raise ValidationError("مشخصات با پروندهٔ شمارهٔ همراه مطابقت ندارد. اطلاعات را از پرونده بررسی کنید.")
         return customer
     details = dict(full_name=data["full_name"], mobile=mobile, mobile_key=mobile,

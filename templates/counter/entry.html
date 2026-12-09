@@ -29,6 +29,7 @@
       <div class="actions">
         <button type="button" class="button secondary" data-add-line="gold">افزودن طلا</button>
         <button type="button" class="button secondary" data-add-line="coin">افزودن سکه</button>
+        {% if sale %}<button type="button" class="button primary" data-open-piece-picker>انتخاب قطعه از موجودی</button>{% endif %}
       </div>
       {% if sale %}
       <div class="stack counter-search">
@@ -71,4 +72,16 @@
     </div>
   </aside>
 </form>
+{% if sale %}
+<dialog class="piece-picker" data-piece-picker data-picker-url="{% url 'accounting:piece-picker' %}" aria-labelledby="piece-picker-title">
+  <header class="piece-picker-heading">
+    <h2 id="piece-picker-title">انتخاب قطعه از موجودی</h2>
+    <form method="dialog"><button class="button secondary">بازگشت به فروش</button></form>
+  </header>
+  <div class="piece-picker-scroll">
+    <p data-picker-message role="status" hidden></p>
+    <div data-picker-results></div>
+  </div>
+</dialog>
+{% endif %}
 {% endblock %}

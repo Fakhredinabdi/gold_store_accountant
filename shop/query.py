@@ -21,6 +21,11 @@ def weight_limit(value):
     return Decimal(normalized) if re.fullmatch(r"[0-9]{1,7}(?:\.[0-9]{1,3})?", normalized) else None
 
 
+def sot_weight(value):
+    normalized = digits(value).strip()
+    return Decimal(normalized).scaleb(-3) if re.fullmatch(r"[0-9]{1,10}", normalized) else None
+
+
 def numeric_id(value):
     return value if value.isascii() and value.isdecimal() and len(value) < 19 else None
 
@@ -61,6 +66,13 @@ def inventory_queryset(params, location=None):
         limit = weight_limit(params.get(parameter, ""))
         if limit is not None:
             stock = stock.filter(**{lookup: limit})
+    if kind == Piece.Kind.COIN:
+        for parameter, lookup in (
+            ("weight_sot", "net_weight"), ("min_sot", "net_weight__gte"), ("max_sot", "net_weight__lte"),
+        ):
+            limit = sot_weight(params.get(parameter, ""))
+            if limit is not None:
+                stock = stock.filter(**{lookup: limit})
     if term := params.get("q", "").strip()[:100]:
         code_matches = Code.objects.filter(key__contains=key(term)).values("piece_id")
         names = Q(name__icontains=term)

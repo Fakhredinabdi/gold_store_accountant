@@ -2,10 +2,13 @@ import io
 import tempfile
 import uuid
 from decimal import Decimal
+from importlib import import_module
 from unittest.mock import patch
 
+from django.apps import apps
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -15,7 +18,9 @@ from PIL import Image
 from accounting import counter_services
 from accounting.documents import Document, PanelStatus
 from shop import services
-from shop.models import IntakeBatch, InventoryEvent, Movement, Piece
+from shop.forms import BirthdayField
+from shop.models import Customer, IntakeBatch, InventoryEvent, Movement, Piece, RemovalBatch
+from shop.presentation import jalali_birthday, parse_jalali
 
 from .test_workflows import Fixture
 
@@ -84,7 +89,7 @@ class IntakeBatchTests(Fixture, TestCase):
         reserve = services.reserve
 
         def fail_second(label, **kwargs):
-            if label.endswith("0002"):
+            if label.endswith("002"):
                 raise ValidationError("کد ثبت نشد.")
             return reserve(label, **kwargs)
 
@@ -109,3 +114,87 @@ class IntakeBatchTests(Fixture, TestCase):
             "category": self.category.pk, "location": self.left.pk, "net_weight": "۲",
         }).status_code, 302)
         self.assertEqual(Piece.objects.filter(kind=Piece.Kind.GOLD).count(), 1)
+
+    def test_coin_codes_partition_by_sot_and_keep_existing_labels_resolvable(self):
+        self.category = services.create_category("سکه‌های پارسیان", "sekkeParsian")
+        legacy = self.piece(net_weight=Decimal(".040"))
+        Piece.objects.filter(pk=legacy.pk).update(kind=Piece.Kind.COIN)
+        migration = import_module("shop.migrations.0009_weighted_coin_codes")
+        with connection.schema_editor(atomic=False) as editor:
+            migration.apply_weighted_codes(apps, editor)
+        saved = Piece.objects.get(pk=legacy.pk)
+        self.assertEqual(saved.code, "40sekkeParsian001")
+        self.assertTrue(services.resolve_code(legacy.code).is_alias)
+        self.assertEqual(services.resolve_code(legacy.code).piece_id, saved.pk)
+        self.client.post(reverse("piece-create"), self.coin_data(coin_weight="۴۰", quantity=2))
+        self.client.post(reverse("piece-create"), self.coin_data(coin_weight="۱٫۵", coin_unit="gram", quantity=1))
+        self.assertEqual(list(Piece.objects.order_by("pk").values_list("code", flat=True)), [
+            "40sekkeParsian001", "40sekkeParsian002", "40sekkeParsian003", "1500sekkeParsian001",
+        ])
+
+    def test_coin_sot_filters_and_sale_picker_share_available_inventory(self):
+        coin = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED, net_weight=Decimal(".040"))
+        sold = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED, net_weight=Decimal(".040"))
+        Piece.objects.filter(pk=sold.pk).update(available=False)
+        other = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED, net_weight=Decimal(".400"))
+        gold = self.piece(net_weight=Decimal(".040"))
+        services.add_alias("tiny-parsian", piece=coin)
+        params = {"kind": "coin", "view": "rows", "min_sot": "۴۰", "max_sot": "۵۰"}
+        inventory = self.client.get(reverse("inventory"), params)
+        self.assertEqual(set(inventory.context["page"]), {coin, sold})
+        self.assertContains(inventory, "piece-gallery piece-rows")
+        self.assertEqual(list(self.client.get(reverse("inventory"), {"kind": "gold", "view": "rows"}).context["page"]), [gold])
+        picker_url = reverse("accounting:piece-picker")
+        picker = self.client.get(picker_url, {**params, "status": "sold", "q": "tiny-parsian"})
+        self.assertEqual(list(picker.context["page"]), [coin])
+        self.assertContains(picker, "data-picker-payload")
+        self.assertContains(picker, "data-picker-piece")
+        exact = self.client.get(picker_url, {"kind": "coin", "weight_sot": "۴۰۰", "location": self.left.pk})
+        self.assertEqual(list(exact.context["page"]), [other])
+        self.client.force_login(self.clerk)
+        self.assertEqual(self.client.get(picker_url).status_code, 403)
+
+    def test_bulk_removal_snapshot_audits_and_restores_every_filtered_page(self):
+        self.client.post(reverse("piece-create"), self.coin_data(quantity=26))
+        unrelated = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED)
+        gold = self.piece()
+        coin_ids = list(Piece.objects.filter(net_weight=Decimal(".400")).values_list("pk", flat=True))
+        url = reverse("coin-remove") + "?kind=coin&weight_sot=400"
+        preview = self.client.post(url, {"mode": "all"})
+        self.assertEqual(preview.context["count"], 26)
+        token = preview.context["token"]
+        added = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED, net_weight=Decimal(".400"))
+        self.assertEqual(self.client.post(url, {"confirm": token}).status_code, 302)
+        self.assertFalse(RemovalBatch.objects.exists())
+        self.assertTrue(Piece.objects.filter(pk=added.pk).exists())
+        token = self.client.post(url, {"mode": "all"}).context["token"]
+        self.client.force_login(self.clerk)
+        self.assertEqual(self.client.post(url, {"confirm": token}).status_code, 403)
+        self.client.force_login(self.manager)
+        result = self.client.post(url, {"confirm": token})
+        batch = RemovalBatch.objects.get()
+        details = reverse("inventory-removal", args=[batch.pk])
+        self.assertRedirects(result, details)
+        self.assertEqual(self.client.get(details).context["pending"], 27)
+        batches = self.client.get(reverse("inventory-history"), {"show": "removals"}).context["page"]
+        self.assertEqual([(row.count, row.pending) for row in batches], [(27, 27)])
+        self.assertEqual(set(Piece.objects.all()), {unrelated, gold})
+        self.assertEqual(InventoryEvent.objects.filter(action="delete", actor_id=self.manager.pk).count(), 27)
+        self.assertRedirects(self.client.post(details), details)
+        self.assertEqual(Piece.objects.filter(pk__in=[*coin_ids, added.pk], location=self.left).count(), 27)
+        self.assertEqual(Movement.objects.filter(kind=Movement.Kind.RESTORE, removal_batch=batch).count(), 27)
+        self.client.post(details)
+        self.assertEqual(Movement.objects.filter(kind=Movement.Kind.RESTORE, removal_batch=batch).count(), 27)
+
+    def test_legacy_birth_year_is_hidden_and_same_birthday_preserves_it(self):
+        original = parse_jalali("1375/02/07")
+        customer = Customer.objects.create(full_name="مشتری", mobile="09123456789", mobile_key="09123456789", birthday=original)
+        lookup = self.client.get(reverse("accounting:club-lookup"), {"mobile": customer.mobile})
+        self.assertEqual(lookup.json()["customer"]["birthday"], "02/07")
+        services.update_customer(customer.pk, {"mobile": customer.mobile, "full_name": "مشتری",
+                                                "national_id": None, "birthday": BirthdayField().clean("۰۲/۰۷")})
+        customer.refresh_from_db()
+        self.assertEqual(customer.birthday, original)
+        self.assertEqual(jalali_birthday(BirthdayField().clean("۱۲/۳۰")), "12/30")
+        with self.assertRaises(ValidationError):
+            BirthdayField().clean("۰۷/۳۱")

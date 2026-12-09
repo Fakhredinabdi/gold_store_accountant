@@ -1,11 +1,16 @@
 {% load shop_ui %}
-<form class="inventory-controls" method="get" data-auto-filter>
+<form class="inventory-controls" method="get"{% if not picker %} data-auto-filter{% endif %}>
   {% if term %}<input type="hidden" name="q" value="{{ term }}"><input type="hidden" name="match" value="list">{% endif %}
   {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+  {% if row_view %}<input type="hidden" name="view" value="rows">{% endif %}
   <nav class="inventory-kind-switch" aria-label="نوع کالا">
     {% for value, label, query, selected in kind_options %}
       <a class="button kind-{{ value|default:'all' }}" data-filter-link data-kind-filter href="?{{ query }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
+  </nav>
+  <nav class="inventory-view-switch" aria-label="نمای موجودی">
+    <a class="button secondary" href="?{{ card_query }}" data-filter-link{% if not row_view %} aria-current="true"{% endif %}>کارتی</a>
+    <a class="button secondary" href="?{{ row_query }}" data-filter-link{% if row_view %} aria-current="true"{% endif %}>سطری</a>
   </nav>
   <div class="inventory-controls-top">
     <label class="sort-control"><span class="sr-only">مرتب‌سازی</span>
@@ -14,8 +19,8 @@
       </select>
     </label>
   </div>
-  <details class="filter-drawer"{% if weight_error or params.category or params.location or params.status or params.condition or params.incomplete or params.photo or params.min_weight or params.max_weight %} open{% endif %}>
-    <summary class="button secondary">فیلترها</summary>
+  <details class="filter-drawer"{% if weight_error %} open{% endif %}>
+    <summary class="button secondary">فیلترها{% if filter_chips %} <span class="filter-count">{{ filter_chips|length|fa }}</span>{% endif %}</summary>
     <div class="filters">
       <label>دسته <select name="category"><option value="">همهٔ دسته‌ها</option>
         {% for category in categories %}<option value="{{ category.pk }}" {% if params.category == category.pk|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
@@ -24,16 +29,27 @@
       <label>محل <select name="location"><option value="">همهٔ محل‌ها</option><option value="unassigned" {% if params.location == 'unassigned' %}selected{% endif %}>بدون محل</option>
         {% for option in places %}<option value="{{ option.pk }}" {% if params.location == option.pk|stringformat:'s' %}selected{% endif %}>{{ option.name }}</option>{% endfor %}
       </select></label>
-      <label>وضعیت <select name="status"><option value="">همهٔ وضعیت‌ها</option><option value="available" {% if params.status == 'available' %}selected{% endif %}>موجود</option><option value="sold" {% if params.status == 'sold' %}selected{% endif %}>فروخته‌شده</option></select></label>
+      {% if not picker %}<label>وضعیت <select name="status"><option value="">همهٔ وضعیت‌ها</option><option value="available" {% if params.status == 'available' %}selected{% endif %}>موجود</option><option value="sold" {% if params.status == 'sold' %}selected{% endif %}>فروخته‌شده</option></select></label>{% endif %}
       {% endif %}
       <label>صفر یا کارکرده <select name="condition"><option value="">همه</option><option value="new" {% if params.condition == 'new' %}selected{% endif %}>صفر</option><option value="used" {% if params.condition == 'used' %}selected{% endif %}>کارکرده</option></select></label>
       <label>عکس <select name="photo"><option value="">همه</option><option value="yes" {% if params.photo == 'yes' %}selected{% endif %}>دارای عکس</option><option value="no" {% if params.photo == 'no' %}selected{% endif %}>بدون عکس</option></select></label>
-      <label>حداقل وزن (گرم)<input name="min_weight" inputmode="decimal" maxlength="11" value="{{ params.min_weight }}"></label>
-      <label>حداکثر وزن (گرم)<input name="max_weight" inputmode="decimal" maxlength="11" value="{{ params.max_weight }}"></label>
+      <fieldset class="inventory-weight-filters">
+        <legend>{% if kind == 'coin' %}وزن سکه{% else %}وزن خالص{% endif %}</legend>
+        {% if kind == 'coin' %}
+        <label>وزن دقیق (سوت)<input name="weight_sot" inputmode="numeric" maxlength="10" value="{{ params.weight_sot }}" placeholder="مثلاً ۴۰۰"></label>
+        <label>حداقل وزن (سوت)<input name="min_sot" inputmode="numeric" maxlength="10" value="{{ params.min_sot }}"></label>
+        <label>حداکثر وزن (سوت)<input name="max_sot" inputmode="numeric" maxlength="10" value="{{ params.max_sot }}"></label>
+        {% endif %}
+        {% if kind != 'coin' or params.min_weight or params.max_weight %}
+        <label>حداقل وزن (گرم)<input name="min_weight" inputmode="decimal" maxlength="11" value="{{ params.min_weight }}"></label>
+        <label>حداکثر وزن (گرم)<input name="max_weight" inputmode="decimal" maxlength="11" value="{{ params.max_weight }}"></label>
+        {% endif %}
+      </fieldset>
       <label class="check"><input type="checkbox" name="incomplete" value="1" {% if params.incomplete == '1' %}checked{% endif %}> نیاز به تکمیل</label>
-      {% if weight_error %}<p role="alert" class="notice error">بازهٔ وزن را با حداکثر سه رقم اعشار و به ترتیب بررسی کنید.</p>{% endif %}
+      {% if weight_error %}<p role="alert" class="notice error">وزن به سوت باید عدد کامل و وزن به گرم حداکثر سه رقم اعشار باشد. حداقل وزن را کمتر از یا مساوی حداکثر وارد کنید.</p>{% endif %}
       <div class="actions">
-        <a class="button secondary" data-filter-link href="?sort={{ selected_sort }}{% if term %}&amp;match=list&amp;q={{ term|urlencode }}{% endif %}">پاک کردن فیلترها</a>
+        <button class="button primary" type="submit">اعمال فیلترها</button>
+        <a class="button secondary" data-filter-link href="?{{ reset_query }}">پاک کردن فیلترها</a>
       </div>
     </div>
   </details>

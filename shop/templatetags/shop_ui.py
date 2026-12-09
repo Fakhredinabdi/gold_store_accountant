@@ -2,7 +2,7 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 
 from django import template
 
-from shop.presentation import PERSIAN, jalali_date, local_minute
+from shop.presentation import PERSIAN, jalali_birthday, jalali_date, local_minute
 
 register = template.Library()
 
@@ -54,6 +54,11 @@ def jalali(value):
 
 
 @register.filter
+def birthday(value):
+    return jalali_birthday(value).translate(PERSIAN) if value else "—"
+
+
+@register.filter
 def minute(value):
     return local_minute(value).translate(PERSIAN) if value else "—"
 
@@ -68,6 +73,11 @@ def page_query(context, number):
 @register.filter
 def grams(value):
     return weight(Decimal(value) / 1000)
+
+
+@register.filter
+def sot(value):
+    return toman(value * 1000)
 
 
 @register.filter
@@ -98,6 +108,7 @@ def audit_action(value):
         "alias": "افزودن نام مستعار", "bind": "اتصال", "detach": "قطع اتصال", "move": "انتقال", "sale": "فروش",
         "return": "برگشت فروش", "purchase": "خرید از مشتری", "purchase_return": "برگشت خرید",
         "insert": "ثبت", "update": "ویرایش", "delete": "حذف",
+        "coin_code": "تغییر کد سکه بر اساس وزن", "restore": "بازیابی قطعه",
     }.get(value, value)
 
 

@@ -1,18 +1,20 @@
 from decimal import Decimal, ROUND_HALF_UP, localcontext
+import re
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from .forms import LocationForm, PieceForm
 from .inventory_audit import log_actor
 from .models import (
-    Category, Code, Customer, DisplayGroup, IntakeBatch, IntakePreference, InventoryState, Location, Movement,
-    Observation, Piece, Receipt, ReceiptReturn, SaleLine, Stocktake,
+    Category, Code, Customer, DisplayGroup, IntakeBatch, IntakePreference, InventoryEvent, InventoryState,
+    Location, Movement, Observation, Piece, Receipt, ReceiptReturn, RemovalBatch, SaleLine, Stocktake,
 )
-from .presentation import code_label, key, manager, mobile_key
+from .presentation import code_label, jalali_birthday, key, manager, mobile_key
 
 
 def lock_inventory():
@@ -118,6 +120,18 @@ def intake(piece, actor, *, remember=False):
     return register_pieces(piece, actor, remember=remember)[1][0]
 
 
+def coin_code_stem(piece, category):
+    if piece.kind == Piece.Kind.COIN and piece.net_weight is not None:
+        return f"{int(piece.net_weight * 1000)}{category.prefix}"
+    return ""
+
+
+def next_coin_number(stem):
+    prefix = key(stem)
+    labels = Code.objects.filter(key__regex=rf"^{re.escape(prefix)}[0-9]{{3,}}$").values_list("pk", flat=True)
+    return max((int(label[len(prefix):]) for label in labels.iterator()), default=0) + 1
+
+
 @transaction.atomic
 def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=False):
     if quantity < 1:
@@ -135,12 +149,16 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
               "fee_method", "fee_amount")
     shared = {field: getattr(piece, field) for field in fields}
     pieces = []
-    number = category.next_number
+    stem = coin_code_stem(piece, category)
+    number = next_coin_number(stem) if stem else category.next_number
     for index in range(quantity):
-        label = f"{category.prefix}{number:04d}"
-        while Code.objects.filter(pk=key(label)).exists():
-            number += 1
+        if stem:
+            label = f"{stem}{number:03d}"
+        else:
             label = f"{category.prefix}{number:04d}"
+            while Code.objects.filter(pk=key(label)).exists():
+                number += 1
+                label = f"{category.prefix}{number:04d}"
         number += 1
         item = piece if index == 0 else Piece(**shared, photo=piece.photo.name)
         item.code, item.intake_batch = label, batch
@@ -148,8 +166,9 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
         reserve(label, piece=item)
         record_movement(item, Movement.Kind.INTAKE, actor, destination=destination)
         pieces.append(item)
-    category.next_number = number
-    category.save(update_fields=["next_number"])
+    if not stem:
+        category.next_number = number
+        category.save(update_fields=["next_number"])
     if remember:
         IntakePreference.objects.update_or_create(user=actor, defaults={"category": category})
     return batch, pieces
@@ -160,6 +179,7 @@ def update_piece(piece_id, data, files, actor):
     lock_inventory()
     piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
     source = piece.location
+    old_stem = coin_code_stem(piece, piece.category)
     form = PieceForm(data, files, instance=piece)
     if not form.is_valid() or not form.has_changed():
         return form
@@ -167,8 +187,12 @@ def update_piece(piece_id, data, files, actor):
     if not piece.available and new_location:
         form.add_error("location", "برای بازگرداندن قطعهٔ فروخته‌شده، برگشت فروش را ثبت کنید.")
         return form
+    new_code = form.cleaned_data["code"]
+    new_stem = coin_code_stem(piece, piece.category)
+    if new_stem and old_stem != new_stem and new_code == piece.code:
+        new_code = f"{new_stem}{next_coin_number(new_stem):03d}"
     try:
-        update_code(piece, piece.code, form.cleaned_data["code"])
+        update_code(piece, piece.code, new_code)
     except ValidationError as error:
         form.add_error("code", error)
         return form
@@ -194,17 +218,83 @@ def close_small_group(group_id):
 def delete_piece(piece_id, actor):
     lock_inventory()
     piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
-    if not piece.available or piece.sale_lines.filter(receipt__return_event__isnull=True).exists():
+    return remove_pieces([piece], actor)
+
+
+@transaction.atomic
+def remove_pieces(pieces, actor):
+    lock_inventory()
+    ids = {piece.pk for piece in pieces}
+    if not ids:
+        raise ValidationError("قطعه‌ای برای حذف انتخاب نشده است.")
+    pieces = list(Piece.objects.select_for_update().filter(pk__in=ids))
+    if len(pieces) != len(ids):
+        raise ValidationError("موجودی تغییر کرده است. قطعه‌ها را دوباره انتخاب کنید.")
+    if any(not piece.available for piece in pieces) or SaleLine.objects.filter(
+        piece_id__in=ids, receipt__return_event__isnull=True,
+    ).exists():
         raise ValidationError("برای حذف قطعهٔ فروخته‌شده ابتدا برگشت فروش را ثبت کنید.")
-    group_id = piece.group_id
+    batch = RemovalBatch.objects.create(actor=actor)
+    group_ids = {piece.group_id for piece in pieces if piece.group_id}
     log_actor(actor, "delete")
-    piece.deleted_at = timezone.now()
-    piece.group = None
-    piece.save(update_fields=["deleted_at", "group"])
-    record_movement(piece, Movement.Kind.REMOVAL, actor, source=piece.location)
-    if group_id:
+    Piece.objects.filter(pk__in=ids).update(deleted_at=batch.created_at, group=None, modified_at=batch.created_at)
+    Movement.objects.bulk_create([
+        Movement(piece=piece, kind=Movement.Kind.REMOVAL, actor=actor, from_location_id=piece.location_id,
+                 removal_batch=batch)
+        for piece in pieces
+    ])
+    if group_ids:
         log_actor(actor, "detach")
-        close_small_group(group_id)
+        for group_id in group_ids:
+            close_small_group(group_id)
+    return batch
+
+
+def pending_removal(batch):
+    return Piece.all_objects.filter(
+        deleted_at=batch.created_at,
+    ).filter(Exists(Movement.objects.filter(piece_id=OuterRef("pk"), removal_batch=batch, kind=Movement.Kind.REMOVAL)))
+
+
+def restore_removed_piece(piece, event, actor, batch=None):
+    destination = piece.location if piece.location_id and not piece.location.deleted_at else None
+    group_id = event.changes.get("group_id", [None])[0] if event else None
+    piece.location = destination
+    piece.group_id = group_id if destination and group_id and Piece.objects.filter(
+        group_id=group_id, group__closed_at__isnull=True, location=destination, available=True,
+    ).exists() else None
+    piece.deleted_at = None
+    piece.save(update_fields=["deleted_at", "location", "group"])
+    record_movement(piece, Movement.Kind.RESTORE, actor, destination=destination, removal_batch=batch)
+
+
+@transaction.atomic
+def restore_removal_batch(batch, actor):
+    lock_inventory()
+    pieces = list(pending_removal(batch).select_for_update().order_by("pk"))
+    events = InventoryEvent.objects.filter(
+        target="piece", action="delete", target_id__in=[piece.pk for piece in pieces],
+    ).order_by("target_id", "-pk").distinct("target_id")
+    by_piece = {event.target_id: event for event in events}
+    log_actor(actor, "restore")
+    for piece in pieces:
+        restore_removed_piece(piece, by_piece.get(piece.pk), actor, batch)
+    return len(pieces)
+
+
+@transaction.atomic
+def restore_removal_event(event, actor):
+    lock_inventory()
+    piece = get_object_or_404(Piece.all_objects.select_for_update(), pk=event.target_id)
+    deleted_at = event.changes.get("deleted_at", [None, None])[1]
+    if not deleted_at or piece.deleted_at != parse_datetime(deleted_at):
+        return False
+    batch = RemovalBatch.objects.filter(
+        created_at=piece.deleted_at, movement__kind=Movement.Kind.REMOVAL, movement__piece=piece,
+    ).first()
+    log_actor(actor, "restore")
+    restore_removed_piece(piece, event, actor, batch)
+    return True
 
 
 @transaction.atomic
@@ -528,6 +618,11 @@ def update_customer(customer_id, data):
         raise ValidationError("شمارهٔ همراه معتبر نیست.")
     if Customer.objects.filter(mobile_key=mobile).exclude(pk=customer_id).exists():
         raise ValidationError("این شمارهٔ همراه به مشتری دیگری تعلق دارد.")
+    customer = Customer.objects.select_for_update().get(pk=customer_id)
+    birthday = data["birthday"]
+    if jalali_birthday(birthday) == jalali_birthday(customer.birthday):
+        birthday = customer.birthday
     Customer.objects.filter(pk=customer_id).update(**{
         **data, "mobile": mobile, "mobile_key": mobile, "national_id": data["national_id"] or None,
+        "birthday": birthday,
     })

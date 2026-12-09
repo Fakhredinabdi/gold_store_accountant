@@ -9,7 +9,7 @@
     {% if can_edit %}
     <form method="post" class="stack">{% csrf_token %}{{ form.as_div }}<div><button class="button primary">ذخیرهٔ تغییرات</button></div></form>
     {% else %}
-    <dl class="facts"><div><dt>موبایل</dt><dd><bdi>{{ customer.mobile|fa }}</bdi></dd></div><div><dt>کد ملی</dt><dd><bdi>{{ customer.national_id|default_if_none:"—"|fa }}</bdi></dd></div><div><dt>تاریخ تولد</dt><dd>{{ customer.birthday|jalali }}</dd></div></dl>
+    <dl class="facts"><div><dt>موبایل</dt><dd><bdi>{{ customer.mobile|fa }}</bdi></dd></div><div><dt>کد ملی</dt><dd><bdi>{{ customer.national_id|default_if_none:"—"|fa }}</bdi></dd></div><div><dt>ماه و روز تولد</dt><dd><bdi>{{ customer.birthday|birthday }}</bdi></dd></div></dl>
     {% endif %}
   </section>
   <section class="panel simple-panel stack"><h2>خریدها و فروش‌ها</h2>

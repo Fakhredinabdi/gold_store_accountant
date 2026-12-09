@@ -96,6 +96,31 @@ docker compose --env-file .env.restore up -d --wait
 
 The restore verifies the archive, requires an empty database and photo volume, and provisions migration and web roles after restoring the dump. For a public Compose override, set `SHOP_COMPOSE_OVERRIDE` for backup, restore, and migration. `deploy/pull-backups.sh` transfers new archives over SSH and decrypts and verifies them on the receiving workstation before saving them. Sign in using a user from the backup. Verify a mannequin photo, a piece record, a customer, a receipt and a stocktake report. A fresh Caddy volume issues a new root certificate, which recovered clients can trust using the certificate procedure above.
 
+Managers can recover an accidental inventory deletion from «تاریخچهٔ تغییرات». «عملیات حذف و بازیابی» lists grouped and individual removals with their actor, timestamp, and remaining recoverable pieces. An older deletion can also be recovered from its individual history event. The recovery uses the original location when it is still active and reconnects pieces to their original group when the group remains active in that location.
+
+### PostgreSQL point-in-time recovery
+
+For database-wide recovery between encrypted backups, enable PostgreSQL WAL archiving with `deploy/compose.pitr.yaml`. Set `PITR_WAL_DIRECTORY` to a protected directory on separate encrypted storage. The directory needs write access for the PostgreSQL container user, UID 70 in the current Alpine image. Include the override in the deployment’s Compose file list. Restart the database with that file list, run `SELECT pg_switch_wal();` on the primary and verify that `pg_stat_archiver` shows recent successful archiving. Monitor both the archive directory and database disk usage. PostgreSQL retains unarchived segments when copying fails.
+
+```sh
+export PITR_WAL_DIRECTORY=/mnt/encrypted-backups/kamand-wal
+export COMPOSE_FILE=compose.yaml:deploy/compose.pitr.yaml
+docker compose --env-file "$SHOP_ENV" up -d --wait db
+BACKUP_POINT_IN_TIME=1 ./deploy/backup.sh
+```
+
+Keep the existing logical backup schedule. Schedule physical base backups separately with `BACKUP_POINT_IN_TIME=1` and the same backup recipient and destination. Keep the archived WAL from the start of your oldest retained physical base backup onward, with its matching `pitr-*.tar.age` archives. PostgreSQL archives completed WAL segments, so the latest transactions after a disk failure depend on how recently a segment reached the archive. [PostgreSQL 16 recovery documentation](https://www.postgresql.org/docs/16/continuous-archiving.html).
+
+Choose a physical base backup completed before the recovery timestamp and a fresh Compose project. The matching WAL archive is mounted read-only and the restored primary cannot archive to it. `PITR_PHOTO_BACKUP` optionally selects an encrypted logical backup taken at or after the recovery timestamp to supply any originals uploaded after the base backup.
+
+```sh
+SHOP_ENV=.env.restore PITR_WAL_DIRECTORY=/mnt/encrypted-backups/kamand-wal \
+  ./deploy/restore-point.sh kamand-recovery /path/to/pitr-base.tar.age \
+  /path/to/recovery-key.txt 2026-12-09T14:30:00+03:30
+```
+
+The script starts only the recovery database and restores the photos into that project. Verify the records at the requested time before reconciling with the running shop. To view recovered records in the app, use the matching application image and a separate host and port. Physical recovery carries the original database roles and their passwords.
+
 ## Verification
 
 Run the PostgreSQL integration tests in a disposable Compose project using a test role with `CREATEDB`. Use `docker compose run --no-deps --rm -e BEHIND_HTTPS_PROXY=0 -e POSTGRES_USER=ganjineh_test -e POSTGRES_PASSWORD migrate python manage.py test --noinput` after provisioning that role and exporting its password locally. The suite covers inventory codes under concurrency, one sale per piece, duplicate confirmation, buyer identity, pricing and history, stocktake discrepancies, uploads, code-named ZIP photos and a 520-piece filtered export.

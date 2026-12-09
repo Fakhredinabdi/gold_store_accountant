@@ -190,3 +190,31 @@
   .counter-log-results .responsive-table td { padding: .5rem; border-block-end: 1px solid var(--line); }
   .counter-log-results .responsive-table td[data-label]::before { display: none; }
 }
+
+.piece-picker {
+  width: min(1120px, calc(100% - 24px));
+  max-width: none;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  color: var(--ink);
+  background: var(--surface);
+}
+.piece-picker::backdrop { background: rgb(16 35 33 / .62); }
+.piece-picker-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.piece-picker-heading h2 { margin: 0; font-size: 1.15rem; }
+.piece-picker-scroll { max-height: 75dvh; overflow: auto; overscroll-behavior: contain; padding: 12px 16px; }
+.piece-picker .picker-piece-title { padding: 0; border: 0; background: transparent; color: inherit; text-align: start; }
+.picker-piece-action { justify-self: start; margin-block-start: 4px; }
+.piece-picker .inventory-controls { margin-block-start: 8px; }
+@media (max-width: 600px) {
+  .piece-picker-heading, .piece-picker-scroll { padding-inline: 8px; }
+}

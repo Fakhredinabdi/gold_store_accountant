@@ -16,7 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from shop.forms import ClubCustomerForm, JalaliDateField, weight_field
 from shop.models import Customer
-from shop.presentation import TEHRAN, digits, jalali_date, mobile_key
+from shop.presentation import TEHRAN, digits, jalali_birthday, jalali_date, mobile_key
 
 from . import vault_services as vault
 from .counter_forms import toman
@@ -106,7 +106,7 @@ def enroll(request):
             initial = {"mobile": mobile}
             if customer:
                 initial.update(full_name=customer.full_name, national_id=customer.national_id,
-                               birthday=jalali_date(customer.birthday) if customer.birthday else "")
+                               birthday=jalali_birthday(customer.birthday))
             form = EnrollmentForm(initial=initial)
     return render(request, "counter/vault_enroll.html", {"mobile_form": mobile_form, "form": form})
 

@@ -6,10 +6,25 @@
   {% if ledger_owner or user.is_superuser %}<a class="button secondary" href="{% url 'inventory-roles' %}">نقش‌های فروشگاه</a>{% endif %}
 </div>
 <form method="get" class="filters in-panel" data-auto-filter>
+  {% if removal_list %}<input type="hidden" name="show" value="removals">{% endif %}
   <label>کد یا نام کاربر <input type="search" name="q" value="{{ params.q }}" dir="auto"></label>
-  <label>نوع رکورد <select name="target"><option value="">همه</option><option value="piece"{% if params.target == 'piece' %} selected{% endif %}>قطعه</option><option value="location"{% if params.target == 'location' %} selected{% endif %}>محل</option></select></label>
-  <a class="button secondary" href="?" data-filter-link>پاک کردن فیلترها</a>
+  {% if not removal_list %}<label>نوع رکورد <select name="target"><option value="">همه</option><option value="piece"{% if params.target == 'piece' %} selected{% endif %}>قطعه</option><option value="location"{% if params.target == 'location' %} selected{% endif %}>محل</option></select></label>{% endif %}
+  <a class="button secondary" href="?{% if removal_list %}show=removals{% endif %}" data-filter-link>پاک کردن فیلترها</a>
 </form>
+<nav class="actions" aria-label="بخش‌های تاریخچه">
+  <a class="button secondary" href="?" data-filter-link{% if not removal_list %} aria-current="page"{% endif %}>همهٔ تغییرات</a>
+  <a class="button secondary" href="?show=removals" data-filter-link{% if removal_list %} aria-current="page"{% endif %}>عملیات حذف و بازیابی</a>
+</nav>
+{% if removal_list %}
+<div class="history-list" aria-label="عملیات حذف">
+  {% for batch in page %}
+  <article class="panel simple-panel history-event">
+    <div class="inline-heading"><h2>حذف {{ batch.count|fa }} قطعه</h2><a class="button secondary" href="{% url 'inventory-removal' batch.pk %}">جزئیات و بازیابی</a></div>
+    <p class="muted">{{ batch.actor.get_full_name|default:batch.actor.username }} · <bdi>{{ batch.created_at|jalali }} · {{ batch.created_at|minute }}</bdi> · {{ batch.pending|fa }} قطعه برای بازیابی</p>
+  </article>
+  {% empty %}<div class="panel empty">عملیات حذفی پیدا نشد.</div>{% endfor %}
+</div>
+{% else %}
 <div class="history-list" aria-label="رویدادها">
   {% for event in page %}
   <article class="panel simple-panel history-event">
@@ -17,6 +32,11 @@
       <span class="badge green">{{ event.action|audit_action }}</span>
     </div>
     <p class="muted">{{ event.actor_name|default:"سیستم" }} · <bdi>{{ event.created_at|jalali }} · {{ event.created_at|minute }}</bdi></p>
+    {% if event.can_restore %}
+    <form method="post" action="{% url 'inventory-restore-event' event.pk %}" class="actions">
+      {% csrf_token %}<button class="button secondary">بازیابی این قطعه</button>
+    </form>
+    {% endif %}
     {% if event.changes %}
       <dl class="history-changes">
         {% for field, values in event.changes.items %}{% if values.0 != values.1 %}
@@ -31,5 +51,6 @@
   </article>
   {% empty %}<div class="panel empty">رویدادی پیدا نشد.</div>{% endfor %}
 </div>
+{% endif %}
 {% include 'shop/pagination.html' %}
 {% endblock %}

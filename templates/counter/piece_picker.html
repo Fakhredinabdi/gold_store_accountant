@@ -1,0 +1,9 @@
+<div data-picker-inventory>
+  {% include 'shop/inventory_search.html' %}
+  {% include 'shop/inventory_filters.html' %}
+  <section class="inventory-results">
+    <div class="panel-heading">{% include 'shop/inventory_totals.html' %}</div>
+    {% include 'shop/piece_table.html' with pieces=page.object_list %}
+    {% include 'shop/pagination.html' %}
+  </section>
+</div>

@@ -27,21 +27,26 @@
     const input = picker.previousElementSibling;
     if (!input?.matches("[data-jalali-input]")) return;
     const [year, month, day] = ["year", "month", "day"].map(part => picker.querySelector(`[data-date-part="${part}"]`));
-    const entered = numeric(input.value).match(/^([0-9]{4})[/\-]([0-9]{1,2})[/\-]([0-9]{1,2})$/);
+    const entered = numeric(input.value).match(/^(?:([0-9]{4})[/\-])?([0-9]{1,2})[/\-]([0-9]{1,2})$/);
     const initialYear = Number(entered?.[1]) || today.year;
-    year.replaceChildren(...options(Math.min(1280, initialYear), Math.max(today.year + 10, initialYear)).reverse());
+    if (year) {
+      year.replaceChildren(...options(Math.min(1280, initialYear), Math.max(today.year + 10, initialYear)).reverse());
+      year.value = initialYear;
+    }
     month.replaceChildren(...options(1, 12, value => names[value - 1]));
-    year.value = initialYear;
     month.value = Math.min(12, Math.max(1, Number(entered?.[2]) || today.month));
     const syncDays = requested => {
-      const limit = days(Number(year.value), Number(month.value));
+      const limit = year ? days(Number(year.value), Number(month.value)) : (Number(month.value) <= 6 ? 31 : 30);
       day.replaceChildren(...options(1, limit));
       day.value = Math.min(limit, Math.max(1, requested));
     };
     syncDays(Number(entered?.[3]) || today.day);
-    year.onchange = month.onchange = () => syncDays(Number(day.value));
+    month.onchange = () => syncDays(Number(day.value));
+    if (year) year.onchange = month.onchange;
     picker.querySelector("[data-date-apply]").onclick = () => {
-      input.value = [year.value, month.value.padStart(2, "0"), day.value.padStart(2, "0")].map(v => [...v].map(c => fa.format(c)).join("")).join("/");
+      const parts = [month.value.padStart(2, "0"), day.value.padStart(2, "0")];
+      if (year) parts.unshift(year.value);
+      input.value = parts.map(v => [...v].map(c => fa.format(c)).join("")).join("/");
       input.dispatchEvent(new Event("input", {bubbles: true}));
       picker.open = false;
       input.focus();

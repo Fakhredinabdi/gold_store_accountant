@@ -103,3 +103,12 @@
     if (document.querySelector(formSelector)) apply(new URL(location.href), { push: false });
   });
 })();
+
+document.addEventListener("click", event => {
+  const button = event.target.closest("[data-select-page-coins]");
+  if (!button) return;
+  const coins = [...button.closest("section").querySelectorAll("[data-coin-checkbox]")];
+  const checked = coins.some(coin => !coin.checked);
+  for (const coin of coins) coin.checked = checked;
+  button.textContent = checked ? "برداشتن انتخاب‌های این صفحه" : "انتخاب همهٔ سکه‌های موجود این صفحه";
+});

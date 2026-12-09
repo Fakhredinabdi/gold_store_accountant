@@ -10,7 +10,7 @@ from django.core.validators import RegexValidator
 from PIL import Image
 
 from .models import Category, Customer, Location, Piece
-from .presentation import PERSIAN, TEHRAN, code_label, digits, key, mobile_key, parse_jalali
+from .presentation import PERSIAN, TEHRAN, code_label, digits, key, mobile_key, parse_birthday, parse_jalali
 
 
 class PersianDecimal(forms.DecimalField):
@@ -243,6 +243,13 @@ class JalaliPicker(forms.TextInput):
     template_name = "shop/jalali_input.html"
 
 
+class BirthdayPicker(JalaliPicker):
+    def get_context(self, name, value, attrs):
+        context = super().get_context(name, value, attrs)
+        context["widget"]["birthday"] = True
+        return context
+
+
 class JalaliDateField(forms.CharField):
     widget = JalaliPicker(attrs={"dir": "ltr", "placeholder": "۱۴۰۵/۰۹/۰۷", "inputmode": "text",
                                 "data-jalali-input": ""})
@@ -252,11 +259,20 @@ class JalaliDateField(forms.CharField):
         return parse_jalali(value) if value else None
 
 
+class BirthdayField(forms.CharField):
+    widget = BirthdayPicker(attrs={"dir": "ltr", "placeholder": "۰۹/۰۷", "inputmode": "text",
+                                   "autocomplete": "off", "data-jalali-input": ""})
+
+    def clean(self, value):
+        value = super().clean(value)
+        return parse_birthday(value) if value else None
+
+
 class CustomerForm(forms.Form):
     national_id = NationalID(label="کد ملی", required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "maxlength": 10}))
     full_name = forms.CharField(label="نام و نام خانوادگی", max_length=150)
     mobile = forms.CharField(label="موبایل", max_length=20, required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel"}))
-    birthday = JalaliDateField(label="تاریخ تولد شمسی", required=False)
+    birthday = BirthdayField(label="ماه و روز تولد شمسی", help_text="ماه/روز", required=False)
 
     def clean_mobile(self):
         value = digits(self.cleaned_data["mobile"]).replace(" ", "").replace("-", "")

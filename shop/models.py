@@ -4,6 +4,7 @@ from pathlib import Path
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 def photo_path(instance, filename):
@@ -69,6 +70,14 @@ class IntakeBatch(models.Model):
     request_key = models.UUIDField(unique=True, editable=False)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
+
+
+class RemovalBatch(models.Model):
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ["-pk"]
 
 
 class Piece(models.Model):
@@ -275,6 +284,7 @@ class Movement(models.Model):
         REVERSAL = "reversal", "برگشت فروش"
         CORRECTION = "correction", "اصلاح موجودی"
         REMOVAL = "removal", "حذف از موجودی"
+        RESTORE = "restore", "بازیابی در موجودی"
 
     kind = models.CharField(max_length=10, choices=Kind)
     piece = models.ForeignKey(Piece, on_delete=models.PROTECT, related_name="movements")
@@ -287,6 +297,7 @@ class Movement(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     receipt = models.ForeignKey(Receipt, null=True, blank=True, on_delete=models.PROTECT)
     stocktake = models.ForeignKey(Stocktake, null=True, blank=True, on_delete=models.PROTECT)
+    removal_batch = models.ForeignKey(RemovalBatch, null=True, blank=True, on_delete=models.PROTECT)
     reason = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

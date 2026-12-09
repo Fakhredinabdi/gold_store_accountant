@@ -61,6 +61,80 @@
     sync();
   }
 
+  function initPiecePicker(currentKind, choose, feedback) {
+    const dialog = document.querySelector("[data-piece-picker]");
+    if (!dialog) return;
+    const results = dialog.querySelector("[data-picker-results]");
+    const message = dialog.querySelector("[data-picker-message]");
+    const scroll = dialog.querySelector(".piece-picker-scroll");
+    const endpoint = new URL(dialog.dataset.pickerUrl, location.origin);
+    let currentUrl = endpoint;
+    let pending;
+    const say = value => { message.textContent = value; message.hidden = !value; };
+
+    async function load(url, focus) {
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      results.inert = true;
+      results.setAttribute("aria-busy", "true");
+      say("در حال دریافت موجودی…");
+      try {
+        const response = await fetch(url, {signal: request.signal});
+        if (!response.ok || response.redirected) throw new Error("Inventory unavailable");
+        const content = new DOMParser().parseFromString(await response.text(), "text/html");
+        const inventory = content.querySelector("[data-picker-inventory]");
+        if (!inventory) throw new Error("Inventory unavailable");
+        if (request.signal.aborted) return;
+        const keepOpen = results.querySelector(".filter-drawer[open]") && focus?.closest(".inventory-controls");
+        if (keepOpen) inventory.querySelector(".filter-drawer").open = true;
+        results.replaceChildren(inventory);
+        currentUrl = url;
+        say("");
+        scroll.scrollTop = 0;
+        if (focus?.name) results.querySelector(`[name="${CSS.escape(focus.name)}"]:not([type=hidden])`)?.focus();
+      } catch (error) {
+        if (!request.signal.aborted) say("موجودی بارگذاری نشد. دوباره تلاش کنید.");
+      } finally {
+        if (pending === request) {
+          results.inert = false;
+          results.removeAttribute("aria-busy");
+        }
+      }
+    }
+
+    document.querySelector("[data-open-piece-picker]").addEventListener("click", () => {
+      const url = new URL(endpoint);
+      url.searchParams.set("kind", currentKind());
+      results.replaceChildren();
+      dialog.showModal();
+      load(url);
+    });
+    dialog.addEventListener("close", () => pending?.abort());
+    results.addEventListener("click", event => {
+      const button = event.target.closest("[data-picker-piece]");
+      if (button) {
+        const piece = JSON.parse(button.closest("[data-picker-payload]").dataset.pickerPayload);
+        if (!choose(piece, () => dialog.close())) say(feedback.textContent);
+        return;
+      }
+      const link = event.target.closest("[data-filter-link]");
+      if (!link) return;
+      event.preventDefault();
+      event.stopPropagation();
+      load(new URL(link.getAttribute("href"), currentUrl));
+    });
+    results.addEventListener("submit", event => {
+      event.preventDefault();
+      const url = new URL(endpoint);
+      for (const [name, value] of new FormData(event.target)) if (value) url.searchParams.append(name, value);
+      load(url, document.activeElement);
+    });
+    results.addEventListener("change", event => {
+      if (event.target.name === "sort") event.target.form.requestSubmit();
+    });
+  }
+
   function initEntry(form) {
     const rows = form.querySelector("[data-counter-rows]");
     const template = form.querySelector("[data-empty-line]");
@@ -227,7 +301,7 @@
         }
       };
 
-      function choose(piece, newType = false) {
+      function choose(piece, newType = false, finish = () => {}) {
         if (activeRows().some(row => {
           const value = lookupKey(rowField(row, "code").value);
           return lookupKey(pieces[value]?.code || value) === lookupKey(piece.code);
@@ -236,11 +310,8 @@
           return;
         }
         const isBlank = activeSaleRow && !rowField(activeSaleRow, "code").value;
-        if (newType && isBlank) {
-          rowField(activeSaleRow, "DELETE").value = "on";
-          activeSaleRow.hidden = true;
-        }
-        const row = !newType && activeSaleRow && !activeSaleRow.hidden && (isBlank || replaceSaleRow)
+        if (newType && isBlank) rowField(activeSaleRow, "kind").value = piece.kind;
+        const row = activeSaleRow && !activeSaleRow.hidden && (isBlank || (!newType && replaceSaleRow))
           ? activeSaleRow : addRow(piece.kind);
         if (!row) {
           say("حداکثر ۴۰ قطعه در هر سند قابل ثبت است.");
@@ -254,9 +325,11 @@
         results.replaceChildren();
         input.value = "";
         say(piece.complete ? "قطعه اضافه شد." : "وزن یا اجرت خرید قطعه نیاز به تکمیل دارد.");
+        finish();
         if (piece.complete) rowField(row, piece.kind === "coin" ? "coin_adjustment" : "entered_weight").focus();
         else row.querySelector("[data-edit-piece]").focus();
         queuePreview();
+        return true;
       }
 
       async function search(selectExact = false) {
@@ -327,6 +400,7 @@
       input.addEventListener("shop:scan", () => search(true));
       button.addEventListener("click", () => search());
       selectRow(activeSaleRow, false);
+      initPiecePicker(() => searchKind, (piece, finish) => choose(piece, piece.kind !== searchKind, finish), feedback);
       form.addEventListener("click", event => {
         const rowButton = event.target.closest("[data-search-in-row]");
         if (rowButton) selectRow(rowButton.closest("[data-counter-row]"), true, true);

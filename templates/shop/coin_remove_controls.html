@@ -1,0 +1,11 @@
+{% if page.object_list %}
+<details class="coin-bulk" data-coin-bulk>
+  <summary class="button secondary">انتخاب و حذف گروهی سکه‌ها</summary>
+  <form method="post" action="{% url 'coin-remove' %}?{{ export_query }}" id="coin-removal-form" class="actions">
+    {% csrf_token %}
+    <button type="button" class="button secondary" data-select-page-coins>انتخاب همهٔ سکه‌های موجود این صفحه</button>
+    <button class="button danger-outline" name="mode" value="selected">حذف انتخاب‌شده‌ها</button>
+    <button class="button danger-outline" name="mode" value="all">حذف همهٔ سکه‌های موجود در نتایج فیلتر</button>
+  </form>
+</details>
+{% endif %}

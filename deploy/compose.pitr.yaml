@@ -1,0 +1,17 @@
+services:
+  db:
+    command:
+      - postgres
+      - -c
+      - archive_mode=on
+      - -c
+      - archive_timeout=300
+      - -c
+      - archive_command=/bin/sh /usr/local/bin/archive-wal "%p" "%f"
+    volumes:
+      - type: bind
+        source: ${PITR_WAL_DIRECTORY:?Set PITR_WAL_DIRECTORY to a protected archive directory}
+        target: /wal-archive
+        bind:
+          create_host_path: false
+      - ./deploy/archive-wal.sh:/usr/local/bin/archive-wal:ro

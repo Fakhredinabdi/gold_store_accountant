@@ -1,8 +1,8 @@
 {% load shop_ui %}
 {% if pieces %}
-<ul class="piece-table piece-gallery" aria-label="قطعه‌ها">
+<ul class="piece-table piece-gallery{% if row_view %} piece-rows{% endif %}" aria-label="قطعه‌ها">
   {% for piece in pieces %}
-  <li class="piece-card">
+  <li class="piece-card"{% if picker %} data-picker-payload="{{ piece.picker_payload }}"{% endif %}>
     {% with name=piece.name|default:piece.category.name %}
     {% if piece.photo %}
       {% include 'shop/photo_link.html' with target=piece name=name classes='photo-trigger gallery-photo' gallery=True photo_rank=forloop.counter %}
@@ -11,18 +11,20 @@
     {% endif %}
     <span class="piece-status badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته‌شده{% endif %}</span>
     <div class="piece-card-info">
-      <h3 class="piece-card-title"><a class="piece-link" href="{% url 'piece' piece.code %}">{{ name }}</a></h3>
+      <h3 class="piece-card-title">{% if picker %}<button type="button" class="piece-link picker-piece-title" data-picker-piece>{{ name }}</button>{% else %}<a class="piece-link" href="{% url 'piece' piece.code %}">{{ name }}</a>{% endif %}</h3>
       <div class="piece-card-identity"><bdi class="code">{{ piece.code }}</bdi><span class="badge piece-kind kind-{{ piece.kind }}">{{ piece.get_kind_display }}</span></div>
       <dl class="piece-card-measures">
-        <div><dt>{% if piece.kind == 'coin' %}وزن سکه{% else %}وزن طلا{% endif %}</dt><dd>{% if piece.net_weight != None %}<bdi>{{ piece.net_weight|weight }} گرم</bdi>{% else %}ثبت نشده{% endif %}</dd></div>
+        <div><dt>{% if piece.kind == 'coin' %}وزن سکه{% else %}وزن طلا{% endif %}</dt><dd>{% if piece.net_weight != None %}<bdi>{% if piece.kind == 'coin' %}{{ piece.net_weight|sot }} سوت{% else %}{{ piece.net_weight|weight }} گرم{% endif %}</bdi>{% else %}ثبت نشده{% endif %}</dd></div>
         <div><dt>اجرت</dt><dd><bdi>{{ piece|fee }}</bdi></dd></div>
       </dl>
-      <div class="piece-card-tags">{% category_query piece.category_id as category_params %}<a class="meta-chip" data-filter-link href="?{{ category_params }}">{{ piece.category.name }}</a>{% if piece.location and not place %}<a class="meta-chip" href="{% url 'location' piece.location.code %}">{% include 'shop/icon.html' with name="pin" %}{{ piece.location.name }}</a>{% endif %}</div>
-      {% if piece.group.linked_pieces %}
+      <div class="piece-card-tags">{% category_query piece.category_id as category_params %}<a class="meta-chip" data-filter-link href="?{{ category_params }}">{{ piece.category.name }}</a>{% if piece.location and not place %}{% if picker %}<span class="meta-chip">{% include 'shop/icon.html' with name="pin" %}{{ piece.location.name }}</span>{% else %}<a class="meta-chip" href="{% url 'location' piece.location.code %}">{% include 'shop/icon.html' with name="pin" %}{{ piece.location.name }}</a>{% endif %}{% endif %}</div>
+      {% if not picker and piece.group.linked_pieces %}
         <div class="piece-links"><strong>متصل به</strong>{% for member in piece.group.linked_pieces %}{% if member.pk != piece.pk %}<a href="{% url 'piece' member.code %}">{{ member.name|default:member.category.name }} <bdi class="code">{{ member.code }}</bdi></a>{% endif %}{% endfor %}</div>
       {% endif %}
       {% if piece.missing %}<span class="badge gold">نیاز به تکمیل</span>{% endif %}
       <p class="edited">ویرایش · <bdi>{{ piece.last_edit|jalali }} · {{ piece.last_edit|minute }}</bdi></p>
+      {% if picker %}<button type="button" class="button primary picker-piece-action" data-picker-piece>انتخاب قطعه</button>{% endif %}
+      {% if bulk_coin and piece.available %}<label class="check coin-bulk-check"><input type="checkbox" name="pieces" value="{{ piece.pk }}" form="coin-removal-form" data-coin-checkbox> انتخاب <bdi class="sr-only">{{ piece.code }}</bdi></label>{% endif %}
     </div>
     {% endwith %}
   </li>

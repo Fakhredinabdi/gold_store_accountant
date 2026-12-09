@@ -1,8 +1,8 @@
 {% include "django/forms/widgets/text.html" %}
-<details class="jalali-picker" data-jalali-picker>
-  <summary class="button secondary">انتخاب تاریخ</summary>
+<details class="jalali-picker{% if widget.birthday %} birthday-picker{% endif %}" data-jalali-picker>
+  <summary class="button secondary">{% if widget.birthday %}انتخاب ماه و روز{% else %}انتخاب تاریخ{% endif %}</summary>
   <div class="jalali-parts">
-    <label>سال<select data-date-part="year"></select></label>
+    {% if not widget.birthday %}<label>سال<select data-date-part="year"></select></label>{% endif %}
     <label>ماه<select data-date-part="month"></select></label>
     <label>روز<select data-date-part="day"></select></label>
   </div>

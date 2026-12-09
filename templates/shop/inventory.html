@@ -38,6 +38,7 @@
       </div>
     </details>
   </div>
+  {% if bulk_coin %}{% include 'shop/coin_remove_controls.html' %}{% endif %}
   {% include 'shop/piece_table.html' with pieces=page.object_list %}
   {% include 'shop/pagination.html' %}
 </section>

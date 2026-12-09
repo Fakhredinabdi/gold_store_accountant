@@ -1,0 +1,10 @@
+services:
+  db:
+    command: [postgres, -c, archive_mode=off]
+    volumes:
+      - type: bind
+        source: ${PITR_WAL_DIRECTORY:?Set PITR_WAL_DIRECTORY to the source WAL archive}
+        target: /wal-archive
+        read_only: true
+        bind:
+          create_host_path: false

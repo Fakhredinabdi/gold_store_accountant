@@ -1,0 +1,26 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}جزئیات حذف قطعه‌ها | کمند{% endblock %}
+{% block content %}
+<div class="heading">
+  <div><a class="back" href="{% url 'inventory-history' %}">تاریخچهٔ تغییرات</a><h1>حذف {{ count|fa }} قطعه</h1>
+    <p>{{ batch.actor.get_full_name|default:batch.actor.username }} · <bdi>{{ batch.created_at|jalali }} · {{ batch.created_at|minute }}</bdi></p>
+  </div>
+  <a class="button secondary" href="{% url 'inventory' %}?kind=coin">موجودی سکه‌ها</a>
+</div>
+<section class="panel simple-panel stack">
+  {% if pending %}
+    <form method="post" class="actions">
+      {% csrf_token %}<button class="button primary">بازیابی {{ pending|fa }} قطعه در موجودی</button>
+    </form>
+  {% else %}<p class="notice">قطعه‌ای برای بازیابی در این عملیات باقی نمانده است.</p>{% endif %}
+  <ul>
+  {% for movement in page %}
+    <li>{{ movement.piece.name|default:movement.piece.code }} · <bdi class="code">{{ movement.piece.code }}</bdi>
+      {% if movement.piece.deleted_at == batch.created_at %}<span class="badge">حذف‌شده</span>
+      {% else %}<span class="badge green">بازیابی‌شده</span>{% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% include 'shop/pagination.html' %}
+</section>
+{% endblock %}

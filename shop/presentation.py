@@ -49,6 +49,10 @@ def jalali_date(value):
     return jdatetime.date.fromgregorian(date=local).strftime("%Y/%m/%d")
 
 
+def jalali_birthday(value):
+    return jalali_date(value).split("/", 1)[1] if value else ""
+
+
 def local_minute(value):
     return timezone.localtime(value, TEHRAN).strftime("%H:%M")
 
@@ -62,6 +66,16 @@ def parse_jalali(value):
         return jdatetime.date(*map(int, match.groups())).togregorian()
     except (ValueError, OverflowError):
         raise ValidationError("تاریخ شمسی معتبر نیست.")
+
+
+def parse_birthday(value):
+    raw = digits(value).strip()
+    if re.fullmatch(r"[0-9]{4}[/\-][0-9]{1,2}[/\-][0-9]{1,2}", raw):
+        return parse_jalali(raw)
+    if not re.fullmatch(r"[0-9]{1,2}[/\-][0-9]{1,2}", raw):
+        raise ValidationError("ماه و روز را به صورت ۰۹/۰۷ وارد کنید.")
+    # A fixed leap year keeps the DateField compatible with older birthdays, including Esfand 30.
+    return parse_jalali(f"1399/{raw}")
 
 
 def fee_label(piece):

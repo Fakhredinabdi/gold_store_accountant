@@ -17,8 +17,9 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from shop.exports import workbook
 from shop.models import Code, Customer, Location, Piece
-from shop.presentation import jalali_date, key, local_minute, manager, mobile_key
+from shop.presentation import jalali_birthday, jalali_date, key, local_minute, manager, mobile_key
 from shop.query import inventory_queryset
+from shop.views import inventory_context
 
 from . import counter_forms as forms
 from . import counter_reports as reports
@@ -156,6 +157,17 @@ def piece_search(request):
 
 @never_cache
 @require_GET
+def piece_picker(request):
+    if not services.can_post(request.user, SALE):
+        raise PermissionDenied
+    context = inventory_context(request, picker=True)
+    for piece in context["page"]:
+        piece.picker_payload = json.dumps(piece_payload(piece), ensure_ascii=False)
+    return render(request, "counter/piece_picker.html", context)
+
+
+@never_cache
+@require_GET
 def customer_lookup(request):
     if not any(services.can_post(request.user, direction) for direction in Document.Direction.values):
         raise PermissionDenied
@@ -166,7 +178,7 @@ def customer_lookup(request):
     return JsonResponse({"customer": {
         "full_name": customer.full_name, "mobile": customer.mobile_key,
         "national_id": customer.national_id or "",
-        "birthday": jalali_date(customer.birthday) if customer.birthday else "",
+        "birthday": jalali_birthday(customer.birthday),
     }})
 
 
@@ -177,7 +189,7 @@ def parse_entry(raw, direction, initial_piece=None, previous=None):
         current = services.latest_panel(previous)
         initial.update(
             mobile=previous.customer_mobile, full_name=previous.customer_name, national_id=previous.customer_national_id,
-            birthday=jalali_date(previous.customer_birthday) if previous.customer_birthday else "",
+            birthday=jalali_birthday(previous.customer_birthday),
             traded_date=jalali_date(previous.traded_at), traded_time=local_minute(previous.traded_at),
             description=previous.description, gram_rate=previous.gram_rate, adjustment=previous.adjustment,
             panel=current.status if current.status != PanelStatus.MATCH else PanelStatus.PENDING, panel_rate=current.rate,
