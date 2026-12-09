@@ -133,15 +133,19 @@ def inventory_controls(request, *, picker=False):
         chips.append((label, query.urlencode()))
     view_query = params.copy()
     view_query.pop("page", None)
-    view_query.pop("view", None)
+    if params.get("q"):
+        view_query["match"] = "list"
     reset_query = {name: params[name] for name in ("kind", "view", "sort", "q", "match") if params.get(name)}
     return {
         "params": params,
         "search_filters": filters,
         "filter_chips": sorted(chips),
         "kind": kind, "kind_options": kinds,
-        "row_view": row_view, "card_query": view_query.urlencode(),
-        "row_query": urlencode({**view_query.dict(), "view": "rows"}),
+        "row_view": row_view,
+        "view_options": [
+            (label, urlencode({**view_query.dict(), "view": value}), row_view == (value == "rows"))
+            for value, label in (("cards", "کارتی"), ("rows", "سطری"))
+        ],
         "reset_query": urlencode(reset_query),
         "sort_options": [(key, spec[0]) for key, spec in INVENTORY_SORTS.items()],
         "selected_sort": selection if selection in INVENTORY_SORTS else "recent",

@@ -154,6 +154,20 @@ class IntakeBatchTests(Fixture, TestCase):
         self.client.force_login(self.clerk)
         self.assertEqual(self.client.get(picker_url).status_code, 403)
 
+    def test_inventory_layout_links_work_without_an_open_inventory_session(self):
+        coin = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED, net_weight=Decimal(".040"))
+        session = self.client.session
+        session.pop("inventory_open", None)
+        session.save()
+        rows = self.client.get(reverse("inventory"), {"view": "rows"})
+        self.assertContains(rows, '?view=cards#inventory-layout')
+        cards = self.client.get(reverse("inventory"), {"view": "cards"})
+        self.assertEqual(cards.status_code, 200)
+        self.assertNotContains(cards, "piece-gallery piece-rows")
+        search = self.client.get(reverse("search"), {"kind": "coin", "q": coin.code, "match": "list"})
+        self.assertContains(search, 'match=list&amp;view=rows#inventory-layout')
+        self.assertEqual(list(search.context["page"]), [coin])
+
     def test_bulk_removal_snapshot_audits_and_restores_every_filtered_page(self):
         self.client.post(reverse("piece-create"), self.coin_data(quantity=26))
         unrelated = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED)

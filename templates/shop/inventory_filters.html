@@ -8,9 +8,10 @@
       <a class="button kind-{{ value|default:'all' }}" data-filter-link data-kind-filter href="?{{ query }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <nav class="inventory-view-switch" aria-label="نمای موجودی">
-    <a class="button secondary" href="?{{ card_query }}" data-filter-link{% if not row_view %} aria-current="true"{% endif %}>کارتی</a>
-    <a class="button secondary" href="?{{ row_query }}" data-filter-link{% if row_view %} aria-current="true"{% endif %}>سطری</a>
+  <nav class="inventory-view-switch"{% if not picker %} id="inventory-layout"{% endif %} aria-label="نمای موجودی">
+    {% for label, query, selected in view_options %}
+      <a class="button secondary" href="?{{ query }}{% if not picker %}#inventory-layout{% endif %}"{% if picker %} data-filter-link{% endif %}{% if selected %} aria-current="true"{% endif %}>{{ label }}</a>
+    {% endfor %}
   </nav>
   <div class="inventory-controls-top">
     <label class="sort-control"><span class="sr-only">مرتب‌سازی</span>
