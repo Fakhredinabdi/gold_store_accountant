@@ -120,6 +120,12 @@ def inventory_controls(request, *, picker=False):
         "min_weight": "حداقل وزن", "max_weight": "حداکثر وزن", "incomplete": "نیاز به تکمیل",
         "weight_sot": "وزن سکه", "min_sot": "حداقل وزن سکه", "max_sot": "حداکثر وزن سکه",
     }
+    choice_labels = {
+        "status": {"available": "موجود", "sold": "فروخته‌شده"},
+        "condition": {"new": "صفر", "used": "کارکرده"},
+        "photo": {"yes": "دارای عکس", "no": "بدون عکس"},
+        "location": {"unassigned": "بدون محل"},
+    }
     for name in (labels.keys() & filters.keys()) - ({"status"} if picker else set()):
         if name in {"weight_sot", "min_sot", "max_sot"} and kind != Piece.Kind.COIN:
             continue
@@ -130,6 +136,11 @@ def inventory_controls(request, *, picker=False):
         if name in weights:
             value = digits(filters[name]).translate(PERSIAN).replace(".", "٫")
             label = f"{label} {value} {'سوت' if name.endswith('_sot') else 'گرم'}"
+        elif value := choice_labels.get(name, {}).get(filters[name]):
+            label = value
+        elif name in {"category", "location"} and (pk := numeric_id(filters[name])):
+            model = Category if name == "category" else Location
+            label = model.objects.filter(pk=pk).values_list("name", flat=True).first() or label
         chips.append((label, query.urlencode()))
     view_query = params.copy()
     view_query.pop("page", None)
@@ -143,11 +154,14 @@ def inventory_controls(request, *, picker=False):
         "kind": kind, "kind_options": kinds,
         "row_view": row_view,
         "view_options": [
-            (label, urlencode({**view_query.dict(), "view": value}), row_view == (value == "rows"))
-            for value, label in (("cards", "کارتی"), ("rows", "سطری"))
+            (value, label, urlencode({**view_query.dict(), "view": value}), row_view == (value == "rows"))
+            for value, label in (("cards", "کارت‌ها"), ("rows", "فهرست سطری"))
         ],
         "reset_query": urlencode(reset_query),
         "sort_options": [(key, spec[0]) for key, spec in INVENTORY_SORTS.items()],
+        "sort_filters": {
+            name: params[name] for name in (*INVENTORY_FILTERS, "q", "match") if name != "sort" and params.get(name)
+        },
         "selected_sort": selection if selection in INVENTORY_SORTS else "recent",
         "weight_error": invalid_weight,
     }

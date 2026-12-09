@@ -2,7 +2,7 @@
   {% include 'shop/inventory_search.html' %}
   {% include 'shop/inventory_filters.html' %}
   <section class="inventory-results">
-    <div class="panel-heading">{% include 'shop/inventory_totals.html' %}</div>
+    {% include 'shop/inventory_results_bar.html' %}
     {% include 'shop/piece_table.html' with pieces=page.object_list %}
     {% include 'shop/pagination.html' %}
   </section>

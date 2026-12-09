@@ -140,7 +140,7 @@ class CounterTests(CounterFixture, TestCase):
         self.assertRedirects(self.client.get("/"), reverse("sections"))
         self.assertContains(self.client.get(reverse("sections")), "صندوق طلا")
         self.assertRedirects(self.client.get(reverse("open-inventory")), "/")
-        self.assertContains(self.client.get("/"), "مجموع وزن خالص نتایج")
+        self.assertContains(self.client.get("/"), "وزن خالص نتایج")
         self.assertRedirects(self.client.get("/checkout/", {"code": piece.code}),
                              reverse("accounting:entry", args=["sale"]) + "?code=" + piece.code)
         now = timezone.now()

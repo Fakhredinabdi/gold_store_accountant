@@ -7,12 +7,10 @@
 <section class="panel simple-panel"><h2>محل‌ها</h2><div class="actions">{% for place in matching_locations %}<a class="button secondary" href="{% url 'location' place.code %}">{{ place.name }} <bdi class="code">{{ place.code }}</bdi></a>{% endfor %}</div></section>
 {% endif %}
 {% include 'shop/inventory_filters.html' %}
-<section class="panel">
-  <div class="panel-heading">{% include 'shop/inventory_totals.html' %}
-    {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
-    {% include 'shop/piece_exports.html' with photo_downloads=True %}
-  </div>
-  {% if bulk_remove %}{% include 'shop/bulk_remove_controls.html' %}{% endif %}
+<section class="inventory-results">
+  {% include 'shop/inventory_results_bar.html' %}
+  {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
+  {% include 'shop/inventory_actions.html' with photo_downloads=True %}
   {% include 'shop/piece_table.html' with pieces=page.object_list %}
   {% include 'shop/pagination.html' %}
 </section>

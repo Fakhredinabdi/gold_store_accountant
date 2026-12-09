@@ -1,0 +1,18 @@
+{% load shop_ui %}
+<div class="inventory-actions">
+  {% if bulk_remove %}{% include 'shop/bulk_remove_controls.html' %}{% endif %}
+  <details class="inventory-summary" data-nav-menu>
+    <summary class="inventory-action">{% include 'shop/icon.html' with name='download' %}{% if show_summary %}خروجی و خلاصه{% else %}خروجی{% endif %}</summary>
+    <div class="inventory-summary-panel panel simple-panel">
+      {% if show_summary %}
+      <div class="metrics inventory-metrics">
+        <div class="metric"><div><span>قطعهٔ موجود</span><strong>{{ stats.in_stock|fa }}</strong></div></div>
+        <div class="metric"><div><span>وزن خالص موجودی</span><strong>{{ stats.weight|default_if_none:0|weight }} <small>گرم</small></strong></div></div>
+        <div class="metric"><div><span>محل نگهداری</span><strong>{{ location_count|fa }}</strong></div></div>
+        <div class="metric"><div><span>قطعهٔ فروخته‌شده</span><strong>{{ stats.sold|fa }}</strong></div></div>
+      </div>
+      {% endif %}
+      {% include 'shop/piece_exports.html' %}
+    </div>
+  </details>
+</div>

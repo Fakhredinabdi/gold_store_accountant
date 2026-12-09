@@ -1,6 +1,6 @@
 {% load shop_ui %}
 <div class="inventory-result-totals" role="status">
   <h2>{{ result_totals.count|fa }} قطعه</h2>
-  <span>مجموع وزن خالص نتایج · <strong>{{ result_totals.weight|weight }} گرم</strong></span>
-  <small>{{ result_totals.missing_weight|fa }} قطعه بدون وزن</small>
+  <span>وزن خالص نتایج <strong>{{ result_totals.weight|weight }} گرم</strong></span>
+  {% if result_totals.missing_weight %}<small>{{ result_totals.missing_weight|fa }} قطعه بدون وزن</small>{% endif %}
 </div>

@@ -1,29 +1,21 @@
 {% load shop_ui %}
-<form class="inventory-controls" method="get"{% if not picker %} data-auto-filter{% endif %}>
+<form class="inventory-controls" id="inventory-filters" method="get"{% if not picker %} data-auto-filter{% endif %}>
   {% if term %}<input type="hidden" name="q" value="{{ term }}"><input type="hidden" name="match" value="list">{% endif %}
   {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
   {% if row_view %}<input type="hidden" name="view" value="rows">{% endif %}
-  <nav class="inventory-kind-switch" aria-label="نوع کالا">
+  <input type="hidden" name="sort" value="{{ selected_sort }}">
+  <div class="inventory-kind-control">
+  <span id="inventory-kind-label" class="inventory-control-label">نوع کالا</span>
+  <nav class="inventory-kind-switch inventory-segments" aria-labelledby="inventory-kind-label">
     {% for value, label, query, selected in kind_options %}
-      <a class="button kind-{{ value|default:'all' }}"{% if not picker_page %} data-filter-link data-kind-filter{% endif %} href="?{{ query }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
+      <a class="inventory-segment"{% if not picker_page %} data-filter-link data-kind-filter{% endif %} href="?{{ query }}"{% if selected %} aria-current="page"{% endif %}>{{ label }}</a>
     {% endfor %}
   </nav>
-  <nav class="inventory-view-switch"{% if not picker %} id="inventory-layout"{% endif %} aria-label="نمای موجودی">
-    {% for label, query, selected in view_options %}
-      <a class="button secondary" href="?{{ query }}{% if not picker %}#inventory-layout{% endif %}"{% if picker %} data-filter-link{% endif %}{% if selected %} aria-current="true"{% endif %}>{{ label }}</a>
-    {% endfor %}
-  </nav>
-  <div class="inventory-controls-top">
-    <label class="sort-control"><span class="sr-only">مرتب‌سازی</span>
-      <select name="sort">
-        {% for value, label in sort_options %}<option value="{{ value }}"{% if selected_sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
-      </select>
-    </label>
-    {% if picker_page %}<button class="button secondary" type="submit">اعمال ترتیب</button>{% endif %}
   </div>
   <details class="filter-drawer"{% if weight_error %} open{% endif %}>
-    <summary class="button secondary">فیلترها{% if filter_chips %} <span class="filter-count">{{ filter_chips|length|fa }}</span>{% endif %}</summary>
-    <div class="filters">
+    <summary class="button secondary">{% include 'shop/icon.html' with name='filter' %} فیلترها{% if filter_chips %} <span class="filter-count">{{ filter_chips|length|fa }}</span>{% endif %}</summary>
+    <div class="inventory-filter-panel">
+      <div class="inventory-filter-fields">
       <label>دسته <select name="category"><option value="">همهٔ دسته‌ها</option>
         {% for category in categories %}<option value="{{ category.pk }}" {% if params.category == category.pk|stringformat:'s' %}selected{% endif %}>{{ category.name }}</option>{% endfor %}
       </select></label>
@@ -35,6 +27,7 @@
       {% endif %}
       <label>صفر یا کارکرده <select name="condition"><option value="">همه</option><option value="new" {% if params.condition == 'new' %}selected{% endif %}>صفر</option><option value="used" {% if params.condition == 'used' %}selected{% endif %}>کارکرده</option></select></label>
       <label>عکس <select name="photo"><option value="">همه</option><option value="yes" {% if params.photo == 'yes' %}selected{% endif %}>دارای عکس</option><option value="no" {% if params.photo == 'no' %}selected{% endif %}>بدون عکس</option></select></label>
+      </div>
       <fieldset class="inventory-weight-filters">
         <legend>{% if kind == 'coin' %}وزن سکه{% else %}وزن خالص{% endif %}</legend>
         {% if kind == 'coin' %}
@@ -47,17 +40,20 @@
         <label>حداکثر وزن (گرم)<input name="max_weight" inputmode="decimal" maxlength="11" value="{{ params.max_weight }}"></label>
         {% endif %}
       </fieldset>
-      <label class="check"><input type="checkbox" name="incomplete" value="1" {% if params.incomplete == '1' %}checked{% endif %}> نیاز به تکمیل</label>
       {% if weight_error %}<p role="alert" class="notice error">وزن به سوت باید عدد کامل و وزن به گرم حداکثر سه رقم اعشار باشد. حداقل وزن را کمتر از یا مساوی حداکثر وارد کنید.</p>{% endif %}
+      <div class="inventory-filter-footer">
+      <label class="check"><input type="checkbox" name="incomplete" value="1" {% if params.incomplete == '1' %}checked{% endif %}> نیاز به تکمیل</label>
       <div class="actions">
         <button class="button primary" type="submit">اعمال فیلترها</button>
-        <a class="button secondary" data-filter-link href="?{{ reset_query }}">پاک کردن فیلترها</a>
+        {% if filter_chips %}<a class="button secondary" data-filter-link href="?{{ reset_query }}">پاک کردن فیلترها</a>{% endif %}
+      </div>
       </div>
     </div>
   </details>
 </form>
 {% if filter_chips %}
 <div class="active-filters" aria-label="فیلترهای فعال">
-  {% for label, query in filter_chips %}<a class="button quiet" data-filter-link href="?{{ query }}" aria-label="حذف فیلتر {{ label }}">{{ label }} <span aria-hidden="true">×</span></a>{% endfor %}
+  <span class="inventory-control-label">فیلترهای فعال</span>
+  {% for label, query in filter_chips %}<a class="inventory-filter-chip" data-filter-link href="?{{ query }}" aria-label="حذف فیلتر {{ label }}">{{ label }} <span aria-hidden="true">×</span></a>{% endfor %}
 </div>
 {% endif %}

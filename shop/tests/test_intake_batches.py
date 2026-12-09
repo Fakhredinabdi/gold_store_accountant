@@ -245,7 +245,7 @@ class IntakeBatchTests(Fixture, TestCase):
         url = reverse("bulk-remove")
         for kind in ("gold", "coin", ""):
             response = self.client.get(reverse("inventory"), {"kind": kind})
-            self.assertContains(response, "انتخاب و حذف گروهی قطعه‌ها")
+            self.assertContains(response, "انتخاب گروهی")
         selected = [*gold, coin]
         selected_ids = ",".join(str(piece.pk) for piece in selected)
         preview = self.client.post(f"{url}?kind=gold", {"mode": "selected", "selected_ids": selected_ids})

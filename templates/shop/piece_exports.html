@@ -1,15 +1,8 @@
 <div class="actions">
-  {% if not photo_only %}
   <a class="button secondary" href="{{ workbook_url }}{% if export_query %}?{{ export_query }}{% endif %}">{% include 'shop/icon.html' with name='download' %} خروجی اکسل</a>
   <a class="button secondary" href="{{ bundle_url }}{% if export_query %}?{{ export_query }}{% endif %}">{% include 'shop/icon.html' with name='download' %} اکسل و عکس‌ها (ZIP)</a>
-  {% endif %}
   {% if photo_downloads %}
-  <details class="download-menu" data-nav-menu>
-    <summary class="button quiet">{% include 'shop/icon.html' with name="download" %} دانلود گروهی عکس</summary>
-    <div class="download-options">
-      <a href="{% url 'inventory-photos' 'raw' %}{% if export_query %}?{{ export_query }}{% endif %}">عکس خام <small>ZIP</small></a>
-      <a href="{% url 'inventory-photos' 'labeled' %}{% if export_query %}?{{ export_query }}{% endif %}">عکس با کد <small>ZIP</small></a>
-    </div>
-  </details>
+  <a class="button secondary" href="{% url 'inventory-photos' 'raw' %}{% if export_query %}?{{ export_query }}{% endif %}">عکس خام (ZIP)</a>
+  <a class="button secondary" href="{% url 'inventory-photos' 'labeled' %}{% if export_query %}?{{ export_query }}{% endif %}">عکس با کد (ZIP)</a>
   {% endif %}
 </div>

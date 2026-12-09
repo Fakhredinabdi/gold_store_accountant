@@ -97,7 +97,8 @@
       if (focus?.kindFilter) {
         next.querySelector('[data-kind-filter][aria-current="page"]')?.focus({ preventScroll: true });
       } else if (focus?.name) {
-        const control = next.querySelector(formSelector).elements.namedItem(focus.name);
+        const control = Array.from(next.querySelectorAll(formSelector), form => form.elements.namedItem(focus.name))
+          .find(field => field && field.type !== "hidden");
         control?.focus({ preventScroll: true });
         if (control?.setSelectionRange && focus.selectionStart !== null && focus.selectionStart !== undefined) {
           control.setSelectionRange(focus.selectionStart, focus.selectionEnd);
@@ -133,7 +134,8 @@
 
   document.addEventListener("input", event => {
     const control = event.target;
-    if (control.form?.matches(formSelector) && control.matches("input:not([type=checkbox],[type=radio]), textarea")) {
+    if (control.form?.matches(formSelector) && !control.closest(".inventory-filter-panel") &&
+        control.matches("input:not([type=checkbox],[type=radio]), textarea")) {
       update(control.form, control, 420);
     }
   });
@@ -144,7 +146,8 @@
       else selected.delete(control.value);
       saveSelection(control.closest("section").querySelector(removalSelector));
     }
-    if (control.form?.matches(formSelector) && control.matches("select, input[type=checkbox], input[type=radio]")) {
+    if (control.form?.matches(formSelector) && !control.closest(".inventory-filter-panel") &&
+        control.matches("select, input[type=checkbox], input[type=radio]")) {
       update(control.form, control);
     }
   });

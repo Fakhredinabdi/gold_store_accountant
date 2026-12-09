@@ -1,0 +1,24 @@
+<div class="inventory-results-bar">
+  {% include 'shop/inventory_totals.html' %}
+  <div class="inventory-presentation">
+    <form method="get" class="inventory-sort"{% if not picker %} data-auto-filter{% endif %}>
+      {% for name, value in sort_filters.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+      <label class="inventory-control-label" for="inventory-sort">مرتب‌سازی</label>
+      <select id="inventory-sort" name="sort">
+        {% for value, label in sort_options %}<option value="{{ value }}"{% if selected_sort == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+      </select>
+      {% if picker_page %}<button class="button secondary" type="submit">اعمال ترتیب</button>
+      {% elif not picker %}<noscript><button class="button secondary" type="submit">اعمال ترتیب</button></noscript>{% endif %}
+    </form>
+    <div class="inventory-layout-control"{% if not picker %} id="inventory-layout"{% endif %}>
+      <span class="inventory-control-label" id="inventory-layout-label">نمای نتایج</span>
+      <nav class="inventory-view-switch inventory-segments" aria-labelledby="inventory-layout-label">
+        {% for value, label, query, selected in view_options %}
+          <a class="inventory-segment" href="?{{ query }}{% if not picker %}#inventory-layout{% endif %}"{% if picker %} data-filter-link{% endif %}{% if selected %} aria-current="true"{% endif %}>
+            {% include 'shop/icon.html' with name=value %}{{ label }}
+          </a>
+        {% endfor %}
+      </nav>
+    </div>
+  </div>
+</div>

@@ -1,5 +1,5 @@
 <details class="inventory-bulk" data-inventory-bulk="{{ user.pk }}">
-  <summary class="button secondary">انتخاب و حذف گروهی قطعه‌ها</summary>
+  <summary class="inventory-action">{% include 'shop/icon.html' with name='count' %} انتخاب گروهی</summary>
   <form method="post" action="{% url 'bulk-remove' %}?{{ export_query }}" id="inventory-removal-form" class="actions">
     {% csrf_token %}
     <input type="hidden" name="selected_ids" value="">
