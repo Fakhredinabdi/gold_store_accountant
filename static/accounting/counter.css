@@ -287,21 +287,21 @@
 .fund-grid dd {
   margin: 0;
 }
-.vault-directory {
-  padding: clamp(12px, 2.8vw, 24px);
-}
-.vault-directory > header {
+.vault-directory-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px 24px;
-  margin-block-end: 16px;
+  margin-block-end: 14px;
+  padding-block-end: 14px;
+  border-block-end: 1px solid var(--line);
 }
-.vault-directory header h2, .vault-directory header p {
+.vault-directory-header h2,
+.vault-directory-header p {
   margin: 0;
 }
-.vault-directory header p, .vault-account-row small, .vault-empty {
+.vault-directory-header p, .vault-profile dt, .vault-profile small, .vault-empty {
   color: var(--muted);
 }
 .vault-search {
@@ -320,26 +320,89 @@
   flex-shrink: 0;
   white-space: nowrap;
 }
-.vault-account-row {
+.vault-profile-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) auto;
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 304px), 1fr));
+  gap: 14px;
+}
+.vault-profile-grid > .vault-profile {
+  margin: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 14px;
+  padding: clamp(14px, 2vw, 20px);
+  background: #fffaf0;
+  border-color: #dfd0b6;
+}
+.vault-profile-identity {
+  display: flex;
+  gap: 10px;
   align-items: center;
-  padding-block: 14px;
-  border-block-start: 1px solid var(--line);
-  text-align: start;
   overflow-wrap: anywhere;
 }
-.vault-account-row > div {
+.vault-profile-initial {
   display: grid;
-  gap: 4px;
+  flex: 0 0 44px;
+  block-size: 44px;
+  place-items: center;
+  border: 1px solid #dbc393;
+  border-radius: 50%;
+  color: #59431d;
+  background: #f2e4c4;
+  font-size: 1.23rem;
+  font-weight: 800;
 }
-.vault-account-row bdi {
-  justify-self: start;
+.vault-profile h3 {
+  margin: 2px 0 0;
+  font-size: 1.08rem;
 }
-.vault-weight {
-  color: #193e34;
-  font-variant-numeric: tabular-nums;
+.vault-profile-details {
+  align-content: start;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+.vault-profile dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.vault-profile-details dt {
+  font-size: .81rem;
+}
+.vault-profile-balance {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  min-width: 0;
+  border-radius: 10px;
+  background: #e3ede4;
+  padding: 10px 12px;
+}
+.vault-profile-balance dt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #204638;
+}
+.vault-profile-balance dd {
+  color: #143b30;
+  margin: 0;
+  font-size: clamp(1.1rem, 1.8vw, 1.4rem);
+  font-weight: 800;
+}
+.vault-profile-balance dd span {
+  font-size: .77rem;
+  font-weight: 600;
+}
+.vault-profile-link.button {
+  justify-content: space-between;
+}
+.vault-empty {
+  padding: 16px 20px;
 }
 .vault-mode {
   display: flex;
@@ -394,15 +457,5 @@
   }
   .fund-grid dl {
     column-gap: 12px;
-  }
-}
-
-@media (max-width: 860px) {
-  .vault-account-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .vault-account-row > a {
-    grid-column: 1 / -1;
-    justify-self: start;
   }
 }
