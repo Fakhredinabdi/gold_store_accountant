@@ -6,9 +6,10 @@
   <meta name="color-scheme" content="light">
   <title>{% block title %}کمند{% endblock %}</title>
   <link rel="stylesheet" href="{% static 'shop/app.css' %}">
-  <link rel="stylesheet" href="{% static 'shop/kamand.css' %}?v=inventory-toolbar-1">
+  <link rel="stylesheet" href="{% static 'shop/kamand.css' %}?v=coin-families-1">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <script src="{% static 'vendor/jsQR.js' %}" defer></script>
+  <script src="{% static 'shop/quantities.js' %}" defer></script>
   <script src="{% static 'shop/app.js' %}" defer></script>
   <script src="{% static 'shop/photo-viewer.js' %}" defer></script>
   <script src="{% static 'shop/review.js' %}" defer></script>
@@ -28,7 +29,8 @@
       <a href="{% url 'locations' %}"{% if name == 'locations' or name == 'location' or name == 'location-create' or name == 'location-edit' or name == 'location-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='pin' %}<span>مانکن‌ها</span></a>
       {% if is_manager %}<a href="{% url 'piece-create' %}"{% if name == 'piece-create' or name == 'category-create' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='plus' %}<span>ثبت قطعه</span></a>{% endif %}
       <a href="{% url 'counts' %}"{% if name == 'count' or name == 'counts' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='count' %}<span>موجودی‌گیری</span></a>
-      {% if counter_access %}<a href="{% url 'accounting:dashboard' %}"{% if request.resolver_match.namespace == 'accounting' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='weight' %}<span>حسابداری</span></a>{% endif %}
+      {% if counter_access %}<a href="{% url 'accounting:dashboard' %}"{% if request.resolver_match.namespace == 'accounting' and tab != 'vault' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='weight' %}<span>حسابداری</span></a>{% endif %}
+      {% if is_manager %}<a href="{% url 'vault' %}"{% if name|slice:':5' == 'vault' or tab == 'vault' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='gem' %}<span>صندوق طلا</span></a>{% endif %}
       {% endwith %}
     </nav>
   </div>

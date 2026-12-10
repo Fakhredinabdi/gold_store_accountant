@@ -1,17 +1,52 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}صندوق طلا | کمند{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><a class="back" href="{% url 'sections' %}">تغییر بخش</a><h1>صندوق طلا</h1></div>
-<div class="actions"><a class="button primary" href="{% url 'vault-register' %}">ثبت‌نام</a><a class="button secondary" href="{% url 'vault-settings' %}">تنظیمات صندوق</a></div></div>
-<form class="panel simple-panel stack" method="get">
-  <label for="vault-search">نام، موبایل یا کد ملی</label>
-  <div class="search-row"><input id="vault-search" name="q" value="{{ term }}" type="search"><button class="button primary">جست‌وجو</button></div>
-</form>
-<section class="panel simple-panel stack">
-  <h2>{{ page.paginator.count|fa }} حساب</h2>
-  {% for account in page %}<div class="counter-link-row"><strong>{{ account.customer.full_name }}</strong>
-    <bdi>{{ account.customer.mobile_key|fa }}</bdi><a class="button secondary" href="{% url 'vault-account' account.public_id %}">ورود به پنل</a></div>
-  {% empty %}<p>حسابی پیدا نشد.</p>{% endfor %}
+<header class="vault-heading">
+  <div><h1>صندوق طلا</h1><p>حساب مشتریان، واریز و برداشت طلا</p></div>
+  <a class="button primary" href="{% url 'vault-register' %}">{% include 'shop/icon.html' with name='plus' %} ثبت حساب</a>
+</header>
+
+{% if funds %}
+<section class="vault-holdings" aria-labelledby="holdings-title">
+  <h2 id="holdings-title">موجودی ثبت‌شدهٔ صندوق‌های خارجی</h2>
+  <div class="fund-grid">
+    {% for fund in funds %}
+    <article>
+      <h3>{{ fund.name }}</h3>
+      <strong><bdi>{{ fund.held|vault_weight }}</bdi> <small>گرم</small></strong>
+      <dl>
+        <div><dt>واریز</dt><dd><bdi>{{ fund.deposited|vault_weight }}</bdi></dd></div>
+        <div><dt>برداشت</dt><dd><bdi>{{ fund.withdrawn|vault_weight }}</bdi></dd></div>
+      </dl>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="panel vault-directory" aria-labelledby="accounts-title">
+  <header>
+    <div><h2 id="accounts-title">حساب‌های مشتریان</h2><p>{{ page.paginator.count|fa }} حساب{% if term %} در نتایج جست‌وجو{% endif %}</p></div>
+    <form method="get" role="search" class="vault-search">
+      <label class="sr-only" for="vault-search">نام، شماره تلفن یا کد ملی</label>
+      <input id="vault-search" name="q" value="{{ term }}" type="search" placeholder="نام، شماره تلفن یا کد ملی">
+      <button class="button secondary" type="submit">{% include 'shop/icon.html' with name='search' %} جست‌وجو</button>
+    </form>
+  </header>
+  {% for account in page %}
+  <article class="vault-account-row">
+    <div><small>نام و نام خانوادگی</small><strong>{{ account.customer.full_name }}</strong></div>
+    <div><small>شماره تلفن</small><bdi>{{ account.customer.mobile_key|fa }}</bdi></div>
+    <div><small>موجودی طلا</small><strong class="vault-weight"><bdi>{{ account.current_balance|vault_weight }}</bdi> گرم</strong></div>
+    <div><small>آخرین عملیات</small><bdi>{{ account.last_operation|jalali }}</bdi></div>
+    <a class="button secondary" href="{% url 'vault-account' account.public_id %}">مشاهدهٔ حساب <span class="sr-only">{{ account.customer.full_name }}</span></a>
+  </article>
+  {% empty %}
+    <div class="vault-empty">
+      {% if term %}<p>با این عبارت حسابی پیدا نشد.</p><a class="text-link" href="{% url 'vault' %}">نمایش همهٔ حساب‌ها</a>
+      {% else %}<p>هنوز حسابی در صندوق ثبت نشده است.</p><a class="text-link" href="{% url 'vault-register' %}">ثبت اولین حساب</a>{% endif %}
+    </div>
+  {% endfor %}
   {% include 'shop/pagination.html' %}
 </section>
 {% endblock %}

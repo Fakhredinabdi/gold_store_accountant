@@ -7,20 +7,20 @@ from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import F, OuterRef, Q, Subquery, Sum
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
-from shop.forms import ClubCustomerForm, JalaliDateField, weight_field
+from shop.forms import ClubCustomerForm, JalaliDateField, PersianDecimal, PersianInteger
 from shop.models import Customer
 from shop.presentation import TEHRAN, digits, jalali_birthday, jalali_date, mobile_key
 
 from . import vault_services as vault
 from .counter_forms import toman
-from .vault_models import VaultAccount, VaultEvent, VaultRule
+from .vault_models import ExternalFund, VaultAccount, VaultEvent, VaultRule
 
 
 class EnrollmentForm(ClubCustomerForm):
@@ -41,8 +41,12 @@ class MobileForm(ClubCustomerForm):
             del self.fields[field]
 
 
+class ExternalFundForm(forms.Form):
+    name = forms.CharField(label="نام صندوق خارجی", max_length=100)
+
+
 class RuleForm(forms.Form):
-    duration = forms.IntegerField(label="مدت انتظار", min_value=0, max_value=3650)
+    duration = PersianInteger(label="مدت انتظار", min_value=0, max_value=3650)
     unit = forms.ChoiceField(label="واحد مدت", choices=VaultRule.Unit.choices)
     penalty_rate = toman("جریمه (تومان برای هر گرم)", max_digits=18)
 
@@ -58,15 +62,20 @@ class OperationForm(forms.Form):
                                      widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۴:۳۰"}))
     rate = toman("نرخ واقعی هر گرم طلای ۱۸ عیار (تومان)", min_value=1)
     amount = toman("مبلغ دریافتی (تومان)", min_value=1, max_digits=24)
-    grams = weight_field(label="وزن برداشت (گرم)", min_value=Decimal("0.001"))
+    external_fund = forms.ModelChoiceField(label="صندوق خارجی", queryset=ExternalFund.objects.order_by("name"))
+    grams = PersianDecimal(label="وزن طلا (گرم)", max_digits=17, decimal_places=4, min_value=Decimal("0.0001"))
     penalty = toman("جریمهٔ نهایی (تومان)", required=False, max_digits=24)
     penalty_reason = forms.CharField(label="دلیل تغییر جریمه", max_length=300, required=False)
     request_key = forms.UUIDField(widget=forms.HiddenInput)
     token = forms.CharField(widget=forms.HiddenInput, required=False, max_length=100000)
 
-    def __init__(self, *args, kind, **kwargs):
+    def __init__(self, *args, kind, direct=False, **kwargs):
         super().__init__(*args, **kwargs)
-        for name in (("grams", "penalty", "penalty_reason") if kind == VaultEvent.Kind.DEPOSIT else ("amount",)):
+        self.fields["external_fund"].required = ExternalFund.objects.exists()
+        omit = ("amount",)
+        if kind == VaultEvent.Kind.DEPOSIT:
+            omit = ("penalty", "penalty_reason", *(("rate", "amount") if direct else ("grams",)))
+        for name in omit:
             del self.fields[name]
 
 
@@ -75,11 +84,24 @@ class OperationForm(forms.Form):
 def accounts(request):
     vault.require_manager(request.user)
     term = request.GET.get("q", "").strip()[:150]
-    rows = VaultAccount.objects.select_related("customer").order_by("customer__full_name", "pk")
+    latest = VaultEvent.objects.filter(account_id=OuterRef("pk"))
+    deposits = Q(events__kind=VaultEvent.Kind.DEPOSIT)
+    funds = ExternalFund.objects.annotate(
+        deposited=Sum("events__grams", filter=deposits, default=0),
+        withdrawn=Sum("events__grams", filter=~deposits, default=0),
+    ).annotate(held=F("deposited") - F("withdrawn")).order_by("name")
+    rows = VaultAccount.objects.annotate(
+        current_balance=Subquery(latest.values("balance")[:1]),
+        last_operation=Subquery(latest.values("effective_at")[:1]),
+    ).select_related("customer").order_by("customer__full_name", "pk")
     if term:
         rows = rows.filter(Q(customer__full_name__icontains=term) | Q(customer__national_id__contains=digits(term))
                            | Q(customer__mobile_key__contains=mobile_key(term) or digits(term)))
-    return render(request, "counter/vault.html", {"page": Paginator(rows, 25).get_page(request.GET.get("page")), "term": term})
+    return render(request, "counter/vault.html", {
+        "page": Paginator(rows, 25).get_page(request.GET.get("page")),
+        "term": term,
+        "funds": funds,
+    })
 
 
 @never_cache
@@ -115,15 +137,23 @@ def enroll(request):
 @require_http_methods(["GET", "POST"])
 def settings(request):
     vault.require_manager(request.user)
+    fund_form = ExternalFundForm(request.POST if request.POST.get("action") == "fund" else None)
+    if fund_form.is_valid():
+        _, created = ExternalFund.objects.get_or_create(name=fund_form.cleaned_data["name"])
+        if created:
+            messages.success(request, "صندوق خارجی ثبت شد.")
+        else:
+            messages.info(request, "صندوقی با این نام وجود دارد.")
+        return redirect("vault-settings")
     rules = VaultRule.objects.select_related("actor").order_by("-pk")
     current = rules.first()
     initial = {name: getattr(current, name) for name in ("unit", "duration", "penalty_rate")} if current else {}
-    form = RuleForm(request.POST if request.method == "POST" else None, initial=initial)
+    form = RuleForm(request.POST if request.method == "POST" and not fund_form.is_bound else None, initial=initial)
     if request.method == "POST" and form.is_valid():
         vault.set_rule(request.user, **form.cleaned_data)
         messages.success(request, "قانون صندوق ثبت شد.")
         return redirect("vault-settings")
-    return render(request, "counter/vault_settings.html", {"form": form, "rules": rules[:20]})
+    return render(request, "counter/vault_settings.html", {"form": form, "rules": rules[:20], "fund_form": fund_form, "funds": ExternalFund.objects.order_by("name")})
 
 
 def day_series(start, end):
@@ -153,7 +183,7 @@ def account(request, public_id):
     vault.require_manager(request.user)
     record = get_object_or_404(VaultAccount.objects.select_related("customer"), public_id=public_id)
     day = timezone.localdate(timezone=TEHRAN)
-    events = record.events.all()
+    events = record.events.select_related("external_fund")
     start = day - timedelta(days=29)
     opening = events.filter(effective_at__date__lt=start).values_list("balance", flat=True).first() or Decimal(0)
     closes = {}
@@ -178,31 +208,39 @@ def operation(request, public_id, kind):
         raise Http404
     record = get_object_or_404(VaultAccount.objects.select_related("customer"), public_id=public_id)
     now = timezone.localtime(timezone.now(), TEHRAN)
-    form = OperationForm(request.POST if request.method == "POST" else None, kind=kind,
+    direct = kind == "deposit" and request.GET.get("mode") == "gold"
+    form = OperationForm(request.POST if request.method == "POST" else None, kind=kind, direct=direct,
                          initial={"effective_date": jalali_date(now), "request_key": uuid.uuid4()})
     priced = token = None
     if request.method == "POST" and form.is_valid() and request.POST.get("operation") != "edit":
         data = form.cleaned_data
+        data["mode"] = "gold" if direct else "cash"
         request_key = data["request_key"]
         try:
             if existing := vault.posted(record, request.user, request_key, kind):
-                return redirect("vault-receipt", public_id=public_id, pk=existing.pk)
+                return redirect("vault-receipt-code", public_id=public_id, code=existing.code)
             if request.POST.get("operation") == "confirm":
                 event = vault.confirm(record, request.user, kind, data, request_key, data["token"])
-                return redirect("vault-receipt", public_id=public_id, pk=event.pk)
+                return redirect("vault-receipt-code", public_id=public_id, code=event.code)
             priced = vault.quote(record, kind, data)
             token = vault.review_token(record, request.user, request_key, data, priced)
         except ValidationError as error:
             form.add_error(None, error)
     return render(request, "counter/vault_operation.html", {
         "account": record, "form": form, "kind": kind, "label": VaultEvent.Kind(kind).label,
-        "priced": priced, "token": token,
+        "direct": direct, "priced": priced, "token": token,
     })
 
 
 @never_cache
 @require_GET
-def receipt(request, public_id, pk):
+def receipt(request, public_id, code=None, pk=None):
     vault.require_manager(request.user)
-    event = get_object_or_404(VaultEvent.objects.select_related("account__customer"), account__public_id=public_id, pk=pk)
+    events = VaultEvent.objects.select_related("account__customer", "external_fund").filter(account__public_id=public_id)
+    if pk is not None:
+        event = get_object_or_404(events, pk=pk)
+        return redirect("vault-receipt-code", public_id=public_id, code=event.code)
+    if not code.startswith("V-"):
+        raise Http404
+    event = get_object_or_404(events, receipt_number=code[2:])
     return render(request, "counter/vault_receipt.html", {"event": event, "account": event.account})

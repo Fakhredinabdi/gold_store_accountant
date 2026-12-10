@@ -218,3 +218,191 @@
 @media (max-width: 600px) {
   .piece-picker-heading, .piece-picker-scroll { padding-inline: 8px; }
 }
+
+.vault-heading {
+  display: flex;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 20px;
+}
+.vault-heading h1 {
+  margin: 0;
+}
+.vault-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.vault-holdings {
+  margin-block: 4px 24px;
+}
+.vault-holdings h2 {
+  margin-block: 0 12px;
+}
+.fund-grid, .vault-settings-grid, .vault-fields, .vault-balances, .vault-review-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--vault-column, 210px)), 1fr));
+  gap: 12px;
+}
+.vault-settings-grid {
+  --vault-column: 320px;
+  gap: 16px;
+  align-items: start;
+}
+.fund-grid {
+  --vault-column: 156px;
+}
+.fund-grid article {
+  color: #f9f4e4;
+  background: #193e34;
+  border-block-start: 3px solid #caa564;
+  border-radius: 14px;
+  padding: 16px;
+}
+.fund-grid h3 {
+  font-size: 1rem;
+  margin-block: 0 8px;
+  overflow-wrap: anywhere;
+}
+.fund-grid strong {
+  display: block;
+  font-size: clamp(1.3rem, 3vw, 1.8rem);
+  font-variant-numeric: tabular-nums;
+}
+.fund-grid small {
+  font-size: .75rem;
+  font-weight: normal;
+  color: #e4d7b6;
+}
+.fund-grid dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin-block: 12px 0;
+  border-block-start: 1px solid #5b776d;
+  padding-block-start: 8px;
+  font-size: .85rem;
+}
+.fund-grid dd {
+  margin: 0;
+}
+.vault-directory {
+  padding: clamp(12px, 2.8vw, 24px);
+}
+.vault-directory > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-block-end: 16px;
+}
+.vault-directory header h2, .vault-directory header p {
+  margin: 0;
+}
+.vault-directory header p, .vault-account-row small, .vault-empty {
+  color: var(--muted);
+}
+.vault-search {
+  display: flex;
+  flex: 0 1 400px;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  gap: 8px;
+}
+.vault-search input {
+  flex: 1;
+  inline-size: 0;
+  min-inline-size: 0;
+}
+.vault-search button {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.vault-account-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(3, minmax(0, 1fr)) auto;
+  gap: 12px;
+  align-items: center;
+  padding-block: 14px;
+  border-block-start: 1px solid var(--line);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.vault-account-row > div {
+  display: grid;
+  gap: 4px;
+}
+.vault-account-row bdi {
+  justify-self: start;
+}
+.vault-weight {
+  color: #193e34;
+  font-variant-numeric: tabular-nums;
+}
+.vault-mode {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-block-end: 16px;
+}
+.vault-entry .vault-fields {
+  --vault-column: 215px;
+}
+.vault-entry {
+  max-inline-size: 960px;
+}
+.vault-entry .actions {
+  margin-block-start: 8px;
+}
+.vault-balances, .vault-review-facts {
+  --vault-column: 185px;
+}
+.vault-balances > div, .vault-review-facts > div {
+  display: block;
+  padding: 12px;
+  background: var(--ivory, #f3eddf);
+  border: 0;
+  border-radius: 10px;
+}
+.vault-balances > div:first-child, .vault-review-facts > div:first-child {
+  background: var(--mint);
+}
+.vault-balances dd, .vault-review-facts dd {
+  margin-block-start: 4px;
+  text-align: start;
+}
+.vault-review-facts > [hidden] {
+  display: none;
+}
+.vault-fund-list {
+  margin: 0;
+  padding-inline-start: 20px;
+}
+.vault-rule-history {
+  border-block-start: 1px solid var(--line);
+  padding-block-start: 12px;
+}
+[data-view^="vault"] .code {
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .fund-grid article {
+    padding: 12px;
+  }
+  .fund-grid dl {
+    column-gap: 12px;
+  }
+}
+
+@media (max-width: 860px) {
+  .vault-account-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .vault-account-row > a {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}

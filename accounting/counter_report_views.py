@@ -47,7 +47,7 @@ STORE_HEADINGS = ("سند", "تاریخ و ساعت", "عملیات", "مشتر�
                   "سود یا زیان قطعی (تومان)", "برآورد (تومان)", "وضعیت سند")
 VAULT_HEADINGS = ("رسید", "تاریخ و ساعت", "مشتری", "عملیات", "وزن (گرم)", "مانده (گرم)",
                   "مبلغ ناخالص (تومان)", "جریمهٔ پیشنهادی (تومان)", "جریمهٔ نهایی (تومان)", "مبلغ خالص (تومان)",
-                  "مبلغ قابل دریافت (تومان)", "وجه برگشتی (تومان)")
+                  "مبلغ قابل دریافت (تومان)", "وجه برگشتی (تومان)", "صندوق خارجی", "روش ثبت")
 
 
 def document_rows(rows):
@@ -66,17 +66,18 @@ def event_rows(rows):
     return (
         (row.code, f"{jalali_date(row.effective_at)} {local_minute(row.effective_at)}", row.account.customer.full_name,
          row.get_kind_display(), row.grams, row.balance, row.gross, row.suggested_penalty,
-         row.penalty, row.net, row.receivable, row.change)
+         row.penalty, row.net, row.receivable, row.change, row.external_fund.name if row.external_fund else "",
+         "طلای مستقیم" if row.direct_gold else "تومان")
         for row in rows.iterator()
     )
 
 
 @never_cache
 @require_GET
-def report(request):
+def report(request, section=None):
     store_allowed = can_view(request.user)
     vault_allowed = manager(request.user)
-    tab = request.GET.get("tab", "store" if store_allowed else "vault")
+    tab = section or request.GET.get("tab", "store" if store_allowed else "vault")
     if (tab == "store" and not store_allowed) or (tab == "vault" and not vault_allowed) or tab not in ("store", "vault"):
         raise PermissionDenied
     vault = tab == "vault"
@@ -93,10 +94,9 @@ def report(request):
     for name in ("export", "detail", "scope", "kind", "page"):
         params.pop(name, None)
     params["tab"] = tab
-    report_return = reverse("accounting:reports") + "?" + params.urlencode()
+    route = "vault-reports" if vault else "accounting:reports"
+    report_return = reverse(route) + "?" + params.urlencode()
     context["report_return"] = report_return
-    context["store_url"] = reports.query_url("accounting:reports", **{**params.dict(), "tab": "store"})
-    context["vault_url"] = reports.query_url("accounting:reports", **{**params.dict(), "tab": "vault"})
     if vault:
         scope = request.GET.get("scope", "")
         kind = request.GET.get("kind", "")
@@ -133,7 +133,7 @@ def report(request):
     def drilldown(first, last, **options):
         dates = reports.detail_query(first, last, **options)
         if vault:
-            return reports.query_url("accounting:reports", tab="vault", period="custom", detail="1",
+            return reports.query_url(route, period="custom", detail="1",
                                      next=report_return, **dates)
         return reports.query_url("accounting:log", next=report_return, **dates)
 
@@ -148,6 +148,6 @@ def report(request):
         points=chart_points([item["closing"] for item in daily], step=True) if vault else chart_points(sales, ceiling=peak),
         secondary_points="" if vault else chart_points(purchases, ceiling=peak),
         chart_label="ماندهٔ پایان روز (گرم)" if vault else "مبلغ اسناد فروش و خرید (تومان)",
-        export_url=reports.query_url("accounting:reports", **params.dict(), export="xlsx") if can_export else "",
+        export_url=reports.query_url(route, **params.dict(), export="xlsx") if can_export else "",
     )
     return render(request, "counter/reports.html", context)

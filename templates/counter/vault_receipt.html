@@ -1,17 +1,17 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}رسید {{ event.code }} | صندوق کمند{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><a class="back" href="{% url 'vault-account' account.public_id %}">بازگشت به حساب</a><h1>رسید {{ event.get_kind_display }} <bdi class="code">{{ event.code }}</bdi></h1>
-<p>{{ account.customer.full_name }} · {{ event.effective_at|jalali }} · {{ event.effective_at|minute }}</p></div></div>
+<header class="vault-heading"><div><a class="back" href="{% url 'vault-account' account.public_id %}">بازگشت به حساب</a><h1>رسید {{ event.get_kind_display }} <bdi class="code">{{ event.code }}</bdi></h1>
+<p>{{ account.customer.full_name }} · {{ event.effective_at|jalali }} · {{ event.effective_at|minute }}</p></div><button type="button" class="button secondary" data-print>چاپ رسید</button></header>
 <section class="panel simple-panel stack">
-  <dl class="facts counter-metrics">
-    <div><dt>وزن {{ event.get_kind_display }}</dt><dd>{{ event.grams|weight }} گرم</dd></div>
-    <div><dt>نرخ هر گرم</dt><dd>{{ event.rate|toman }} تومان</dd></div>
+  <dl class="facts vault-review-facts">
+    <div><dt>وزن {{ event.get_kind_display }}</dt><dd>{{ event.grams|vault_weight }} گرم</dd></div>
+    <div><dt>صندوق خارجی</dt><dd>{{ event.external_fund|default:"تخصیص‌نیافته" }}</dd></div>{% if event.direct_gold %}<div><dt>روش واریز</dt><dd>طلای مستقیم</dd></div>{% else %}<div><dt>نرخ هر گرم</dt><dd>{{ event.rate|toman }} تومان</dd></div>{% endif %}
     {% if event.kind == 'deposit' %}
-    <div><dt>وجه دریافتی</dt><dd>{{ event.gross|toman }} تومان</dd></div>
+    {% if not event.direct_gold %}<div><dt>وجه دریافتی</dt><dd>{{ event.gross|toman }} تومان</dd></div>
     <div><dt>مبلغ خالص به‌کاررفته</dt><dd>{{ event.net|toman }} تومان</dd></div>
     <div><dt>وجه برگشتی</dt><dd>{{ event.change|toman }} تومان</dd></div>
-    <div><dt>سررسید</dt><dd>{{ event.maturity|jalali }}</dd></div>
+    {% endif %}<div><dt>سررسید</dt><dd>{{ event.maturity|jalali }}</dd></div>
     {% else %}
     <div><dt>مبلغ فروش</dt><dd>{{ event.gross|toman }} تومان</dd></div>
     <div><dt>جریمهٔ پیشنهادی</dt><dd>{{ event.suggested_penalty|toman }} تومان</dd></div>
@@ -20,7 +20,7 @@
     {% if event.receivable %}<div><dt>مبلغ قابل دریافت</dt><dd>{{ event.receivable|toman }} تومان</dd></div>{% endif %}
     {% if event.penalty_reason %}<div><dt>دلیل تغییر جریمه</dt><dd>{{ event.penalty_reason }}</dd></div>{% endif %}
     {% endif %}
-    <div><dt>ماندهٔ صندوق</dt><dd>{{ event.balance|weight }} گرم</dd></div>
+    <div><dt>ماندهٔ صندوق</dt><dd>{{ event.balance|vault_weight }} گرم</dd></div>
     <div><dt>ثبت‌کننده</dt><dd>{{ event.actor_name }}</dd></div>
   </dl>
 </section>

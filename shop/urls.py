@@ -1,6 +1,6 @@
 from django.urls import path
 
-from accounting import vault_views
+from accounting import counter_report_views, vault_views
 
 from . import exports, views
 
@@ -10,9 +10,11 @@ urlpatterns = [
     path("sections/inventory/", views.open_inventory, name="open-inventory"),
     path("sections/vault/", vault_views.accounts, name="vault"),
     path("sections/vault/register/", vault_views.enroll, name="vault-register"),
+    path("sections/vault/reports/", counter_report_views.report, {"section": "vault"}, name="vault-reports"),
     path("sections/vault/settings/", vault_views.settings, name="vault-settings"),
     path("sections/vault/<uuid:public_id>/", vault_views.account, name="vault-account"),
     path("sections/vault/<uuid:public_id>/receipts/<int:pk>/", vault_views.receipt, name="vault-receipt"),
+    path("sections/vault/<uuid:public_id>/receipts/<str:code>/", vault_views.receipt, name="vault-receipt-code"),
     path("sections/vault/<uuid:public_id>/<str:kind>/", vault_views.operation, name="vault-operation"),
     path("search/", views.search, name="search"),
     path("search/hints/", views.search_hints, name="search-hints"),

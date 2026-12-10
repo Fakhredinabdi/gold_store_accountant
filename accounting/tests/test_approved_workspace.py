@@ -17,7 +17,7 @@ from openpyxl import load_workbook
 
 from accounting import counter_reports, counter_services, vault_services
 from accounting.documents import Document, DocumentRevision, PanelStatus
-from accounting.vault_models import VaultAccount, VaultAllocation, VaultEvent, VaultRule
+from accounting.vault_models import ExternalFund, VaultAccount, VaultAllocation, VaultEvent, VaultRule
 from shop.models import Customer, Movement, Piece
 from shop.presentation import TEHRAN, jalali_date, local_minute
 
@@ -212,10 +212,47 @@ class VaultTests(VaultFixture, TestCase):
         with self.assertRaisesMessage(ValidationError, "قانون"):
             vault_services.confirm(self.account, self.actor, VaultEvent.Kind.DEPOSIT, payload, key, token)
         event = self.post_vault(VaultEvent.Kind.DEPOSIT, payload)
-        self.assertEqual((event.grams, event.net, event.change), (D(".003"), D(9000), D(1000)))
+        self.assertEqual((event.grams, event.net, event.change), (D(".0033"), D(9900), D(100)))
         self.assertEqual(event.maturity, self.now + timedelta(days=6))
         with self.assertRaises(ValidationError):
             self.deposit(1, old_day - timedelta(days=1))
+
+    def test_four_decimal_deposits_and_external_fund_movements(self):
+        self.client.force_login(self.actor)
+        for name in ("صندوق داداشی", "صندوق تقی‌پور"):
+            self.assertRedirects(self.client.post(reverse("vault-settings"), {"action": "fund", "name": name}),
+                                 reverse("vault-settings"))
+        first, second = ExternalFund.objects.order_by("pk")
+        base_url = reverse("vault-operation", args=[self.account.public_id, "deposit"])
+        date = jalali_date(self.now)
+
+        def post_operation(url, **values):
+            payload = dict(effective_date=date, effective_time="۰۰:۰۰", request_key=uuid.uuid4(), **values)
+            preview = self.client.post(url, payload | {"operation": "preview"})
+            self.assertTrue(preview.context["token"], preview.context["form"].errors)
+            response = self.client.post(url, payload | {"operation": "confirm", "token": preview.context["token"]},
+                                        follow=True)
+            self.assertContains(response, "رسید")
+            event = response.context["event"]
+            self.assertRegex(event.code, r"^V-[1-9][0-9]{13}$")
+            self.assertTrue(response.redirect_chain[0][0].endswith(f"/{event.code}/"))
+            return event
+
+        cash = post_operation(base_url, amount="۴۰۰٬۰۰۰٬۰۰۰", rate="۲۶٬۵۳۷٬۱۰۰", external_fund=first.pk)
+        self.assertEqual((cash.grams, cash.change), (D("15.0732"), D(984)))
+        gold = post_operation(base_url + "?mode=gold", grams="۵٫۳۲۰۱", external_fund=second.pk)
+        self.assertTrue(gold.direct_gold)
+        self.assertEqual((gold.grams, gold.rate, gold.net), (D("5.3201"), D(0), D(0)))
+        withdrawal = post_operation(reverse("vault-operation", args=[self.account.public_id, "withdraw"]),
+                                    grams="۴٫۰۰۰۱", rate="۲۶٬۵۳۷٬۱۰۰", external_fund=second.pk)
+        self.assertEqual(withdrawal.allocations.get().deposit, cash)
+        self.assertEqual(len({cash.code, gold.code, withdrawal.code}), 3)
+        overview = self.client.get(reverse("vault"))
+        self.assertEqual(overview.context["page"][0].current_balance, D("16.3932"))
+        self.assertEqual({fund.pk: fund.held for fund in overview.context["funds"]},
+                         {first.pk: D("15.0732"), second.pk: D("1.3200")})
+        self.assertContains(overview, "حساب‌های صندوق")
+        self.assertNotContains(overview, 'aria-label="حسابداری"')
 
     def test_vault_club_permissions_review_receipt_and_reports(self):
         viewer = get_user_model().objects.create_user("plain")

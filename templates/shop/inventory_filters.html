@@ -1,7 +1,9 @@
 {% load shop_ui %}
 <form class="inventory-controls" id="inventory-filters" method="get"{% if not picker %} data-auto-filter{% endif %}>
   {% if term %}<input type="hidden" name="q" value="{{ term }}"><input type="hidden" name="match" value="list">{% endif %}
-  {% if kind %}<input type="hidden" name="kind" value="{{ kind }}">{% endif %}
+  {% if kind %}{% if params.coin_variant %}<input type="hidden" name="coin_variant" value="{{ params.coin_variant }}">{% endif %}
+  {% if params.coin_view %}<input type="hidden" name="coin_view" value="{{ params.coin_view }}">{% endif %}
+  <input type="hidden" name="kind" value="{{ kind }}">{% endif %}
   {% if row_view %}<input type="hidden" name="view" value="rows">{% endif %}
   <input type="hidden" name="sort" value="{{ selected_sort }}">
   <div class="inventory-kind-control">
@@ -31,13 +33,13 @@
       <fieldset class="inventory-weight-filters">
         <legend>{% if kind == 'coin' %}وزن سکه{% else %}وزن خالص{% endif %}</legend>
         {% if kind == 'coin' %}
-        <label>وزن دقیق (سوت)<input name="weight_sot" inputmode="numeric" maxlength="10" value="{{ params.weight_sot }}" placeholder="مثلاً ۴۰۰"></label>
-        <label>حداقل وزن (سوت)<input name="min_sot" inputmode="numeric" maxlength="10" value="{{ params.min_sot }}"></label>
-        <label>حداکثر وزن (سوت)<input name="max_sot" inputmode="numeric" maxlength="10" value="{{ params.max_sot }}"></label>
+        <label>وزن دقیق (سوت)<input name="weight_sot" inputmode="numeric" dir="ltr" data-group-digits value="{{ params.weight_sot }}" placeholder="مثلاً ۴۰۰"></label>
+        <label>حداقل وزن (سوت)<input name="min_sot" inputmode="numeric" dir="ltr" data-group-digits value="{{ params.min_sot }}"></label>
+        <label>حداکثر وزن (سوت)<input name="max_sot" inputmode="numeric" dir="ltr" data-group-digits value="{{ params.max_sot }}"></label>
         {% endif %}
         {% if kind != 'coin' or params.min_weight or params.max_weight %}
-        <label>حداقل وزن (گرم)<input name="min_weight" inputmode="decimal" maxlength="11" value="{{ params.min_weight }}"></label>
-        <label>حداکثر وزن (گرم)<input name="max_weight" inputmode="decimal" maxlength="11" value="{{ params.max_weight }}"></label>
+        <label>حداقل وزن (گرم)<input name="min_weight" inputmode="decimal" dir="ltr" data-group-digits value="{{ params.min_weight }}"></label>
+        <label>حداکثر وزن (گرم)<input name="max_weight" inputmode="decimal" dir="ltr" data-group-digits value="{{ params.max_weight }}"></label>
         {% endif %}
       </fieldset>
       {% if weight_error %}<p role="alert" class="notice error">وزن به سوت باید عدد کامل و وزن به گرم حداکثر سه رقم اعشار باشد. حداقل وزن را کمتر از یا مساوی حداکثر وارد کنید.</p>{% endif %}

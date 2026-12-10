@@ -9,7 +9,7 @@ import jdatetime
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -19,10 +19,10 @@ from shop.services import lock_inventory
 
 from .access import actor_name
 from .counter_services import whole
-from .vault_models import VaultAccount, VaultAllocation, VaultEvent, VaultRule
+from .vault_models import VaultAccount, VaultAllocation, VaultEvent, VaultRule, new_vault_receipt_number
 
 ZERO = Decimal(0)
-SOT = Decimal("0.001")
+GRAM_STEP = Decimal("0.0001")
 
 
 def require_manager(actor):
@@ -119,6 +119,8 @@ class VaultQuote:
     receivable: Decimal = ZERO
     free: Decimal = ZERO
     early: Decimal = ZERO
+    external_fund_id: int | None = None
+    direct_gold: bool = False
     allocations: tuple = ()
 
 
@@ -137,20 +139,24 @@ def quote(account, kind, data):
     if last and effective < last.effective_at:
         raise ValidationError("سوابق هر حساب باید به ترتیب تاریخ و ساعت ثبت شوند.")
     balance, watermark = (last.balance, last.pk) if last else (ZERO, 0)
-    rate = data["rate"]
+    fund = data.get("external_fund")
+    fund_id = fund.pk if fund else None
+    direct = kind == VaultEvent.Kind.DEPOSIT and data.get("mode") == "gold"
+    rate = ZERO if direct else data["rate"]
     if kind == VaultEvent.Kind.DEPOSIT:
         rule = VaultRule.objects.order_by("-pk").first()
         if not rule:
             raise ValidationError("ابتدا قانون واریز را در تنظیمات صندوق ثبت کنید.")
-        gross = data["amount"]
-        grams = (gross / rate).quantize(SOT, rounding=ROUND_DOWN)
+        gross = ZERO if direct else data["amount"]
+        grams = data["grams"] if direct else (gross / rate).quantize(GRAM_STEP, rounding=ROUND_DOWN)
         if not grams:
-            raise ValidationError("مبلغ برای خرید ۰٫۰۰۱ گرم کافی نیست.")
+            raise ValidationError("مبلغ برای خرید ۰٫۰۰۰۱ گرم کافی نیست.")
         if grams + balance >= 10 ** 13:
             raise ValidationError("وزن از محدودهٔ قابل ثبت بیشتر است.")
         net = whole(grams * rate)
         return VaultQuote(kind, effective, rate, grams, balance + grams, gross, net, watermark,
-                          rule_id=rule.pk, maturity=maturity_date(day, rule), change=gross - net)
+                          rule_id=rule.pk, maturity=maturity_date(day, rule), change=gross - net,
+                          direct_gold=direct, external_fund_id=fund_id)
     grams = data["grams"]
     if grams > balance:
         raise ValidationError("وزن برداشت از ماندهٔ حساب بیشتر است.")
@@ -182,7 +188,7 @@ def quote(account, kind, data):
     return VaultQuote(kind, effective, rate, grams, balance - grams, gross, max(ZERO, gross - penalty), watermark,
                       suggested_penalty=suggested, penalty=penalty, penalty_reason=reason,
                       receivable=max(ZERO, penalty - gross), free=grams - early, early=early,
-                      allocations=tuple(allocations))
+                      external_fund_id=fund_id, allocations=tuple(allocations))
 
 
 def review_token(account, actor, request_key, data, priced):
@@ -226,8 +232,18 @@ def confirm(account, actor, kind, data, request_key: UUID, token):
     fields = asdict(priced)
     for field in ("watermark", "free", "early", "allocations"):
         del fields[field]
-    event = VaultEvent.objects.create(account=account, request_key=request_key, actor=actor,
-                                      actor_name=actor_name(actor), **fields)
+    while True:
+        receipt_number = new_vault_receipt_number()
+        try:
+            with transaction.atomic():
+                event = VaultEvent.objects.create(
+                    account=account, request_key=request_key, receipt_number=receipt_number,
+                    actor=actor, actor_name=actor_name(actor), **fields,
+                )
+            break
+        except IntegrityError:
+            if not VaultEvent.objects.filter(receipt_number=receipt_number).exists():
+                raise
     VaultAllocation.objects.bulk_create(
         VaultAllocation(withdrawal=event, deposit_id=deposit, grams=grams, early=early)
         for deposit, grams, early in priced.allocations

@@ -17,12 +17,12 @@ INVENTORY_SORTS = {
 
 
 def weight_limit(value):
-    normalized = digits(value).replace("٫", ".").strip()
+    normalized = digits(value).replace("٫", ".").replace("٬", "").replace(",", "").strip()
     return Decimal(normalized) if re.fullmatch(r"[0-9]{1,7}(?:\.[0-9]{1,3})?", normalized) else None
 
 
 def sot_weight(value):
-    normalized = digits(value).strip()
+    normalized = digits(value).replace("٬", "").replace(",", "").strip()
     return Decimal(normalized).scaleb(-3) if re.fullmatch(r"[0-9]{1,10}", normalized) else None
 
 
@@ -67,6 +67,8 @@ def inventory_queryset(params, location=None):
         if limit is not None:
             stock = stock.filter(**{lookup: limit})
     if kind == Piece.Kind.COIN:
+        if params.get("coin_variant") == "unweighted":
+            stock = stock.filter(net_weight__isnull=True)
         for parameter, lookup in (
             ("weight_sot", "net_weight"), ("min_sot", "net_weight__gte"), ("max_sot", "net_weight__lte"),
         ):

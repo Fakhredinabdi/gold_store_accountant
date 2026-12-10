@@ -1,14 +1,32 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}تنظیمات صندوق | کمند{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><a class="back" href="{% url 'vault' %}">بازگشت به صندوق</a><h1>تنظیمات صندوق</h1></div></div>
-<form method="post" class="panel simple-panel stack">{% csrf_token %}
-  <p>قانون تازه برای واریزهای بعدی اعمال می‌شود.</p>
-  <div class="counter-fields">{% for field in form %}{% include 'counter/field.html' %}{% endfor %}</div>
-  <div><button type="submit" class="button primary">ثبت قانون صندوق</button></div>
-</form>
-<section class="panel simple-panel stack"><h2>تاریخچهٔ قوانین</h2>
-  {% for rule in rules %}<div class="counter-link-row"><span>{{ rule.duration|fa }} {{ rule.get_unit_display }}</span><span>{{ rule.penalty_rate|toman }} تومان برای هر گرم</span><span>{{ rule.created_at|jalali }} · {{ rule.actor.get_full_name|default:rule.actor.username }}</span></div>
-  {% empty %}<p>قانونی ثبت نشده است.</p>{% endfor %}
-</section>
+<header class="vault-heading"><div><h1>تنظیمات صندوق</h1><p>قانون واریز و صندوق‌های خارجی</p></div></header>
+
+<div class="vault-settings-grid">
+  <section class="panel simple-panel stack" aria-labelledby="funds-title">
+    <h2 id="funds-title">لیست صندوق‌های خارجی</h2>
+    <p>صندوق‌های این فهرست در فرم واریز و برداشت قابل انتخاب‌اند.</p>
+    {% if funds %}
+    <ul class="vault-fund-list">{% for fund in funds %}<li>{{ fund.name }}</li>{% endfor %}</ul>
+    {% else %}<p class="vault-empty">صندوق خارجی ثبت نشده است.</p>{% endif %}
+    <form method="post" class="stack">{% csrf_token %}
+      {% include 'counter/field.html' with field=fund_form.name %}
+      <div><button name="action" value="fund" class="button primary">افزودن صندوق</button></div>
+    </form>
+  </section>
+  <section class="panel simple-panel stack" aria-labelledby="rule-title">
+    <h2 id="rule-title">قانون واریز</h2>
+    <p>قانون تازه برای واریزهای بعدی اعمال می‌شود.</p>
+    <form method="post" class="stack">{% csrf_token %}
+      <div class="vault-fields">{% for field in form %}{% include 'counter/field.html' %}{% endfor %}</div>
+      <div><button type="submit" class="button primary">ثبت قانون صندوق</button></div>
+    </form>
+    <details class="vault-rule-history"><summary>تاریخچهٔ قوانین</summary>
+      {% for rule in rules %}
+      <div class="counter-link-row"><span>{{ rule.duration|fa }} {{ rule.get_unit_display }}</span><span>{{ rule.penalty_rate|toman }} تومان برای هر گرم</span><span>{{ rule.created_at|jalali }} · {{ rule.actor.get_full_name|default:rule.actor.username }}</span></div>
+      {% empty %}<p>قانونی ثبت نشده است.</p>{% endfor %}
+    </details>
+  </section>
+</div>
 {% endblock %}

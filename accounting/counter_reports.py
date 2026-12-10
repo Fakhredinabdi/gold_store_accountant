@@ -165,7 +165,7 @@ def vault_fields():
 
 
 def vault_events(start, end, *, scope="", kind=""):
-    rows = VaultEvent.objects.select_related("account__customer")
+    rows = VaultEvent.objects.select_related("account__customer", "external_fund")
     if scope == "opening":
         rows = rows.filter(effective_at__lt=midnight(start))
     elif scope == "closing":
@@ -200,7 +200,7 @@ def workspace_return(value):
     if not value or not value.startswith("/") or value.startswith("//") or "\\" in value:
         return ""
     parsed = urlsplit(value)
-    if parsed.path in (reverse("accounting:log"), reverse("accounting:reports"), reverse("accounting:dashboard")):
+    if parsed.path in (reverse("vault-reports"), reverse("accounting:log"), reverse("accounting:reports"), reverse("accounting:dashboard")):
         return value
     return ""
 

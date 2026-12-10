@@ -804,3 +804,49 @@ html:has(.photo-viewer[open]) { overflow: hidden; }
 .inventory-bulk-check { color: var(--green); margin-block-start: 8px; min-height: 36px; }
 section:not(:has(.inventory-bulk[open])) > .piece-gallery .inventory-bulk-check { display: none; }
 [data-removal-count] { color: var(--green); font-weight: 750; }
+
+.coin-families {
+  display: grid;
+  gap: 12px;
+}
+.coin-family {
+  padding: 0;
+}
+.coin-family summary {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  cursor: pointer;
+}
+.coin-family summary strong,
+.coin-family summary small {
+  display: block;
+}
+.coin-family summary small {
+  color: var(--muted);
+}
+.coin-family-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 12px;
+  background: var(--mint);
+}
+.coin-family-count {
+  text-align: end;
+}
+.coin-variants {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px;
+  border-block-start: 1px solid var(--line);
+  padding: 16px;
+}
+.coin-variants .button {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}

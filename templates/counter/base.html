@@ -1,16 +1,19 @@
 {% extends 'shop/base.html' %}{% load static %}
-{% block scripts %}<link rel="stylesheet" href="{% static 'accounting/counter.css' %}?v=picker-2"><script src="{% static 'accounting/counter.js' %}?v=picker-2" defer></script>{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{% static 'accounting/counter.css' %}?v=vault-workspace-1"><script src="{% static 'accounting/counter.js' %}?v=picker-2" defer></script>{% endblock %}
 {% block body_class %}counter-workspace{% endblock %}
-{% block section %}حسابداری{% endblock %}
+{% block section %}{% if request.resolver_match.url_name|slice:':5' == 'vault' or tab == 'vault' %}صندوق طلا{% else %}حسابداری{% endif %}{% endblock %}
 {% block global_search %}{% endblock %}
 {% block workspace_nav %}
 {% with current=request.resolver_match.url_name %}
-{% if current != 'sections' %}
-<nav class="counter-nav" aria-label="پیشخوان، معاملات، گزارش‌ها و صندوق">
+{% if current|slice:':5' == 'vault' or tab == 'vault' %}
+<nav class="counter-nav" aria-label="صندوق طلا"><a href="{% url 'vault' %}"{% if tab != 'vault' and current != 'vault-settings' %} aria-current="location"{% endif %}>حساب‌های صندوق</a>
+  <a href="{% url 'vault-reports' %}"{% if tab == 'vault' %} aria-current="page"{% endif %}>گزارش صندوق</a>
+  <a href="{% url 'vault-settings' %}"{% if current == 'vault-settings' %} aria-current="page"{% endif %}>تنظیمات صندوق</a></nav>
+{% elif current != 'sections' %}
+<nav class="counter-nav" aria-label="حسابداری">
   {% if counter_access %}<a href="{% url 'accounting:dashboard' %}"{% if current == 'dashboard' %} aria-current="page"{% endif %}>پیشخوان</a>{% endif %}
   {% if counter_read %}<a href="{% url 'accounting:log' %}"{% if current == 'log' %} aria-current="page"{% endif %}>معاملات</a>{% endif %}
   {% if counter_read or is_manager %}<a href="{% url 'accounting:reports' %}"{% if current == 'reports' %} aria-current="page"{% endif %}>گزارش‌ها</a>{% endif %}
-  {% if is_manager %}<a href="{% url 'vault' %}"{% if current|slice:':5' == 'vault' %} aria-current="location"{% endif %}>صندوق طلا</a>{% endif %}
 </nav>
 {% endif %}
 {% endwith %}

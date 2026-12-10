@@ -28,6 +28,11 @@ def weight(value):
 
 
 @register.filter
+def vault_weight(value):
+    return f"{Decimal(value or 0):,.4f}".translate(PERSIAN).replace(",", "٬").replace(".", "٫")
+
+
+@register.filter
 def counter_toman(value):
     with localcontext() as context:
         context.prec = 60

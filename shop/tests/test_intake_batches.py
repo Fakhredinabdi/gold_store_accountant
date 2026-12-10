@@ -59,6 +59,22 @@ class IntakeBatchTests(Fixture, TestCase):
         }, self.manager, verify_review=lambda _: None)
         self.assertEqual(Piece.objects.filter(available=True, kind=Piece.Kind.COIN).count(), 19)
 
+    def test_coin_family_links_open_matching_individual_pieces(self):
+        for weight, quantity in ((400, 14), (1200, 3)):
+            self.assertEqual(self.client.post(reverse("piece-create"), self.coin_data(
+                coin_weight=str(weight), quantity=quantity,
+            )).status_code, 302)
+        inventory = self.client.get(reverse("inventory"), {"kind": "coin"})
+        family, = inventory.context["page"]
+        self.assertEqual((family["count"], family["available"]), (17, 17))
+        variant, other = family["variants"]
+        self.assertEqual((variant["quantity"], other["quantity"]), (14, 3))
+        pieces = self.client.get(f'{reverse("inventory")}?{variant["query"]}').context["page"]
+        self.assertEqual(len(pieces), 14)
+        self.assertEqual({piece.net_weight for piece in pieces}, {Decimal(".400")})
+        formatted = self.client.get(reverse("inventory"), {"kind": "coin", "weight_sot": "۱٬۲۰۰"})
+        self.assertEqual(len(formatted.context["page"]), 3)
+
     def test_coin_filter_combines_with_search_location_and_export(self):
         gold = self.piece(name="قطعه طلا")
         data = self.coin_data(quantity=1, coin_unit="gram", coin_weight="۱")

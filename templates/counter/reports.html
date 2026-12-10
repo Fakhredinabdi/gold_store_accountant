@@ -1,7 +1,7 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}گزارش‌ها | کمند{% endblock %}
 {% block content %}
-<div class="heading counter-compact-heading"><div><a class="back" href="{% url 'accounting:dashboard' %}">پیشخوان حسابداری</a><h1>{% if details %}ریز رویدادهای صندوق{% else %}گزارش‌ها{% endif %}</h1></div>
+<div class="heading counter-compact-heading"><div>{% if tab == 'vault' %}<a class="back" href="{% url 'vault' %}">حساب‌های صندوق</a>{% else %}<a class="back" href="{% url 'accounting:dashboard' %}">پیشخوان حسابداری</a>{% endif %}<h1>{% if details %}ریز رویدادهای صندوق{% else %}گزارش‌ها{% endif %}</h1></div>
 {% if export_url %}<a class="button secondary" href="{{ export_url }}">خروجی اکسل</a>{% endif %}</div>
 {% if details %}
   <section class="panel simple-panel stack">
@@ -11,10 +11,7 @@
     {% include 'shop/pagination.html' %}
   </section>
 {% else %}
-  <nav class="actions" aria-label="نوع گزارش">
-    {% if store_allowed %}<a class="button {% if tab == 'store' %}primary{% else %}secondary{% endif %}" href="{{ store_url|default:'?tab=store' }}"{% if tab == 'store' %} aria-current="page"{% endif %}>معاملات فروشگاه</a>{% endif %}
-    {% if vault_allowed %}<a class="button {% if tab == 'vault' %}primary{% else %}secondary{% endif %}" href="{{ vault_url|default:'?tab=vault' }}"{% if tab == 'vault' %} aria-current="page"{% endif %}>صندوق طلا</a>{% endif %}
-  </nav>
+
   <form method="get" class="panel simple-panel stack" data-report-filters>
     <input type="hidden" name="tab" value="{{ tab }}">
     {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}

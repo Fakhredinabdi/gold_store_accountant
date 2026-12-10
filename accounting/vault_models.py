@@ -1,4 +1,5 @@
 """Append-only customer gold vault records."""
+import secrets
 import uuid
 
 from django.conf import settings
@@ -30,12 +31,26 @@ class VaultRule(models.Model):
         ]
 
 
+class ExternalFund(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+
+    def __str__(self):
+        return self.name
+
+
+def new_vault_receipt_number():
+    return str(10**13 + secrets.randbelow(9 * 10**13))
+
+
 class VaultEvent(models.Model):
     class Kind(models.TextChoices):
         DEPOSIT = "deposit", "واریز"
         WITHDRAW = "withdraw", "برداشت"
 
     account = models.ForeignKey(VaultAccount, on_delete=models.PROTECT, related_name="events")
+    external_fund = models.ForeignKey(ExternalFund, null=True, on_delete=models.PROTECT, related_name="events")
+    direct_gold = models.BooleanField(default=False)
+    receipt_number = models.CharField(max_length=14, unique=True, editable=False, default=new_vault_receipt_number)
     request_key = models.UUIDField(unique=True, editable=False)
     kind = models.CharField(max_length=8, choices=Kind)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -44,8 +59,8 @@ class VaultEvent(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     rule = models.ForeignKey(VaultRule, null=True, on_delete=models.PROTECT)
     maturity = models.DateField(null=True)
-    grams = models.DecimalField(max_digits=16, decimal_places=3)
-    balance = models.DecimalField(max_digits=16, decimal_places=3)
+    grams = models.DecimalField(max_digits=17, decimal_places=4)
+    balance = models.DecimalField(max_digits=17, decimal_places=4)
     rate = models.DecimalField(max_digits=12, decimal_places=0)
     gross = models.DecimalField(max_digits=24, decimal_places=0)
     net = models.DecimalField(max_digits=24, decimal_places=0)
@@ -60,8 +75,9 @@ class VaultEvent(models.Model):
         indexes = [models.Index(fields=["account", "effective_at"], name="vault_account_effective_idx")]
         constraints = [
             models.CheckConstraint(
-                condition=Q(grams__gt=0, balance__gte=0, rate__gt=0, gross__gte=0, net__gte=0,
+                condition=Q(grams__gt=0, balance__gte=0, gross__gte=0, net__gte=0,
                             change__gte=0, suggested_penalty__gte=0, penalty__gte=0, receivable__gte=0)
+                & (Q(direct_gold=False, rate__gt=0) | Q(direct_gold=True, kind="deposit", rate=0, gross=0, net=0, change=0))
                 & (Q(kind="deposit", rule__isnull=False, maturity__isnull=False)
                    | Q(kind="withdraw", rule__isnull=True, maturity__isnull=True)),
                 name="vault_event_valid",
@@ -70,7 +86,7 @@ class VaultEvent(models.Model):
 
     @property
     def code(self):
-        return f"V-{self.pk:07d}"
+        return f"V-{self.receipt_number}"
 
     @property
     def days_ago(self):
@@ -82,7 +98,7 @@ class VaultEvent(models.Model):
 class VaultAllocation(models.Model):
     withdrawal = models.ForeignKey(VaultEvent, on_delete=models.PROTECT, related_name="allocations")
     deposit = models.ForeignKey(VaultEvent, on_delete=models.PROTECT, related_name="consumptions")
-    grams = models.DecimalField(max_digits=16, decimal_places=3)
+    grams = models.DecimalField(max_digits=17, decimal_places=4)
     early = models.BooleanField()
 
     class Meta:

@@ -18,7 +18,7 @@ class PersianDecimal(forms.DecimalField):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.widget.attrs.update(inputmode="decimal", dir="ltr")
+        self.widget.attrs.update({"inputmode": "decimal", "dir": "ltr", "data-group-digits": ""})
 
     def to_python(self, value):
         if value:
@@ -29,6 +29,19 @@ class PersianDecimal(forms.DecimalField):
                 value = value.replace(",", "")
             if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)?", value):
                 raise ValidationError("یک عدد معتبر وارد کنید.")
+        return super().to_python(value)
+
+
+class PersianInteger(forms.IntegerField):
+    widget = forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr", "data-group-digits": ""})
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = digits(value).strip().replace("٬", ",")
+            if "," in value:
+                if not re.fullmatch(r"[0-9]{1,3}(?:,[0-9]{3})+", value):
+                    raise ValidationError("جداکننده‌های عدد را بررسی کنید.")
+                value = value.replace(",", "")
         return super().to_python(value)
 
 
@@ -164,8 +177,7 @@ class PieceForm(forms.ModelForm):
 
 class PieceIntakeForm(PieceForm):
     kind = forms.ChoiceField(label="نوع کالا", choices=Piece.Kind, initial=Piece.Kind.GOLD, widget=forms.RadioSelect)
-    quantity = forms.IntegerField(label="تعداد", min_value=1, max_value=500, initial=1, required=False,
-                                  widget=forms.TextInput(attrs={"inputmode": "numeric", "dir": "ltr", "maxlength": 3}))
+    quantity = PersianInteger(label="تعداد", min_value=1, max_value=500, initial=1, required=False)
     coin_weight = weight_field(label="وزن هر سکه", min_value=Decimal("0.001"), required=False,
                                widget=forms.TextInput(attrs={"placeholder": "۴۰۰"}))
     coin_unit = forms.ChoiceField(label="واحد وزن", choices=[("sot", "سوت"), ("gram", "گرم")],

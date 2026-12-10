@@ -44,7 +44,7 @@ from .query import (
 
 INVENTORY_FILTERS = (
     "sort", "kind", "category", "location", "status", "condition", "photo", "min_weight", "max_weight",
-    "weight_sot", "min_sot", "max_sot", "incomplete", "view",
+    "weight_sot", "min_sot", "max_sot", "incomplete", "view", "coin_view", "coin_variant",
 )
 REMOVAL_SALT = "shop.coin-removal"
 
@@ -107,7 +107,7 @@ def inventory_controls(request, *, picker=False):
         query.pop("page", None)
         query.pop("kind", None)
         if value != Piece.Kind.COIN:
-            for name in ("weight_sot", "min_sot", "max_sot"):
+            for name in ("weight_sot", "min_sot", "max_sot", "coin_view", "coin_variant"):
                 query.pop(name, None)
         if value or not query:
             query["kind"] = value
@@ -174,10 +174,48 @@ def inventory_context(request, *, picker=False):
     results = inventory_queryset(params)
     controls = inventory_controls(request, picker=picker)
     bulk_remove = not picker and params.get("status") != "sold" and manager(request.user)
+    coin_groups = None
+    pieces_query = families_query = ""
+    if not picker and params.get("kind") == Piece.Kind.COIN:
+        families_query = params.copy()
+        for name in ("page", "weight_sot", "coin_variant", "coin_view", "location", "min_sot", "max_sot", "q"):
+            families_query.pop(name, None)
+        families_query = families_query.urlencode()
+
+        if not any(params.get(name) for name in (
+            "weight_sot", "coin_variant", "coin_view", "location", "min_sot", "max_sot", "q",
+        )):
+            individual = params.copy()
+            individual.pop("page", None)
+            individual["coin_view"] = "pieces"
+            pieces_query = individual.urlencode()
+            families = {}
+            variants = results.order_by("category__name", "category_id", "net_weight").values(
+                "category_id", "category__name", "net_weight"
+            ).annotate(quantity=Count("pk"), available=Count("pk", filter=Q(available=True)))
+            for variant in variants:
+                family = families.setdefault(variant["category_id"], {
+                    "name": variant["category__name"], "count": 0, "available": 0, "variants": [],
+                })
+                query = params.copy()
+                query.pop("page", None)
+                query["category"] = variant["category_id"]
+                weight = variant["net_weight"]
+                if weight is None:
+                    query["coin_variant"] = "unweighted"
+                else:
+                    query["weight_sot"] = int(weight * 1000)
+                family["count"] += variant["quantity"]
+                family["available"] += variant["available"]
+                family["variants"].append({**variant, "query": query.urlencode()})
+            coin_groups = list(families.values())
     return {
+        "grouped_coins": coin_groups is not None,
+        "pieces_query": pieces_query,
+        "families_query": families_query,
         "categories": Category.objects.all(),
         "places": Location.objects.all(),
-        "page": page_for(request, results),
+        "page": page_for(request, coin_groups if coin_groups is not None else results),
         "result_totals": inventory_totals(results),
         **controls,
         "term": request.GET.get("q", "").strip()[:100],
