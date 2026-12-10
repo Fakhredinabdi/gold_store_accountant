@@ -84,7 +84,7 @@ class OperationForm(forms.Form):
 def accounts(request):
     vault.require_manager(request.user)
     term = request.GET.get("q", "").strip()[:150]
-    account_view = request.session.get("vault_accounts_view", "cards")
+    account_view = request.session.get("vault_accounts_view", "rows")
     requested_view = request.GET.get("view")
     if requested_view in ("cards", "rows") and requested_view != account_view:
         request.session["vault_accounts_view"] = account_view = requested_view
