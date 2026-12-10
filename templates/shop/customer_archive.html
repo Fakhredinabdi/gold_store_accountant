@@ -1,0 +1,22 @@
+{% extends 'counter/base.html' %}
+{% block title %}{% if customer.archived_at %}بازیابی مشتری{% else %}بایگانی مشتری{% endif %} | کمند{% endblock %}
+{% block section %}باشگاه مشتریان{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div>
+  <a class="back" href="{% url 'customer' customer.public_id %}">{{ customer.full_name }}</a>
+  <h1>{% if customer.archived_at %}بازیابی مشتری{% else %}بایگانی مشتری{% endif %}</h1>
+</div></div>
+<form method="post" class="panel simple-panel stack counter-receipt">
+  {% csrf_token %}
+  {% if customer.archived_at %}
+  <p>با بازیابی، {{ customer.full_name }} دوباره در فهرست فعال باشگاه نمایش داده می‌شود.</p>
+  <div class="actions"><button type="submit" name="action" value="restore" class="button primary">بازیابی مشتری</button></div>
+  {% elif balance.toman %}
+  <p class="notice">برای بایگانی این مشتری، ابتدا بدهی باز را تسویه کنید.</p>
+  <div class="actions"><a href="{% url 'customer' customer.public_id %}" class="button secondary">بازگشت به پروندهٔ مشتری</a></div>
+  {% else %}
+  <p>{{ customer.full_name }} از فهرست فعال باشگاه خارج می‌شود. سوابق او در بایگانی در دسترس می‌ماند.</p>
+  <div class="actions"><button type="submit" name="action" value="archive" class="button primary">تأیید بایگانی</button></div>
+  {% endif %}
+</form>
+{% endblock %}

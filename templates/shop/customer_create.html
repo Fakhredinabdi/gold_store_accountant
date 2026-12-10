@@ -1,0 +1,20 @@
+{% extends 'counter/base.html' %}
+{% block title %}افزودن مشتری | کمند{% endblock %}
+{% block section %}باشگاه مشتریان{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div>
+  <a class="back" href="{% url 'customers' %}">باشگاه مشتریان</a>
+  <h1>افزودن مشتری</h1>
+</div></div>
+<form method="post" class="panel simple-panel stack counter-receipt">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="counter-fields">
+    {% include 'counter/field.html' with field=form.full_name %}
+    {% include 'counter/field.html' with field=form.mobile %}
+    {% include 'counter/field.html' with field=form.national_id %}
+    {% include 'counter/field.html' with field=form.birthday %}
+  </div>
+  <div class="actions"><button type="submit" class="button primary">ثبت مشتری</button></div>
+</form>
+{% endblock %}

@@ -18,6 +18,27 @@
     return fa.format(integer.startsWith("-") ? -absolute : absolute) + " تومان";
   };
 
+  const manualDebt = document.querySelector("[data-manual-debt]");
+  if (manualDebt) {
+    const preview = manualDebt.querySelector("[data-manual-debt-grams]");
+    const positiveInteger = (input, limit) => {
+      const value = normalize(input.value).replace(/[٬,]/g, "").trim();
+      return /^[0-9]+$/.test(value) && value.length <= limit ? BigInt(value) : 0n;
+    };
+    const syncDebt = () => {
+      const amount = positiveInteger(manualDebt.elements.amount, 24);
+      const rate = positiveInteger(manualDebt.elements.gram_rate, 12);
+      preview.hidden = !amount || !rate;
+      if (preview.hidden) return;
+      const scale = 10n ** 12n;
+      const units = roundPositive(amount * scale, rate);
+      const fraction = String(units % scale).padStart(12, "0").replace(/0+$/, "");
+      preview.querySelector("bdi").textContent = fa.format(units / scale)
+        + (fraction ? "٫" + localizedDigits(fraction) : "");
+    };
+    manualDebt.addEventListener("input", syncDebt);
+    syncDebt();
+  }
   const form = document.querySelector("[data-counter-entry]");
   if (form) initEntry(form);
   const report = document.querySelector("[data-report-filters]");

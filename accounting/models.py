@@ -183,4 +183,4 @@ class CodeCounter(models.Model):
 # Register the counter models alongside the historical ledger.
 from .documents import Document, DocumentLine, DocumentReversal, DocumentRevision, PanelEvent  # noqa: E402,F401
 from .vault_models import VaultAccount, VaultAllocation, VaultEvent, VaultRule  # noqa: E402,F401
-from .debt_models import DebtAllocation, DebtSettlement  # noqa: E402,F401
+from .debt_models import DebtAllocation, DebtSettlement, ManualDebt  # noqa: E402,F401

@@ -172,6 +172,8 @@ class Customer(models.Model):
     mobile_key = models.CharField(max_length=11, unique=True, null=True, editable=False)
     birthday = models.DateField(null=True, blank=True)
 
+    archived_at = models.DateTimeField(null=True, editable=False)
+
     class Meta:
         ordering = ["full_name", "id"]
         indexes = [models.Index(fields=["mobile"], name="shop_customer_phone_idx")]

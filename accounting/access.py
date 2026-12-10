@@ -35,6 +35,14 @@ def allowed(user, *permissions, legacy=False):
     return user.pk == primary or all(user.has_perm(f"accounting.{permission}") for permission in permissions)
 
 
+def can_manage_customer_club(user):
+    return manager(user) or is_owner(user)
+
+
+def can_read_customer_club(user):
+    return can_manage_customer_club(user) or allowed(user, "read_customers", legacy=True)
+
+
 def require(*permissions, legacy=False, owner=False):
     def decorate(view):
         @wraps(view)
@@ -63,6 +71,7 @@ def context(request):
         "ledger_photos": allowed(user, "read_ledger", "read_evidence"),
         "ledger_export": allowed(user, "read_ledger", "export_ledger"),
         "customer_read": allowed(user, "read_customers", legacy=True),
+        "customer_club_access": can_read_customer_club(user),
         "checkout_write": can_post(user, Document.Direction.SALE),
         "counter_access": can_view(user) or can_post(user, Document.Direction.SALE),
         "counter_read": can_view(user),

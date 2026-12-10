@@ -608,17 +608,61 @@ def close_stocktake(count_id, actor):
     return count
 
 
+def _validate_customer_identity(national_id, mobile, *, exclude_id=None):
+    customers = Customer.objects.exclude(pk=exclude_id)
+    if national_id and customers.filter(national_id=national_id).exists():
+        raise ValidationError("این کد ملی به مشتری دیگری تعلق دارد.")
+    if not mobile:
+        raise ValidationError("شمارهٔ همراه معتبر نیست.")
+    if existing := customers.filter(mobile_key=mobile).first():
+        if existing.archived_at:
+            raise ValidationError("این شماره در بایگانی باشگاه ثبت شده است. مشتری را بازیابی کنید.")
+        raise ValidationError("این شمارهٔ همراه به مشتری دیگری تعلق دارد.")
+
+
+@transaction.atomic
+def create_club_customer(data, actor):
+    from accounting.access import audit, can_manage_customer_club
+
+    if not can_manage_customer_club(actor):
+        raise PermissionDenied
+    lock_inventory()
+    mobile = mobile_key(data["mobile"])
+    _validate_customer_identity(data["national_id"], mobile)
+    customer = Customer.objects.create(
+        full_name=data["full_name"], mobile=mobile, mobile_key=mobile,
+        national_id=data["national_id"] or None, birthday=data["birthday"],
+    )
+    audit("customer_created", actor, customer=customer.pk)
+    return customer
+
+
+@transaction.atomic
+def set_customer_archived(customer_id, actor, *, archived):
+    from accounting.access import audit, can_manage_customer_club
+    from accounting.debts import customer_balances
+
+    if not can_manage_customer_club(actor):
+        raise PermissionDenied
+    lock_inventory()
+    customer = Customer.objects.select_for_update().get(pk=customer_id)
+    if bool(customer.archived_at) == archived:
+        return
+    if archived and customer_balances(customer)["toman"]:
+        raise ValidationError("ابتدا بدهی باز مشتری را تسویه کنید.")
+    customer.archived_at = timezone.now() if archived else None
+    customer.save(update_fields=["archived_at"])
+    audit("customer_archived" if archived else "customer_restored", actor, customer=customer.pk)
+
+
 @transaction.atomic
 def update_customer(customer_id, data):
     lock_inventory()
-    if data["national_id"] and Customer.objects.filter(national_id=data["national_id"]).exclude(pk=customer_id).exists():
-        raise ValidationError("این کد ملی به مشتری دیگری تعلق دارد.")
-    mobile = mobile_key(data["mobile"])
-    if not mobile:
-        raise ValidationError("شمارهٔ همراه معتبر نیست.")
-    if Customer.objects.filter(mobile_key=mobile).exclude(pk=customer_id).exists():
-        raise ValidationError("این شمارهٔ همراه به مشتری دیگری تعلق دارد.")
     customer = Customer.objects.select_for_update().get(pk=customer_id)
+    if customer.archived_at:
+        raise ValidationError("برای ویرایش، ابتدا مشتری را از بایگانی بازیابی کنید.")
+    mobile = mobile_key(data["mobile"])
+    _validate_customer_identity(data["national_id"], mobile, exclude_id=customer_id)
     birthday = data["birthday"]
     if jalali_birthday(birthday) == jalali_birthday(customer.birthday):
         birthday = customer.birthday

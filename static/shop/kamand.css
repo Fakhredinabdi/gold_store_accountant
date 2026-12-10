@@ -956,3 +956,7 @@ section:not(:has(.inventory-bulk[open])) > .piece-gallery .inventory-bulk-check 
 .customer-history-filter { align-items: center; }
 .customer-history-filter select { inline-size: auto; max-inline-size: 100%; }
 .customer-activity .facts { margin-block: 0 8px; padding-inline: 8px; }
+
+
+.customer-club-actions { margin-block-end: 14px; }
+.customer-balance button:disabled { opacity: .55; cursor: default; }

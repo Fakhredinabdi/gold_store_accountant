@@ -63,6 +63,8 @@ def customer_for(data, *, create=False, previous=None):
     if national and national != customer:
         raise ValidationError("این کد ملی با شمارهٔ همراه شخص دیگری ثبت شده است. پروندهٔ مشتری را بررسی کنید.")
     if customer:
+        if customer.archived_at and not (previous and previous.customer_id == customer.pk):
+            raise ValidationError("این مشتری بایگانی شده است. ابتدا او را از باشگاه مشتریان بازیابی کنید.")
         if (customer.full_name != data["full_name"]
                 or (customer.national_id and national_id and customer.national_id != national_id)
                 or (customer.birthday and birthday and jalali_birthday(customer.birthday) != birthday)):
@@ -229,7 +231,10 @@ def quote(data, *, lock=False, previous=None):
             raise ValidationError("بدهی مشتری نمی‌تواند از مبلغ نهایی فروش بیشتر باشد.")
         if debt and debt == whole(amount) and data["panel"] == PanelStatus.DONE:
             raise ValidationError("برای فروش کاملاً نسیه، وضعیت پنل را «فعلاً نتوانستم بخرم» یا «وارد پنل خرید نمی‌کنم» انتخاب کنید.")
-        return Quote(lines, subtotal, whole(amount), profit, rate, customer_for(data, previous=previous), debt)
+        customer = customer_for(data, previous=previous)
+        if debt and customer.archived_at:
+            raise ValidationError("برای ثبت بدهی، ابتدا مشتری را از بایگانی بازیابی کنید.")
+        return Quote(lines, subtotal, whole(amount), profit, rate, customer, debt)
 
 
 def panel_profit(amount, lines, direction, rate):

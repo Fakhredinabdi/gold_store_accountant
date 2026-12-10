@@ -1,0 +1,22 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}ایجاد بدهی | کمند{% endblock %}
+{% block section %}باشگاه مشتریان{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div>
+  <a class="back" href="{% url 'customer' customer.public_id %}">{{ customer.full_name }}</a>
+  <h1>ایجاد بدهی</h1>
+</div></div>
+<form method="post" class="panel simple-panel stack counter-receipt" data-manual-debt>
+  {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="counter-fields">
+    {% include 'counter/field.html' with field=form.amount %}
+    {% include 'counter/field.html' with field=form.gram_rate %}
+  </div>
+  <dl class="facts" aria-live="polite" data-manual-debt-grams hidden>
+    <div><dt>معادل بدهی</dt><dd><bdi></bdi> گرم</dd></div>
+  </dl>
+  {% include 'counter/field.html' with field=form.description %}
+  <div class="actions"><button type="submit" class="button primary">ثبت بدهی</button></div>
+</form>
+{% endblock %}
