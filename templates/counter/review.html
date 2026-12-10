@@ -30,7 +30,12 @@
         <div><dt>نرخ هر گرم</dt><dd>{{ price.rate|toman }} تومان</dd></div>
         <div><dt>جمع ردیف‌ها</dt><dd>{{ price.subtotal|counter_toman }} تومان</dd></div>
         <div><dt>{% if sale %}تخفیف{% else %}اضافه‌پرداخت{% endif %}</dt><dd>{{ data.adjustment|toman }} تومان</dd></div>
-        <div><dt>نتیجهٔ اولیه</dt><dd>{{ price.profit|profit_label }} · {{ price.grams|weight }} گرم</dd></div>
+        <div><dt>نتیجهٔ اولیه</dt><dd>{{ price.profit|profit_label }}{% if not sale %} · {{ price.grams|weight }} گرم{% endif %}</dd></div>
+        {% if sale %}<div><dt>سود گرم حاصل‌شده</dt><dd><bdi>{{ price.grams|weight }}</bdi> گرم</dd></div>{% endif %}
+        {% if price.debt_amount %}
+        <div><dt>دریافتی این فروش</dt><dd>{{ price.received_amount|toman }} تومان</dd></div>
+        <div><dt>بدهی مشتری در این فروش</dt><dd>{{ price.debt_amount|toman }} تومان · {{ price.debt_grams|debt_weight }} گرم</dd></div>
+        {% endif %}
         {% if sale %}<div><dt>وزن گرم فروخته‌شده</dt><dd><bdi>{{ price.sold_grams|weight }}</bdi> گرم</dd></div>{% endif %}
         <div><dt>پنل آب‌شده</dt><dd>{{ panel_label }}</dd></div>
       </dl>

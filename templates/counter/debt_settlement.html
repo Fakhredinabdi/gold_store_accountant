@@ -1,0 +1,28 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}تسویه بدهی | کمند{% endblock %}
+{% block section %}باشگاه مشتریان{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div>
+  <a class="back" href="{% url 'customer' customer.public_id %}">{{ customer.full_name }}</a>
+  <h1>تسویه بدهی</h1>
+</div></div>
+<form method="post" class="panel simple-panel stack counter-receipt">
+  {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}{{ form.mode.errors }}
+  <button type="submit" hidden>تسویه بدهی</button>
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <dl class="facts">
+    <div><dt>ماندهٔ تومانی</dt><dd><bdi>{{ balance.toman|toman }}</bdi> تومان</dd></div>
+    <div><dt>ماندهٔ طلا</dt><dd><bdi>{{ balance.grams|debt_weight }}</bdi> گرم</dd></div>
+  </dl>
+  <div class="counter-fields">
+    {% include 'counter/field.html' with field=form.amount %}
+    {% include 'counter/field.html' with field=form.gram_rate %}
+  </div>
+  <p class="muted">تسویه از قدیمی‌ترین بدهی باز شروع می‌شود. در تسویه به گرم طلا، مبلغ دریافتی با نرخ واردشده به گرم تبدیل می‌شود.</p>
+  <div class="actions">
+    {% for value, label in modes.choices %}
+    <button class="button {% if forloop.first %}primary{% else %}secondary{% endif %}" type="submit" name="mode" value="{{ value }}">{{ label }}</button>
+    {% endfor %}
+  </div>
+</form>
+{% endblock %}

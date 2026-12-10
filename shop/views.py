@@ -23,6 +23,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
+from accounting import debts
 from accounting.access import allowed, audit, is_owner, owner_id, require
 
 from . import services
@@ -946,7 +947,14 @@ def customers(request):
     if term:
         rows = rows.filter(Q(full_name__icontains=term) | Q(national_id__contains=digits(term))
                            | Q(mobile__contains=mobile_key(term) or digits(term)))
-    return render(request, "shop/customers.html", {"page": page_for(request, rows), "term": term})
+    debt_only = request.GET.get("debt") == "open"
+    rows = debts.totals_by_customer(rows)
+    if debt_only:
+        rows = rows.filter(debt_toman__gt=0)
+    return render(request, "shop/customers.html", {
+        "page": page_for(request, rows), "term": term, "debt_only": debt_only,
+        "debt_totals": debts.balances(debts.sale_debts()),
+    })
 
 
 @never_cache
@@ -969,16 +977,32 @@ def customer_detail(request, public_id):
             return redirect("customer", public_id=customer.public_id)
     documents = customer.documents.filter(reversal__isnull=True, supersession__isnull=True).select_related("revision")
     historical = customer.receipts.filter(counter_document__isnull=True)
+    payments = customer.debt_settlements.all()
     totals = documents.aggregate(
-        sales=Sum("amount", filter=Q(direction="sale"), default=0),
+        sales=Sum(F("amount") - F("debt_amount"), filter=Q(direction="sale"), default=0),
         purchases=Sum("amount", filter=Q(direction="buy"), default=0),
     )
     totals["sales"] += historical.filter(return_event__isnull=True).aggregate(
         total=Sum("final_amount", default=0),
     )["total"]
+    totals["sales"] += payments.aggregate(total=Sum("amount", default=0))["total"]
+    balance = debts.balances(debts.sale_debts().filter(customer=customer))
+    history_filter = request.GET.get("history", "")
+    if history_filter not in ("sale", "buy", "debt", "open", "settlements"):
+        history_filter = ""
+    if history_filter in ("sale", "buy"):
+        documents = documents.filter(direction=history_filter)
+    documents = debts.sale_debts(documents)
+    if history_filter in ("debt", "open"):
+        documents = documents.filter(debt_amount__gt=0)
+    if history_filter == "open":
+        documents = documents.filter(remaining_toman__gt=0)
     return render(request, "shop/customer.html", {
-        "customer": customer, "form": form, "page": page_for(request, documents),
-        "historical": historical, "totals": totals, "can_edit": manager(request.user) or is_owner(request.user),
+        "customer": customer, "form": form, "balance": balance, "history_filter": history_filter,
+        "page": page_for(request, payments if history_filter == "settlements" else documents),
+        "recent_payments": payments[:5] if not history_filter else (),
+        "historical": historical if history_filter in ("", "sale") else (),
+        "totals": totals, "can_edit": manager(request.user) or is_owner(request.user),
     })
 
 

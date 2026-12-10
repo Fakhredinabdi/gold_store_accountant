@@ -60,7 +60,7 @@ class TehranTimeField(forms.TimeField):
 class OperationForm(forms.Form):
     effective_date = JalaliDateField(label="تاریخ شمسی")
     effective_time = TehranTimeField(label="ساعت تهران", required=False, input_formats=["%H:%M"],
-                                     widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۴:۳۰"}))
+                                     widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۴:۳۰", "inputmode": "numeric"}))
     rate = toman("نرخ واقعی هر گرم طلای ۱۸ عیار (تومان)", min_value=1)
     amount = toman("مبلغ دریافتی (تومان)", min_value=1, max_digits=24)
     external_fund = forms.ModelChoiceField(label="صندوق خارجی", queryset=ExternalFund.objects.order_by("name"))

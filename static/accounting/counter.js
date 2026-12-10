@@ -3,12 +3,14 @@
   const fractionalGrams = new Intl.NumberFormat("fa-IR", {minimumIntegerDigits: 3, useGrouping: false});
   const roundPositive = (numerator, denominator) => (2n * numerator + denominator) / (2n * denominator);
   const formatWeight = value => {
-    const [integer, fraction = ""] = value.split(".");
+    const negative = value.startsWith("-");
+    const [integer, fraction = ""] = value.replace(/^-/, "").split(".");
     const milli = BigInt(integer) * 1000n + BigInt(fraction.padEnd(3, "0").slice(0, 3))
       + (fraction.charAt(3) >= "5" ? 1n : 0n);
-    return fa.format(milli / 1000n) + "٫" + fractionalGrams.format(milli % 1000n);
+    return (negative && milli ? "−" : "") + fa.format(milli / 1000n) + "٫" + fractionalGrams.format(milli % 1000n);
   };
   const normalize = value => value.replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) & 15));
+  const localizedDigits = value => normalize(value).replace(/[0-9]/g, digit => "۰۱۲۳۴۵۶۷۸۹"[digit]);
   const mobile = value => normalize(value).replace(/[\s-]/g, "").replace(/^(?:\+98|0098)/, "0");
   const money = value => {
     const [integer, fractional = ""] = value.split(".");
@@ -200,6 +202,9 @@
     const previewAmount = form.querySelector("[data-preview-amount]");
     const previewProfit = form.querySelector("[data-preview-profit]");
     const previewWeight = form.querySelector("[data-preview-sold-grams]");
+    const previewProfitWeight = form.querySelector("[data-preview-profit-grams]");
+    const previewDebt = form.querySelector("[data-preview-debt-grams]");
+    const previewReceived = form.querySelector("[data-preview-received]");
     const commit = form.querySelector(".counter-commit");
     let previewTimer, previewRequest;
     let lookupTimer, lookupRequest, lookedUpCustomer;
@@ -264,7 +269,9 @@
     function clearPreview(message = "پس از تکمیل سند") {
       previewAmount.textContent = message;
       previewProfit.hidden = true;
-      if (previewWeight) previewWeight.hidden = true;
+      for (const metric of [previewWeight, previewProfitWeight, previewDebt, previewReceived]) {
+        if (metric) metric.hidden = true;
+      }
     }
 
     function queuePreview() {
@@ -291,6 +298,13 @@
           if (previewWeight) {
             previewWeight.querySelector("bdi").textContent = formatWeight(data.sold_grams);
             previewWeight.hidden = false;
+            previewProfitWeight.querySelector("bdi").textContent = formatWeight(data.profit_grams);
+            previewProfitWeight.hidden = false;
+            previewDebt.querySelector("bdi").textContent = formatWeight(data.debt_grams);
+            previewReceived.querySelector("bdi").textContent = money(data.received_amount);
+            const hasDebt = data.amount !== data.received_amount;
+            previewDebt.hidden = !hasDebt;
+            previewReceived.hidden = !hasDebt;
           }
         } catch (error) {
           if (!request.signal.aborted) clearPreview("مبلغ را در بازبینی بررسی کنید");
@@ -303,7 +317,9 @@
     const useCustomer = form.querySelector("[data-use-customer]");
     const identityFields = ["full_name", "national_id", "birthday"];
     function fillCustomer(customer) {
-      for (const field of identityFields) form.elements[field].value = customer[field];
+      for (const field of identityFields) {
+        form.elements[field].value = field === "full_name" ? customer[field] : localizedDigits(customer[field]);
+      }
       useCustomer.hidden = true;
       message.textContent = "مشخصات از پروندهٔ مشتری بازیابی شد.";
       queuePreview();

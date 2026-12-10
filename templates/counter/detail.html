@@ -41,6 +41,10 @@
     <section class="panel simple-panel stack"><h2>مبلغ و سود</h2>
       <dl class="facts">
         <div><dt>مبلغ قطعی مشتری</dt><dd>{{ document.amount|toman }} تومان</dd></div>
+        {% if document.debt_amount %}
+        <div><dt>دریافتی در زمان فروش</dt><dd>{{ document.received_amount|toman }} تومان</dd></div>
+        <div><dt>بدهی ثبت‌شده</dt><dd>{{ document.debt_amount|toman }} تومان · {{ document.debt_grams|debt_weight }} گرم</dd></div>
+        {% endif %}
         <div><dt>نرخ ثبت هر گرم</dt><dd>{{ document.gram_rate|toman }} تومان</dd></div>
         <div><dt>نتیجهٔ اولیه</dt><dd>{{ document.initial_profit|profit_label }} · {{ initial_grams|weight }} گرم</dd></div>
         {% if current.rate %}

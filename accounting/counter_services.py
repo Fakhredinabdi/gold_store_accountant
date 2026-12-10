@@ -13,6 +13,8 @@ from shop.models import Code, Customer, Movement, Piece, Receipt, ReceiptReturn,
 from shop.presentation import jalali_birthday, key, manager
 
 from .access import actor_name, allowed, is_owner, owner_id
+from .debts import grams_at
+from .debt_models import DebtAllocation
 from .documents import Document, DocumentLine, DocumentReversal, DocumentRevision, PanelEvent, PanelStatus
 
 ZERO = Decimal(0)
@@ -108,6 +110,7 @@ class Quote:
     profit: Decimal
     rate: Decimal
     customer: Customer
+    debt_amount: Decimal
 
     @property
     def grams(self):
@@ -116,6 +119,14 @@ class Quote:
     @property
     def sold_grams(self):
         return self.amount / self.rate
+
+    @property
+    def received_amount(self):
+        return self.amount - self.debt_amount
+
+    @property
+    def debt_grams(self):
+        return grams_at(self.debt_amount, self.rate)
 
 
 def sale_lines(rows, rate, *, lock, previous=None):
@@ -213,7 +224,12 @@ def quote(data, *, lock=False, previous=None):
             raise ValidationError("تخفیف نمی‌تواند از جمع فروش بیشتر باشد.")
         if whole(amount) >= 10 ** 24:
             raise ValidationError("مبلغ از محدودهٔ قابل ثبت بیشتر است.")
-        return Quote(lines, subtotal, whole(amount), profit, rate, customer_for(data, previous=previous))
+        debt = (data.get("debt_amount") or ZERO) if sale else ZERO
+        if not ZERO <= debt <= whole(amount):
+            raise ValidationError("بدهی مشتری نمی‌تواند از مبلغ نهایی فروش بیشتر باشد.")
+        if debt and debt == whole(amount) and data["panel"] == PanelStatus.DONE:
+            raise ValidationError("برای فروش کاملاً نسیه، وضعیت پنل را «فعلاً نتوانستم بخرم» یا «وارد پنل خرید نمی‌کنم» انتخاب کنید.")
+        return Quote(lines, subtotal, whole(amount), profit, rate, customer_for(data, previous=previous), debt)
 
 
 def panel_profit(amount, lines, direction, rate):
@@ -245,6 +261,7 @@ class Revision:
     kept: dict
     removed: dict
     restock: dict
+    debt_origin_id: int | None
 
 
 def dependent_sale(piece):
@@ -284,7 +301,14 @@ def revision_quote(previous, data, *, lock=False):
     execution = current.execution or (current if current.status == PanelStatus.DONE else None)
     status = data["panel"]
     rate = data.get("panel_rate")
-    if current.status == PanelStatus.MATCH or (execution and previous.amount != priced.amount):
+    same_debt = previous.debt_amount and (
+        priced.debt_amount, priced.rate, priced.customer.pk
+    ) == (previous.debt_amount, previous.gram_rate, previous.customer_id)
+    if previous.debt_amount and not same_debt and DebtAllocation.objects.filter(document_id=previous.debt_lot_id).exists():
+        raise ValidationError("روی این بدهی تسویه ثبت شده است و تغییر مبلغ، نرخ یا مشتریِ بدهی امکان‌پذیر نیست.")
+    debt_origin_id = previous.debt_lot_id if same_debt else None
+    changed_panel_basis = (previous.amount, previous.received_amount) != (priced.amount, priced.received_amount)
+    if current.status == PanelStatus.MATCH or (execution and changed_panel_basis):
         status, rate = PanelStatus.MATCH, None
     elif execution:
         status, rate = PanelStatus.DONE, execution.rate
@@ -328,7 +352,7 @@ def revision_quote(previous, data, *, lock=False):
         for line in removed.values():
             if not line.piece.available and not line.piece.deleted_at:
                 raise stock_dependency(line.piece)
-    return priced, Revision(previous, current, status, rate, execution, kept, removed, restock)
+    return priced, Revision(previous, current, status, rate, execution, kept, removed, restock, debt_origin_id)
 
 
 def lock_document(document_id):
@@ -378,6 +402,8 @@ def post(data, actor, *, verify_review, previous_id=None):
         customer_national_id=customer.national_id or "", customer_birthday=customer.birthday,
         actor=actor, actor_name=seller_name, traded_at=data["traded_at"], description=data["description"],
         gram_rate=priced.rate, adjustment=data["adjustment"], subtotal=priced.subtotal, amount=priced.amount,
+        debt_amount=priced.debt_amount, debt_grams=priced.debt_grams,
+        debt_origin_id=revision.debt_origin_id if revision else None,
         initial_profit=priced.profit, initial_panel=revision.status if revision else data["panel"], receipt=receipt,
     )
     if revision:
@@ -451,6 +477,8 @@ def resolve(document_id, actor, status, rate, *, reference="", note=""):
         raise ValidationError("مرجع و نتیجهٔ تطبیق را وارد کنید.")
     profit = document.initial_profit
     if status == PanelStatus.DONE and rate and rate > 0:
+        if document.debt_amount and not document.received_amount:
+            raise ValidationError("در زمان فروش وجهی دریافت نشده است. وضعیت پنل را بدون خرید ثبت کنید.")
         profit = panel_profit(document.amount, document.lines.all(), document.direction, rate)
     elif status != PanelStatus.SKIPPED or rate is not None:
         raise ValidationError("وضعیت و نرخ اجرای پنل را بررسی کنید.")
@@ -492,6 +520,8 @@ def reverse_document(document_id, actor, *, reason, location=None):
     if not reason.strip():
         raise ValidationError("دلیل برگشت را وارد کنید.")
     sale = document.direction == SALE
+    if document.debt_amount and DebtAllocation.objects.filter(document_id=document.debt_lot_id).exists():
+        raise ValidationError("این سند دارای تسویهٔ بدهی ثبت‌شده است و امکان ابطال آن وجود ندارد.")
     removed = {line.piece_id: line for line in document.lines.exclude(piece=None).select_related("piece")}
     restock = {}
     for piece_id, line in removed.items():

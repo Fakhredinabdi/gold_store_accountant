@@ -28,6 +28,12 @@ def weight(value):
 
 
 @register.filter
+def debt_weight(value):
+    display = f"{Decimal(value):,.12f}".rstrip("0").rstrip(".")
+    return display.translate(PERSIAN).replace(",", "٬").replace(".", "٫")
+
+
+@register.filter
 def vault_weight(value):
     return f"{Decimal(value or 0):,.4f}".translate(PERSIAN).replace(",", "٬").replace(".", "٫")
 

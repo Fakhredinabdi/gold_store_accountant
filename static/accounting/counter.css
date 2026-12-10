@@ -103,7 +103,7 @@
 .counter-receipt { max-width: 760px; }
 @media (max-width: 760px) {
   .counter-entry { grid-template-columns: minmax(0,1fr); padding-bottom: 90px; }
-  .counter-entry[data-direction="sale"] { padding-bottom: 125px; }
+  .counter-entry[data-direction="sale"] { padding-bottom: 165px; }
   .counter-side { position: static; }
   .counter-commit {
     position: fixed;

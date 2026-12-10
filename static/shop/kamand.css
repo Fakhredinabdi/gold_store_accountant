@@ -945,3 +945,14 @@ section:not(:has(.inventory-bulk[open])) > .piece-gallery .inventory-bulk-check 
     gap: 8px;
   }
 }
+
+
+.customer-balance { margin-block-end: 18px; }
+.customer-balance .counter-link-row { border-block-start: 0; padding-block-start: 0; }
+.customer-balance .facts { margin-block-end: 0; }
+.customer-list-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.customer-list-filters .search-input { flex: 1 1 220px; min-inline-size: 0; }
+.customer-list-filters .check { white-space: normal; }
+.customer-history-filter { align-items: center; }
+.customer-history-filter select { inline-size: auto; max-inline-size: 100%; }
+.customer-activity .facts { margin-block: 0 8px; padding-inline: 8px; }

@@ -69,6 +69,12 @@
         {% include 'counter/field.html' with field=form.gram_rate %}
       {% endif %}
       {% include 'counter/field.html' with field=form.adjustment %}
+      {% if sale %}
+      <div class="counter-rate-box">
+        {% include 'counter/field.html' with field=form.debt_amount %}
+        <small class="muted" data-preview-debt-grams hidden>معادل بدهی · <bdi></bdi> گرم</small>
+      </div>
+      {% endif %}
     </section>
     <fieldset class="panel simple-panel stack counter-panel">
       <legend>وضعیت پنل آب‌شده</legend>
@@ -79,7 +85,9 @@
       <div aria-live="polite">
         <span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span>
         <strong data-preview-amount>پس از تکمیل سند</strong>
+        {% if sale %}<small data-preview-received hidden>دریافتی این فروش · <bdi></bdi></small>{% endif %}
         <small data-preview-profit hidden></small>
+        {% if sale %}<small data-preview-profit-grams hidden>سود گرم حاصل‌شده · <bdi></bdi> گرم</small>{% endif %}
         {% if sale %}<small data-preview-sold-grams hidden>وزن گرم فروخته‌شده · <bdi></bdi> گرم</small>{% endif %}
       </div>
       <button type="submit" class="button primary" name="operation" value="review">بازبینی سند</button>

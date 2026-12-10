@@ -1,0 +1,13 @@
+{% load shop_ui %}
+<article class="customer-activity">
+  <div class="counter-link-row">
+    <strong>{{ payment.get_mode_display }}</strong>
+    <span>{{ payment.created_at|jalali }} · {{ payment.created_at|minute }}</span>
+    <bdi>{{ payment.amount|toman }} تومان</bdi>
+  </div>
+  <dl class="facts">
+    <div><dt>نرخ تسویه</dt><dd>{{ payment.gram_rate|toman }} تومان / گرم</dd></div>
+    <div><dt>کاهش مانده</dt><dd>{{ payment.applied_toman|toman }} تومان · {{ payment.applied_grams|debt_weight }} گرم</dd></div>
+    <div><dt>ثبت‌کننده</dt><dd>{{ payment.actor_name }}</dd></div>
+  </dl>
+</article>

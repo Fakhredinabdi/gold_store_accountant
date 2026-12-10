@@ -1,39 +1,44 @@
 (() => {
-  const selector = 'input[data-group-digits]:not([type="hidden"])';
+  const selector = 'input:not([type="hidden"],[type="number"]):is([data-group-digits],[data-jalali-input],[inputmode="numeric"],[inputmode="decimal"],[inputmode="tel"],[type="tel"])';
   const separators = /[٬,]/g;
-  const valid = /^[0-9۰-۹٠-٩]*([.٫][0-9۰-۹٠-٩]*)?$/;
+  const valid = /^[۰-۹]*(٫[۰-۹]*)?$/;
+  const persian = value => value.replace(/[0-9٠-٩]/g, digit => "۰۱۲۳۴۵۶۷۸۹"[digit.charCodeAt(0) & 15]);
 
-  function group(input) {
-    const raw = input.value.replace(separators, "");
-    if (!valid.test(raw)) return;
-    const formatted = raw.replace(/^[0-9۰-۹٠-٩]+/, whole =>
-      whole.replace(/(.)(?=(?:[0-9۰-۹٠-٩]{3})+$)/g, "$1٬"));
+  function format(input) {
+    const grouped = input.hasAttribute("data-group-digits");
+    const localized = persian(input.value);
+    const raw = grouped ? localized.replace(separators, "").replace(".", "٫") : localized;
+    const regroup = grouped && valid.test(raw);
+    const formatted = regroup ? raw.replace(/^[۰-۹]+/, whole =>
+      whole.replace(/(.)(?=(?:[۰-۹]{3})+$)/g, "$1٬")) : localized;
     if (formatted === input.value) return;
-    const offset = input.value.slice(0, input.selectionStart).replace(separators, "").length;
-    input.value = formatted;
-    if (input === document.activeElement) {
-      let cursor = 0;
-      let digits = 0;
-      while (digits < offset && cursor < formatted.length) {
-        if (formatted[cursor++] !== "٬") digits++;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const cursor = offset => {
+      if (!regroup) return offset;
+      const length = input.value.slice(0, offset).replace(separators, "").length;
+      let position = 0;
+      let copied = 0;
+      while (copied < length && position < formatted.length) {
+        if (formatted[position++] !== "٬") copied++;
       }
-      input.setSelectionRange(cursor, cursor);
-    }
+      return position;
+    };
+    const selection = start === null ? null : [cursor(start), cursor(end)];
+    input.value = formatted;
+    if (selection && input === document.activeElement) input.setSelectionRange(...selection);
   }
 
   function initialize(root) {
-    root.querySelectorAll(selector).forEach(group);
+    root.querySelectorAll(selector).forEach(format);
   }
 
   initialize(document);
-  document.addEventListener("input", event => {
-    if (event.target.matches(selector) && !event.isComposing) group(event.target);
-  }, true);
-  document.addEventListener("compositionend", event => {
-    if (event.target.matches(selector)) group(event.target);
-  });
-  document.addEventListener("focusin", event => {
-    if (event.target.matches(selector)) group(event.target);
-  });
+  const update = event => {
+    if (event.target.matches?.(selector) && !event.isComposing) format(event.target);
+  };
+  document.addEventListener("input", update, true);
+  document.addEventListener("compositionend", update);
+  document.addEventListener("focusin", update);
   document.addEventListener("htmx:afterSwap", event => initialize(event.detail.target));
 })();

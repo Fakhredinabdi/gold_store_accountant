@@ -1,6 +1,6 @@
 from django.urls import path
 
-from accounting import counter_report_views, vault_views
+from accounting import counter_report_views, debt_views, vault_views
 
 from . import exports, views
 
@@ -58,6 +58,7 @@ urlpatterns = [
     path("checkout/piece/", views.checkout_piece, name="checkout-piece"),
     path("checkout/buyer/", views.buyer_lookup, name="buyer-lookup"),
     path("customers/", views.customers, name="customers"),
+    path("customers/<uuid:public_id>/settle/", debt_views.settle_customer, name="customer-settle"),
     path("customers/<uuid:public_id>/", views.customer_detail, name="customer"),
     path("sales/", views.sales, name="sales"),
     path("sales/<int:pk>/", views.receipt_detail, name="receipt"),

@@ -36,6 +36,9 @@ class Document(models.Model):
     adjustment = models.DecimalField(max_digits=24, decimal_places=0)
     subtotal = models.DecimalField(max_digits=48, decimal_places=8)
     amount = models.DecimalField(max_digits=24, decimal_places=0)
+    debt_amount = models.DecimalField(max_digits=24, decimal_places=0, default=0, db_default=0)
+    debt_grams = models.DecimalField(max_digits=36, decimal_places=12, default=0, db_default=0)
+    debt_origin = models.ForeignKey("self", on_delete=models.PROTECT, null=True, editable=False, related_name="+")
     initial_profit = models.DecimalField(max_digits=48, decimal_places=8)
     initial_panel = models.CharField(max_length=7, choices=PanelStatus)
     receipt = models.OneToOneField("shop.Receipt", null=True, on_delete=models.PROTECT, related_name="counter_document")
@@ -47,12 +50,25 @@ class Document(models.Model):
                 condition=Q(gram_rate__gt=0, amount__gte=0, adjustment__gte=0),
                 name="counter_document_valid_amounts",
             ),
+            models.CheckConstraint(
+                condition=Q(debt_amount=0, debt_grams=0, debt_origin__isnull=True)
+                | Q(direction="sale", debt_amount__gt=0, debt_amount__lte=models.F("amount"), debt_grams__gt=0),
+                name="counter_document_valid_debt",
+            ),
         ]
 
     @property
     def code(self):
         origin = self.revision.root_id if hasattr(self, "revision") else self.pk
         return f"K-{origin:06d}"
+
+    @property
+    def received_amount(self):
+        return self.amount - self.debt_amount
+
+    @property
+    def debt_lot_id(self):
+        return self.debt_origin_id or self.pk
 
     @classmethod
     def active(cls):
@@ -129,7 +145,7 @@ class PanelEvent(models.Model):
 
     @property
     def weight(self):
-        return self.document.amount / self.rate if self.rate else None
+        return self.document.received_amount / self.rate if self.rate else None
 
 
 class DocumentReversal(models.Model):

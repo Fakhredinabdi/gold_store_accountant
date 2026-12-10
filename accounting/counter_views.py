@@ -83,6 +83,8 @@ def review_signature(data, priced, revision=None):
                      priced.customer.national_id, priced.customer.birthday],
         "lines": [(line.piece.pk if line.piece else None, line.snapshot()) for line in priced.lines],
     }
+    if priced.debt_amount:
+        facts["debt_amount"] = priced.debt_amount
     if revision:
         facts["revision"] = [revision.previous.pk, revision.panel.pk, revision.status, revision.rate,
                              data["reason"], sorted((index, line.pk) for index, line in revision.kept.items()),
@@ -262,6 +264,8 @@ def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sal
                 lines.append(fields)
     elif initial_piece:
         lines = [{"code": initial_piece.code, "kind": initial_piece.kind}]
+    if previous and direction == SALE:
+        initial["debt_amount"] = previous.debt_amount
     form = forms.DocumentForm(raw, direction=direction, correction=bool(previous), initial=initial)
     factory = forms.BUY_LINES
     if direction == SALE:
@@ -411,7 +415,12 @@ def entry_form(request, direction, previous=None):
             else:
                 preview = {"amount": str(price.amount), "profit": format(price.profit, "f")}
                 if direction == SALE:
-                    preview["sold_grams"] = format(price.sold_grams, "f")
+                    preview.update(
+                        sold_grams=format(price.sold_grams, "f"),
+                        profit_grams=format(price.grams, "f"),
+                        debt_grams=format(price.debt_grams, "f"),
+                        received_amount=str(price.received_amount),
+                    )
                 return JsonResponse(preview)
         return JsonResponse({"amount": None})
     dependency = None

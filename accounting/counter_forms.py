@@ -46,6 +46,7 @@ class DocumentForm(ClubCustomerForm):
     gram_rate = toman("نرخ هر گرم طلا (تومان)", min_value=1)
     mesghal_rate = toman("نرخ مظنه (تومان)", min_value=1, max_digits=13, required=False)
     adjustment = toman("", required=False, max_digits=24, initial=0)
+    debt_amount = toman("مبلغ بدهکارشدهٔ مشتری (تومان)", required=False, max_digits=24)
     panel = forms.ChoiceField(label="وضعیت پنل آب‌شده", widget=forms.RadioSelect, initial=PanelStatus.DONE)
     reason = forms.CharField(label="دلیل اصلاح", max_length=300, widget=forms.Textarea(attrs={"rows": 2}))
     panel_rate = toman("نرخ واقعی اجرای پنل (تومان برای هر گرم)", required=False, min_value=1)
@@ -61,10 +62,11 @@ class DocumentForm(ClubCustomerForm):
         if direction == SALE:
             self.fields["gram_rate"].required = False
             self.rate_factor = str(MESGHAL_FACTOR)
+            self.fields["debt_amount"].help_text = "اگر کل مبلغ دریافت شد، این کادر را خالی بگذارید."
             for name in ("gram_rate", "mesghal_rate"):
                 self.fields[name].widget.attrs["inputmode"] = "numeric"
         else:
-            del self.fields["mesghal_rate"]
+            del self.fields["mesghal_rate"], self.fields["debt_amount"]
         self.fields["adjustment"].label = ("تخفیف کل فروش (تومان)" if direction == SALE
                                            else "مبلغ اضافه‌تر خرید (تومان)")
         if not correction:

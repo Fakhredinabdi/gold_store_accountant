@@ -3,6 +3,15 @@
 {% block section %}باشگاه مشتریان{% endblock %}
 {% block content %}
 <div class="heading hero-heading"><div><a class="back" href="{% url 'customers' %}">باشگاه مشتریان</a><h1>{{ customer.full_name }}</h1></div></div>
+<section class="panel simple-panel customer-balance" aria-labelledby="customer-debt-title">
+  <div class="counter-link-row"><h2 id="customer-debt-title">ماندهٔ بدهی مشتری</h2>
+    {% if balance.toman and checkout_write %}<a class="button primary" href="{% url 'customer-settle' customer.public_id %}">تسویه بدهی</a>{% endif %}
+  </div>
+  <dl class="facts">
+    <div><dt>ماندهٔ تومانی</dt><dd><bdi>{{ balance.toman|toman }}</bdi> تومان</dd></div>
+    <div><dt>ماندهٔ طلا</dt><dd><bdi>{{ balance.grams|debt_weight }}</bdi> گرم</dd></div>
+  </dl>
+</section>
 <div class="detail-layout customer-layout">
   <section class="panel simple-panel stack">
     <h2>مشخصات مشتری</h2>
@@ -12,17 +21,46 @@
     <dl class="facts"><div><dt>موبایل</dt><dd><bdi>{{ customer.mobile|fa }}</bdi></dd></div><div><dt>کد ملی</dt><dd><bdi>{{ customer.national_id|default_if_none:"—"|fa }}</bdi></dd></div><div><dt>ماه و روز تولد</dt><dd><bdi>{{ customer.birthday|birthday }}</bdi></dd></div></dl>
     {% endif %}
   </section>
-  <section class="panel simple-panel stack"><h2>خریدها و فروش‌ها</h2>
+  <section class="panel simple-panel stack"><h2>معاملات مشتری</h2>
     <dl class="facts"><div><dt>جمع دریافتی از مشتری</dt><dd>{{ totals.sales|toman }} تومان</dd></div><div><dt>جمع پرداختی به مشتری</dt><dd>{{ totals.purchases|toman }} تومان</dd></div></dl>
+    <form class="actions customer-history-filter" method="get">
+      <label for="customer-history">نوع سابقه</label>
+      <select id="customer-history" name="history">
+        <option value="">همهٔ معاملات</option>
+        <option value="sale"{% if history_filter == "sale" %} selected{% endif %}>فروش‌ها</option>
+        <option value="buy"{% if history_filter == "buy" %} selected{% endif %}>خریدها</option>
+        <option value="debt"{% if history_filter == "debt" %} selected{% endif %}>فروش‌های بدهکار</option>
+        <option value="open"{% if history_filter == "open" %} selected{% endif %}>فروش‌های دارای مانده</option>
+        <option value="settlements"{% if history_filter == "settlements" %} selected{% endif %}>تسویه‌های بدهی</option>
+      </select>
+      <button class="button secondary" type="submit">اعمال فیلتر</button>
+    </form>
+    {% if history_filter == "settlements" %}
+      {% for payment in page %}{% include 'shop/debt_payment.html' %}{% empty %}<p class="muted">تسویه‌ای ثبت نشده است.</p>{% endfor %}
+    {% else %}
     {% for document in page %}
-    <div class="counter-link-row">
-      {% if counter_read %}<a class="text-link" href="{% url 'accounting:document' document.pk %}"><bdi class="code">{{ document.code }}</bdi></a>
-      {% else %}<a class="text-link" href="{% url 'accounting:document-receipt' document.pk %}"><bdi class="code">{{ document.code }}</bdi></a>{% endif %}
-      <span>{{ document.get_direction_display }}</span><span>{{ document.traded_at|jalali }}</span>
-      {% if document.reversal %}<span class="badge gold">معکوس شده</span>{% endif %}
-      <strong>{{ document.amount|toman }} تومان</strong>
-    </div>
-    {% empty %}<p class="muted">سند جدیدی ثبت نشده است.</p>{% endfor %}{% include 'shop/pagination.html' %}
+    <article class="customer-activity">
+      <div class="counter-link-row">
+        {% if counter_read %}<a class="text-link" href="{% url 'accounting:document' document.pk %}"><bdi class="code">{{ document.code }}</bdi></a>
+        {% else %}<a class="text-link" href="{% url 'accounting:document-receipt' document.pk %}"><bdi class="code">{{ document.code }}</bdi></a>{% endif %}
+        <span>{{ document.get_direction_display }}</span><span>{{ document.traded_at|jalali }}</span>
+        <strong>{{ document.amount|toman }} تومان</strong>
+      </div>
+      {% if document.debt_amount %}
+      <dl class="facts">
+        <div><dt>دریافتی در زمان فروش</dt><dd>{{ document.received_amount|toman }} تومان</dd></div>
+        <div><dt>بدهی ثبت‌شده</dt><dd>{{ document.debt_amount|toman }} تومان · {{ document.debt_grams|debt_weight }} گرم</dd></div>
+        <div><dt>ماندهٔ این فروش</dt><dd>{% if document.remaining_toman %}{{ document.remaining_toman|toman }} تومان · {{ document.remaining_grams|debt_weight }} گرم{% else %}تسویه‌شده{% endif %}</dd></div>
+      </dl>
+      {% endif %}
+    </article>
+    {% empty %}<p class="muted">معامله‌ای در این فیلتر پیدا نشد.</p>{% endfor %}
+    {% endif %}
+    {% include 'shop/pagination.html' %}
+    {% if recent_payments %}
+      <div class="counter-link-row"><h3>تسویه‌های اخیر</h3><a class="text-link" href="?history=settlements">همهٔ تسویه‌ها</a></div>
+      {% for payment in recent_payments %}{% include 'shop/debt_payment.html' %}{% endfor %}
+    {% endif %}
     {% if historical %}<h3>رسیدهای تاریخی</h3>{% for receipt in historical %}
     <div class="counter-link-row"><a class="text-link" href="{% url 'receipt' receipt.pk %}">رسید {{ receipt.pk|fa }}</a><span>{{ receipt.purchased_at|jalali }} · {{ receipt.purchased_at|minute }}</span><strong>{{ receipt.final_amount|toman }} تومان</strong>{% if receipt.reversed_at %}<span class="badge gold">برگشت خورده</span>{% endif %}</div>
     {% endfor %}{% endif %}

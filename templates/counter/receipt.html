@@ -15,6 +15,12 @@
   </dl>
   {% for line in lines %}<div class="counter-link-row"><span>{{ line.piece_name }} <bdi class="code">{{ line.code }}</bdi></span><span>{{ line.entered_weight|weight }} گرم</span><strong>{{ line.amount|counter_toman }} تومان</strong></div>{% endfor %}
   {% if document.adjustment %}<p>{% if sale %}تخفیف{% else %}اضافه‌پرداخت{% endif %} · {{ document.adjustment|toman }} تومان</p>{% endif %}
+  {% if document.debt_amount %}
+  <strong>مبلغ فروش · {{ document.amount|toman }} تومان</strong>
+  <div>دریافتی در زمان فروش · {{ document.received_amount|toman }} تومان</div>
+  <div>بدهی ثبت‌شده · {{ document.debt_amount|toman }} تومان · {{ document.debt_grams|debt_weight }} گرم</div>
+  {% else %}
   <strong>مبلغ {% if sale %}دریافت{% else %}پرداخت{% endif %} · {{ document.amount|toman }} تومان</strong>
+  {% endif %}
 </article>
 {% endblock %}
