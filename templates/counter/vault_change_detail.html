@@ -1,0 +1,45 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}{{ change.get_action_display }} | صندوق کمند{% endblock %}
+{% block content %}
+<header class="vault-heading">
+  <div><a class="back" href="{% url 'vault-history' %}?account={{ account.public_id }}">تاریخچهٔ تغییرات حساب</a><h1>{{ change.get_action_display }}</h1></div>
+  <a class="button secondary" href="{% url 'vault-account' account.public_id %}">{{ account.customer.full_name }}</a>
+</header>
+<section class="panel simple-panel stack">
+  <dl class="facts counter-metrics">
+    <div><dt>مدیر ثبت‌کننده</dt><dd>{{ change.actor_name }}</dd></div>
+    <div><dt>زمان ثبت</dt><dd>{{ change.created_at|jalali }} · {{ change.created_at|minute }}</dd></div>
+    <div><dt>دلیل</dt><dd>{{ change.reason }}</dd></div>
+    {% if change.archived != None %}<div><dt>وضعیت پس از تغییر</dt><dd>{% if change.archived %}حذف‌شده{% else %}فعال{% endif %}</dd></div>{% endif %}
+    {% if change.reverts_id %}<div><dt>تغییر بازیابی‌شده</dt><dd><a href="{% url 'vault-change-detail' change.reverts_id %}">مشاهدهٔ تغییر پیشین</a></dd></div>{% endif %}
+  </dl>
+</section>
+{% if change.source_event_id %}
+  <div class="vault-settings-grid">
+    {% include 'counter/vault_change_summary.html' with event=change.before_event title="پیش از تغییر" %}
+    {% include 'counter/vault_change_summary.html' with event=change.after_event title="پس از تغییر" %}
+  </div>
+{% endif %}
+{% if affected.object_list %}
+<section class="panel simple-panel stack">
+  <h2>رسیدهای تغییرکرده</h2>
+  {% for pair in affected %}
+    <div class="counter-link-row">
+      <a class="text-link" href="{% url 'vault-receipt-code' account.public_id pair.previous.code %}"><bdi>{{ pair.previous.code }}</bdi></a>
+      {% if pair.successor %}<a class="text-link" href="{% url 'vault-receipt-code' account.public_id pair.successor.code %}"><bdi>{{ pair.successor.code }}</bdi></a>
+      {% else %}<span>حذف‌شده</span>{% endif %}
+    </div>
+  {% endfor %}
+  {% include 'shop/pagination.html' with page=affected %}
+</section>
+{% endif %}
+{% if can_restore or form.errors %}
+<form method="post" class="panel simple-panel stack vault-entry">
+  {% csrf_token %}
+  <h2>بازیابی تغییر</h2>
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% include 'counter/field.html' with field=form.reason %}
+  {% if can_restore %}<div><button class="button primary" type="submit">تأیید بازیابی</button></div>{% endif %}
+</form>
+{% endif %}
+{% endblock %}

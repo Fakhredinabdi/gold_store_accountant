@@ -5,6 +5,8 @@ from datetime import datetime
 from decimal import Decimal
 
 from django import forms
+from django.contrib.auth import get_user_model
+from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
 from PIL import Image
@@ -359,3 +361,11 @@ class CheckoutForm(CustomerForm):
                 cleaned["purchase_date"], cleaned["purchase_time"], tzinfo=TEHRAN,
             )
         return cleaned
+
+
+class StaffCreateForm(UserCreationForm):
+    role = forms.ChoiceField(label="نقش", choices=[("viewer", "کاربر عادی"), ("manager", "مدیر")])
+
+    class Meta(UserCreationForm.Meta):
+        model = get_user_model()
+        fields = ("username", "first_name", "last_name")

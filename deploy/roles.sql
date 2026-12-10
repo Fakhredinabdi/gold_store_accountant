@@ -35,7 +35,7 @@ FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
     'shop_movement', 'shop_receipt', 'shop_saleline', 'shop_receiptreturn', 'shop_intakebatch', 'shop_removalbatch',
     'accounting_document', 'accounting_documentline', 'accounting_panelevent', 'accounting_documentreversal',
     'accounting_documentrevision', 'accounting_vaultaccount', 'accounting_vaultallocation',
-    'accounting_externalfund', 'accounting_vaultevent', 'accounting_vaultrule',
+    'accounting_externalfund', 'accounting_vaultchange', 'accounting_vaultreplacement', 'accounting_vaultevent', 'accounting_vaultrule',
     'accounting_activation', 'accounting_appexecution', 'accounting_audit', 'accounting_correction',
     'accounting_customer', 'accounting_customerentry', 'accounting_evidence', 'accounting_gold', 'accounting_rate',
     'accounting_reopening', 'accounting_result', 'accounting_trade', 'accounting_upload'

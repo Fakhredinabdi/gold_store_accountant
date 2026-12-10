@@ -2,7 +2,20 @@
 {% block title %}رسید {{ event.code }} | صندوق کمند{% endblock %}
 {% block content %}
 <header class="vault-heading"><div><a class="back" href="{% url 'vault-account' account.public_id %}">بازگشت به حساب</a><h1>رسید {{ event.get_kind_display }} <bdi class="code">{{ event.code }}</bdi></h1>
-<p>{{ account.customer.full_name }} · {{ event.effective_at|jalali }} · {{ event.effective_at|minute }}</p></div><button type="button" class="button secondary" data-print>چاپ رسید</button></header>
+<p>{{ account.customer.full_name }} · {{ event.effective_at|jalali }} · {{ event.effective_at|minute }}</p></div>{% if not archived and not replacement %}<button type="button" class="button secondary" data-print>چاپ رسید</button>{% endif %}</header>
+{% if replacement %}
+  <p class="notice warning">این رسید از گردش فعال صندوق خارج شده است.
+    <a href="{% url 'vault-change-detail' replacement.change_id %}">مشاهدهٔ تغییر</a>
+    {% if replacement.successor %}<a href="{% url 'vault-receipt-code' account.public_id replacement.successor.code %}">رسید جایگزین</a>{% endif %}
+  </p>
+{% elif archived %}
+  <p class="notice warning">حساب این رسید حذف شده است.</p>
+{% else %}
+  <div class="actions">
+    <a class="button secondary" href="{% url 'vault-change-event' account.public_id event.code 'edit' %}">ویرایش تراکنش</a>
+    <a class="button secondary vault-danger" href="{% url 'vault-change-event' account.public_id event.code 'remove' %}">حذف تراکنش</a>
+  </div>
+{% endif %}
 <section class="panel simple-panel stack">
   <dl class="facts vault-review-facts">
     <div><dt>وزن {{ event.get_kind_display }}</dt><dd>{{ event.grams|vault_weight }} گرم</dd></div>

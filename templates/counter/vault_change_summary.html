@@ -1,0 +1,13 @@
+{% load shop_ui %}
+<section class="panel simple-panel stack">
+  <h2>{{ title }}</h2>
+  {% if event %}
+    <a class="text-link" href="{% url 'vault-receipt-code' account.public_id event.code %}">رسید <bdi>{{ event.code }}</bdi></a>
+    <dl class="facts counter-metrics">
+      <div><dt>وزن</dt><dd>{{ event.grams|vault_weight }} گرم</dd></div>
+      <div><dt>مبلغ خالص</dt><dd>{% if event.direct_gold %}—{% else %}{{ event.net|toman }} تومان{% endif %}</dd></div>
+      <div><dt>صندوق خارجی</dt><dd>{{ event.external_fund|default:"تخصیص‌نیافته" }}</dd></div>
+      <div><dt>زمان عملیات</dt><dd>{{ event.effective_at|jalali }} · {{ event.effective_at|minute }}</dd></div>
+    </dl>
+  {% else %}<p>تراکنش فعال وجود ندارد.</p>{% endif %}
+</section>

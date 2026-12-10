@@ -18,9 +18,10 @@ from shop.forms import ClubCustomerForm, JalaliDateField, PersianDecimal, Persia
 from shop.models import Customer
 from shop.presentation import TEHRAN, digits, jalali_birthday, jalali_date, mobile_key
 
+from . import vault_corrections as corrections
 from . import vault_services as vault
 from .counter_forms import toman
-from .vault_models import ExternalFund, VaultAccount, VaultEvent, VaultRule
+from .vault_models import ExternalFund, VaultAccount, VaultChange, VaultEvent, VaultReplacement, VaultRule
 
 
 class EnrollmentForm(ClubCustomerForm):
@@ -88,13 +89,16 @@ def accounts(request):
     requested_view = request.GET.get("view")
     if requested_view in ("cards", "rows") and requested_view != account_view:
         request.session["vault_accounts_view"] = account_view = requested_view
-    latest = VaultEvent.objects.filter(account_id=OuterRef("pk"))
+    active_accounts = VaultAccount.objects.active()
+    events = VaultEvent.objects.current()
+    latest = events.filter(account_id=OuterRef("pk"))
+    included = Q(events__in=events.filter(account__in=active_accounts))
     deposits = Q(events__kind=VaultEvent.Kind.DEPOSIT)
     funds = ExternalFund.objects.annotate(
-        deposited=Sum("events__grams", filter=deposits, default=0),
-        withdrawn=Sum("events__grams", filter=~deposits, default=0),
+        deposited=Sum("events__grams", filter=included & deposits, default=0),
+        withdrawn=Sum("events__grams", filter=included & ~deposits, default=0),
     ).annotate(held=F("deposited") - F("withdrawn")).order_by("name")
-    rows = VaultAccount.objects.annotate(
+    rows = active_accounts.annotate(
         current_balance=Subquery(latest.values("balance")[:1]),
         last_operation=Subquery(latest.values("effective_at")[:1]),
     ).select_related("customer").order_by("customer__full_name", "pk")
@@ -188,11 +192,11 @@ def account(request, public_id):
     vault.require_manager(request.user)
     record = get_object_or_404(VaultAccount.objects.select_related("customer"), public_id=public_id)
     day = timezone.localdate(timezone=TEHRAN)
-    events = record.events.select_related("external_fund")
+    events = record.events.current().select_related("external_fund")
     start = day - timedelta(days=29)
     opening = events.filter(effective_at__date__lt=start).values_list("balance", flat=True).first() or Decimal(0)
     closes = {}
-    for entry in events.filter(effective_at__date__gte=start).order_by("effective_at", "pk"):
+    for entry in events.filter(effective_at__date__gte=start).reverse():
         closes[timezone.localdate(entry.effective_at, TEHRAN)] = entry.balance
     trend = []
     for date in day_series(start, day):
@@ -200,6 +204,7 @@ def account(request, public_id):
         trend.append((date, opening))
     return render(request, "counter/vault_account.html", {
         "account": record, "balances": vault.balances(record, day), "trend": trend,
+        "archived": not VaultAccount.objects.active().filter(pk=record.pk).exists(),
         "points": chart_points([weight for _, weight in trend], step=True),
         "page": Paginator(events, 25).get_page(request.GET.get("page")),
     })
@@ -211,7 +216,7 @@ def operation(request, public_id, kind):
     vault.require_manager(request.user)
     if kind not in VaultEvent.Kind.values:
         raise Http404
-    record = get_object_or_404(VaultAccount.objects.select_related("customer"), public_id=public_id)
+    record = get_object_or_404(VaultAccount.objects.active().select_related("customer"), public_id=public_id)
     now = timezone.localtime(timezone.now(), TEHRAN)
     direct = kind == "deposit" and request.GET.get("mode") == "gold"
     form = OperationForm(request.POST if request.method == "POST" else None, kind=kind, direct=direct,
@@ -248,4 +253,122 @@ def receipt(request, public_id, code=None, pk=None):
     if not code.startswith("V-"):
         raise Http404
     event = get_object_or_404(events, receipt_number=code[2:])
-    return render(request, "counter/vault_receipt.html", {"event": event, "account": event.account})
+    replacement = VaultReplacement.objects.filter(previous=event).select_related("change", "successor").first()
+    archived = not VaultAccount.objects.active().filter(pk=event.account_id).exists()
+    return render(request, "counter/vault_receipt.html", {
+        "event": event, "account": event.account, "replacement": replacement, "archived": archived,
+    })
+
+
+class ChangeForm(forms.Form):
+    reason = forms.CharField(label="دلیل تغییر", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))
+
+
+class EditOperationForm(OperationForm):
+    reason = forms.CharField(label="دلیل تغییر", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))
+
+    def __init__(self, *args, event, **kwargs):
+        when = timezone.localtime(event.effective_at, TEHRAN)
+        initial = {
+            "effective_date": jalali_date(when), "effective_time": when.strftime("%H:%M"),
+            "external_fund": event.external_fund_id, "grams": event.grams, "rate": event.rate,
+            "amount": event.gross, "penalty": event.penalty if event.penalty_reason else None,
+            "penalty_reason": event.penalty_reason,
+        }
+        super().__init__(*args, kind=event.kind, direct=event.direct_gold, initial=initial, **kwargs)
+        del self.fields["request_key"], self.fields["token"]
+        self.fields["external_fund"].required = event.external_fund_id is not None
+        self.fields["effective_time"].required = True
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def change_event(request, public_id, code, action):
+    vault.require_manager(request.user)
+    if action not in (VaultChange.Action.EDIT, VaultChange.Action.REMOVE):
+        raise Http404
+    record = get_object_or_404(VaultAccount.objects.active().select_related("customer"), public_id=public_id)
+    event = get_object_or_404(record.events.current().select_related("rule"), receipt_number=code.removeprefix("V-"))
+    data = request.POST if request.method == "POST" else None
+    editing = action == VaultChange.Action.EDIT
+    form = EditOperationForm(data, event=event) if editing else ChangeForm(data)
+    if request.method == "POST" and form.is_valid():
+        values = form.cleaned_data.copy()
+        try:
+            change = corrections.correct_event(record, request.user, event, values.pop("reason"), values if editing else None)
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "تغییر ثبت شد.")
+            return redirect("vault-change-detail", pk=change.pk)
+    return render(request, "counter/vault_change_form.html", {
+        "account": record, "event": event, "title": VaultChange.Action(action).label, "form": form,
+        "destructive": not editing,
+    })
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def archive_account(request, public_id):
+    vault.require_manager(request.user)
+    record = get_object_or_404(VaultAccount.objects.active().select_related("customer"), public_id=public_id)
+    form = ChangeForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            change = corrections.archive_account(record, request.user, form.cleaned_data["reason"])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "حساب از فهرست فعال خارج شد.")
+            return redirect("vault-change-detail", pk=change.pk)
+    return render(request, "counter/vault_change_form.html", {
+        "account": record, "title": "حذف حساب صندوق", "form": form, "destructive": True, "archive": True,
+        "balance": record.events.current().values_list("balance", flat=True).first(),
+    })
+
+
+@never_cache
+@require_GET
+def history(request):
+    vault.require_manager(request.user)
+    changes = VaultChange.objects.select_related("account__customer", "before_event", "after_event")
+    if account_id := request.GET.get("account"):
+        try:
+            changes = changes.filter(account__public_id=uuid.UUID(account_id))
+        except ValueError:
+            raise Http404
+    if term := request.GET.get("q", "").strip()[:150]:
+        receipt_number = digits(term.upper().removeprefix("V-"))
+        changes = changes.filter(Q(account__customer__full_name__icontains=term) | Q(actor_name__icontains=term)
+                                 | Q(before_event__receipt_number=receipt_number)
+                                 | Q(after_event__receipt_number=receipt_number))
+    return render(request, "counter/vault_history.html", {
+        "page": Paginator(changes, 25).get_page(request.GET.get("page")),
+    })
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def change_detail(request, pk):
+    vault.require_manager(request.user)
+    change = get_object_or_404(VaultChange.objects.select_related(
+        "account__customer", "before_event__external_fund", "after_event__external_fund",
+    ), pk=pk)
+    recent = corrections.latest_change(change.account, change.source_event_id)
+    can_restore = recent.pk == change.pk and (
+        change.archived is not None or VaultAccount.objects.active().filter(pk=change.account_id).exists()
+    )
+    form = ChangeForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            restored = corrections.restore(change, request.user, form.cleaned_data["reason"])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "بازیابی ثبت شد.")
+            return redirect("vault-change-detail", pk=restored.pk)
+    return render(request, "counter/vault_change_detail.html", {
+        "change": change, "account": change.account, "can_restore": can_restore, "form": form,
+        "affected": Paginator(change.replacements.select_related("previous", "successor").order_by("pk"), 25)
+        .get_page(request.GET.get("page")),
+    })

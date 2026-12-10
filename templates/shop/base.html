@@ -47,7 +47,7 @@
           <input aria-label="جست‌وجوی کد" name="q" placeholder="جست‌وجوی کد" autocomplete="off" dir="auto">
         </form>
         {% endblock %}
-        {% if is_manager %}<a href="{% url 'inventory-history' %}">تاریخچهٔ تغییرات</a><a href="{% url 'category-create' %}">ساخت دسته</a>{% endif %}
+        {% if is_manager %}<a href="{% url 'users-manage' %}">مدیریت کاربران</a><a href="{% url 'inventory-history' %}">تاریخچهٔ تغییرات</a><a href="{% url 'category-create' %}">ساخت دسته</a>{% endif %}
         {% if checkout_write %}<a href="{% url 'checkout' %}">ثبت فروش</a>{% endif %}
         {% if customer_read %}<a href="{% url 'customers' %}">باشگاه مشتریان</a>{% endif %}
         {% if ledger_owner %}<a href="{% url 'accounting:settings' %}">تنظیمات حسابداری</a>{% endif %}

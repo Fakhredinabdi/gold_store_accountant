@@ -13,7 +13,7 @@ from django.contrib.auth.models import Group
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core import signing
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count, F, Q, Sum
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
@@ -28,7 +28,7 @@ from accounting.access import allowed, audit, is_owner, owner_id, require
 from . import services
 from .forms import (
     AliasForm, CategoryForm, CheckoutForm, ClubCustomerForm, LocationForm, MoveForm,
-    PieceIntakeForm, ReverseForm,
+    PieceIntakeForm, ReverseForm, StaffCreateForm,
 )
 from .inventory_audit import audited
 from .models import (
@@ -723,6 +723,31 @@ def inventory_history(request):
     return render(request, "shop/history.html", {
         "page": page, "params": request.GET,
     })
+
+
+@manager_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def users_manage(request):
+    form = StaffCreateForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            with transaction.atomic():
+                created = form.save()
+                role = form.cleaned_data["role"]
+                if role == "manager":
+                    created.groups.add(Group.objects.get(name="managers"))
+                audit("shop_user_created", request.user, user_id=created.pk, username=created.username, role=role)
+        except IntegrityError:
+            form.add_error("username", "نام کاربری قبلاً ثبت شده است.")
+        else:
+            messages.success(request, "کاربر جدید ثبت شد.")
+            return redirect("users-manage")
+    users = get_user_model().objects.prefetch_related("groups").order_by("username")
+    page = page_for(request, users)
+    for account in page:
+        account.is_shop_manager = account.is_superuser or any(group.name == "managers" for group in account.groups.all())
+    return render(request, "shop/users_manage.html", {"form": form, "page": page})
 
 
 @manager_required

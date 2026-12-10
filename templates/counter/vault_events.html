@@ -1,13 +1,17 @@
 {% load shop_ui %}
 <div class="table-wrap">
 <table class="responsive-table">
-<thead><tr><th>رسید</th><th>تاریخ و ساعت تهران</th><th>عملیات</th><th>وزن</th><th>مبلغ خالص</th><th>ماندهٔ حساب</th></tr></thead>
+<thead><tr><th>رسید</th><th>تاریخ و ساعت تهران</th><th>عملیات</th><th>وزن</th><th>مبلغ خالص</th><th>ماندهٔ حساب</th>{% if can_change %}<th>مدیریت رسید</th>{% endif %}</tr></thead>
 <tbody>
 {% for event in events %}
 <tr><td data-label="رسید"><a class="text-link" href="{% url 'vault-receipt-code' event.account.public_id event.code %}"><bdi class="code">{{ event.code }}</bdi></a></td>
 <td data-label="تاریخ و ساعت">{{ event.effective_at|jalali }} · {{ event.effective_at|minute }} · {% if event.days_ago %}{{ event.days_ago|fa }} روز قبل{% else %}امروز{% endif %}</td>
 <td data-label="عملیات">{{ event.get_kind_display }}{% if event.direct_gold %} مستقیم طلا{% endif %} · {{ event.external_fund|default:"تخصیص‌نیافته" }}{% if report %} · {{ event.account.customer.full_name }}{% endif %}</td>
-<td data-label="وزن">{{ event.grams|vault_weight }} گرم</td><td data-label="مبلغ خالص">{% if event.direct_gold %}—{% else %}{{ event.net|toman }} تومان{% endif %}</td><td data-label="ماندهٔ حساب">{{ event.balance|vault_weight }} گرم</td></tr>
-{% empty %}<tr><td colspan="6">رویدادی ثبت نشده است.</td></tr>{% endfor %}
+<td data-label="وزن">{{ event.grams|vault_weight }} گرم</td><td data-label="مبلغ خالص">{% if event.direct_gold %}—{% else %}{{ event.net|toman }} تومان{% endif %}</td><td data-label="ماندهٔ حساب">{{ event.balance|vault_weight }} گرم</td>
+{% if can_change %}<td data-label="مدیریت رسید"><div class="actions">
+  <a class="text-link" href="{% url 'vault-change-event' event.account.public_id event.code 'edit' %}">ویرایش</a>
+  <a class="text-link vault-danger" href="{% url 'vault-change-event' event.account.public_id event.code 'remove' %}">حذف</a>
+</div></td>{% endif %}</tr>
+{% empty %}<tr><td colspan="{% if can_change %}7{% else %}6{% endif %}">رویدادی ثبت نشده است.</td></tr>{% endfor %}
 </tbody></table>
 </div>

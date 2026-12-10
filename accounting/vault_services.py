@@ -10,7 +10,7 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 
 from shop.models import Customer
@@ -62,7 +62,14 @@ def enroll(actor, *, mobile, full_name, national_id, birthday=None):
     else:
         customer = Customer.objects.create(mobile=mobile, mobile_key=mobile, full_name=full_name,
                                            national_id=national_id, birthday=birthday)
-    return VaultAccount.objects.get_or_create(customer=customer, defaults={"actor": actor})[0]
+    account, _ = VaultAccount.objects.get_or_create(customer=customer, defaults={"actor": actor})
+    require_active_account(account)
+    return account
+
+
+def require_active_account(account):
+    if not VaultAccount.objects.active().filter(pk=account.pk).exists():
+        raise ValidationError("این حساب حذف شده است. برای فعال‌سازی، آن را از تاریخچه بازیابی کنید.")
 
 
 @transaction.atomic
@@ -86,8 +93,11 @@ def maturity_date(day, rule):
 
 
 def available_lots(account):
-    deposits = account.events.filter(kind=VaultEvent.Kind.DEPOSIT).select_related("rule").order_by("effective_at", "pk")
-    deposits = deposits.annotate(used=Sum("consumptions__grams", default=ZERO))
+    deposits = account.events.current().filter(kind=VaultEvent.Kind.DEPOSIT).select_related("rule").reverse()
+    active_withdrawals = account.events.current().filter(kind=VaultEvent.Kind.WITHDRAW)
+    deposits = deposits.annotate(used=Sum(
+        "consumptions__grams", filter=Q(consumptions__withdrawal__in=active_withdrawals), default=ZERO,
+    ))
     return [(deposit, deposit.grams - deposit.used) for deposit in deposits if deposit.grams > deposit.used]
 
 
@@ -124,18 +134,24 @@ class VaultQuote:
     allocations: tuple = ()
 
 
+def effective_time(day, when):
+    now = timezone.localtime(timezone.now(), TEHRAN)
+    if day > now.date() or (day == now.date() and when and when > now.time()):
+        raise ValidationError("زمان عملیات نمی‌تواند در آینده باشد.")
+    return datetime.combine(day, when or time.min, TEHRAN)
+
+
 def quote(account, kind, data):
+    require_active_account(account)
     now = timezone.localtime(timezone.now(), TEHRAN)
     day = data["effective_date"]
     when = data["effective_time"]
-    if day > now.date() or (day == now.date() and when and when > now.time()):
-        raise ValidationError("زمان عملیات نمی‌تواند در آینده باشد.")
-    last = account.events.first()
+    last = account.events.current().first()
     if when is None:
         when = now.time().replace(second=0, microsecond=0) if day == now.date() else time.min
         if last and timezone.localdate(last.effective_at, TEHRAN) == day:
             when = max(timezone.localtime(last.effective_at, TEHRAN).time(), when)
-    effective = datetime.combine(day, when, TEHRAN)
+    effective = effective_time(day, when)
     if last and effective < last.effective_at:
         raise ValidationError("سوابق هر حساب باید به ترتیب تاریخ و ساعت ثبت شوند.")
     balance, watermark = (last.balance, last.pk) if last else (ZERO, 0)
@@ -147,22 +163,38 @@ def quote(account, kind, data):
         rule = VaultRule.objects.order_by("-pk").first()
         if not rule:
             raise ValidationError("ابتدا قانون واریز را در تنظیمات صندوق ثبت کنید.")
-        gross = ZERO if direct else data["amount"]
-        grams = data["grams"] if direct else (gross / rate).quantize(GRAM_STEP, rounding=ROUND_DOWN)
-        if not grams:
-            raise ValidationError("مبلغ برای خرید ۰٫۰۰۰۱ گرم کافی نیست.")
-        if grams + balance >= 10 ** 13:
+        values = deposit_values(data, direct, rate)
+        balance += values["grams"]
+        if balance >= 10 ** 13:
             raise ValidationError("وزن از محدودهٔ قابل ثبت بیشتر است.")
-        net = whole(grams * rate)
-        return VaultQuote(kind, effective, rate, grams, balance + grams, gross, net, watermark,
-                          rule_id=rule.pk, maturity=maturity_date(day, rule), change=gross - net,
-                          direct_gold=direct, external_fund_id=fund_id)
+        return VaultQuote(kind, effective, rate, balance=balance, watermark=watermark,
+                          rule_id=rule.pk, maturity=maturity_date(day, rule),
+                          direct_gold=direct, external_fund_id=fund_id, **values)
     grams = data["grams"]
     if grams > balance:
         raise ValidationError("وزن برداشت از ماندهٔ حساب بیشتر است.")
+    allocations, early, suggested = allocate(grams, day, available_lots(account))
+    penalty = data.get("penalty")
+    penalty = suggested if penalty is None else penalty
+    reason = data.get("penalty_reason") or ""
+    values = withdrawal_values(grams, rate, early, suggested, penalty, reason)
+    return VaultQuote(kind, effective, rate, grams, balance - grams, watermark=watermark,
+                      free=grams - early, early=early, external_fund_id=fund_id, allocations=allocations, **values)
+
+
+def deposit_values(data, direct, rate):
+    gross = ZERO if direct else data["amount"]
+    grams = data["grams"] if direct else (gross / rate).quantize(GRAM_STEP, rounding=ROUND_DOWN)
+    if not grams:
+        raise ValidationError("مبلغ برای خرید ۰٫۰۰۰۱ گرم کافی نیست.")
+    net = whole(grams * rate)
+    return dict(grams=grams, gross=gross, net=net, change=gross-net)
+
+
+def allocate(grams, day, lots):
     remaining, early, suggested = grams, ZERO, ZERO
     allocations = []
-    for deposit, available in sorted(available_lots(account), key=lambda lot: lot[0].maturity > day):
+    for deposit, available in sorted(lots, key=lambda lot: lot[0].maturity > day):
         taken = min(remaining, available)
         if not taken:
             break
@@ -173,11 +205,11 @@ def quote(account, kind, data):
             suggested += deposit.rule.penalty_rate * taken
         remaining -= taken
     if remaining:
-        raise ValidationError("ماندهٔ قابل تخصیص صندوق تغییر کرده است. دوباره بازبینی کنید.")
-    suggested = whole(suggested)
-    penalty = data.get("penalty")
-    penalty = suggested if penalty is None else penalty
-    reason = data.get("penalty_reason") or ""
+        raise ValidationError("ماندهٔ طلا برای انجام برداشت کافی نیست.")
+    return tuple(allocations), early, whole(suggested)
+
+
+def withdrawal_values(grams, rate, early, suggested, penalty, reason):
     if not early and penalty:
         raise ValidationError("برداشت از وزن آزاد جریمه ندارد.")
     if penalty != suggested and not reason:
@@ -185,10 +217,8 @@ def quote(account, kind, data):
     gross = whole(grams * rate)
     if max(gross, suggested, penalty) >= 10 ** 24:
         raise ValidationError("مبلغ از محدودهٔ قابل ثبت بیشتر است.")
-    return VaultQuote(kind, effective, rate, grams, balance - grams, gross, max(ZERO, gross - penalty), watermark,
-                      suggested_penalty=suggested, penalty=penalty, penalty_reason=reason,
-                      receivable=max(ZERO, penalty - gross), free=grams - early, early=early,
-                      external_fund_id=fund_id, allocations=tuple(allocations))
+    return dict(gross=gross, net=max(ZERO, gross - penalty), suggested_penalty=suggested,
+                penalty=penalty, penalty_reason=reason, receivable=max(ZERO, penalty - gross))
 
 
 def review_token(account, actor, request_key, data, priced):
@@ -225,6 +255,7 @@ def confirm(account, actor, kind, data, request_key: UUID, token):
     lock_vault(account.pk)
     with connection.cursor() as cursor:
         cursor.execute("SELECT pg_advisory_xact_lock(%s, hashtext(%s))", [183682, str(request_key)])
+    require_active_account(account)
     if existing := posted(account, actor, request_key, kind):
         return existing
     priced = quote(account, kind, data)
@@ -232,13 +263,17 @@ def confirm(account, actor, kind, data, request_key: UUID, token):
     fields = asdict(priced)
     for field in ("watermark", "free", "early", "allocations"):
         del fields[field]
+    return post_event(account, actor, actor_name(actor), request_key, priced.allocations, **fields)
+
+
+def post_event(account, actor, name, request_key, allocations, **fields):
     while True:
         receipt_number = new_vault_receipt_number()
         try:
             with transaction.atomic():
                 event = VaultEvent.objects.create(
                     account=account, request_key=request_key, receipt_number=receipt_number,
-                    actor=actor, actor_name=actor_name(actor), **fields,
+                    actor=actor, actor_name=name, **fields,
                 )
             break
         except IntegrityError:
@@ -246,6 +281,6 @@ def confirm(account, actor, kind, data, request_key: UUID, token):
                 raise
     VaultAllocation.objects.bulk_create(
         VaultAllocation(withdrawal=event, deposit_id=deposit, grams=grams, early=early)
-        for deposit, grams, early in priced.allocations
+        for deposit, grams, early in allocations
     )
     return event

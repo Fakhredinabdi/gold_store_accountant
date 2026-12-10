@@ -8,8 +8,9 @@ from urllib.parse import urlencode
 
 import jdatetime
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError, close_old_connections, connections, transaction
+from django.db import DatabaseError, close_old_connections, connection, connections, transaction
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -17,7 +18,8 @@ from openpyxl import load_workbook
 
 from accounting import counter_reports, counter_services, vault_services
 from accounting.documents import Document, DocumentRevision, PanelStatus
-from accounting.vault_models import ExternalFund, VaultAccount, VaultAllocation, VaultEvent, VaultRule
+from accounting.models import Audit
+from accounting.vault_models import ExternalFund, VaultAccount, VaultAllocation, VaultChange, VaultEvent, VaultRule
 from shop.models import Customer, Movement, Piece
 from shop.presentation import TEHRAN, jalali_date, local_minute
 
@@ -278,6 +280,111 @@ class VaultTests(VaultFixture, TestCase):
         self.assertContains(cards, 'class="panel vault-profile"')
         self.assertNotContains(cards, "vault-account-table")
         self.assertContains(self.client.get(url), 'class="panel vault-profile"')
+
+    def test_manager_corrects_and_recovers_vault_entries_and_account(self):
+        day = self.now - timedelta(days=95)
+        deposit = self.deposit(10, day)
+        withdrawal = self.post_vault(VaultEvent.Kind.WITHDRAW, self.withdrawal(4))
+        manager = get_user_model().objects.create_user("branch-manager")
+        manager.groups.add(Group.objects.get(name="managers"))
+        self.client.force_login(manager)
+
+        def operation(event, action):
+            return reverse("vault-change-event", args=[self.account.public_id, event.code, action])
+
+        account_url = reverse("vault-account", args=[self.account.public_id])
+        history_url = reverse("vault-history")
+        national_id = "۰۱۲۳۴۵۶۷۸۹"
+        self.assertContains(self.client.get(reverse("vault")), national_id)
+        self.assertContains(self.client.get(reverse("vault"), {"view": "cards"}), national_id)
+        self.assertContains(self.client.get(account_url), national_id)
+        data = dict(effective_date=jalali_date(day), effective_time="00:00", amount="۱۲۰٬۰۰۰٬۰۰۰", rate="۱۰٬۰۰۰٬۰۰۰",
+                    reason="اصلاح مبلغ رسید")
+        response = self.client.post(operation(deposit, "edit"), data, follow=True)
+        self.assertContains(response, "اصلاح تراکنش")
+        edited = response.context["change"]
+        self.assertEqual((edited.actor, edited.before_event, edited.after_event.grams), (manager, deposit, D(12)))
+        current_deposit = edited.after_event
+        current_withdrawal = self.account.events.current().first()
+        self.assertEqual((current_withdrawal.balance, current_withdrawal.net), (D(8), withdrawal.net))
+        self.assertEqual(current_withdrawal.allocations.get().deposit, current_deposit)
+        self.assertEqual(vault_services.balances(self.account, self.now)["total"], D(8))
+        self.assertContains(self.client.get(history_url), "اصلاح تراکنش")
+        with connection.cursor() as cursor:
+            cursor.execute("""
+                SELECT entity, before_event->>'grams', after_event->>'grams'
+                FROM logs.vault_change WHERE change_id=%s ORDER BY id
+            """, [edited.pk])
+            records = cursor.fetchall()
+        self.assertEqual(len(records), 3)
+        self.assertEqual(records[0], ("change", "10.0000", "12.0000"))
+        with self.assertRaises(DatabaseError), transaction.atomic():
+            VaultChange.objects.filter(pk=edited.pk).update(reason="پاک کردن")
+
+        refused = self.client.post(operation(current_deposit, "remove"), {"reason": "حذف اشتباه"})
+        self.assertContains(refused, "کسری موجودی")
+        self.assertEqual(self.account.events.current().count(), 2)
+        self.assertEqual(VaultChange.objects.count(), 1)
+
+        removed = self.client.post(operation(current_withdrawal, "remove"), {"reason": "حذف برداشت"}, follow=True)
+        self.assertContains(removed, "حذف تراکنش")
+        self.assertEqual(vault_services.balances(self.account, self.now)["total"], D(12))
+        restored = self.client.post(reverse("vault-change-detail", args=[removed.context["change"].pk]),
+                                    {"reason": "بازیابی برداشت"}, follow=True)
+        self.assertContains(restored, "بازیابی")
+        self.assertEqual(vault_services.balances(self.account, self.now)["total"], D(8))
+
+        self.client.post(reverse("vault-change-detail", args=[edited.pk]), {"reason": "بازگردانی مبلغ"}, follow=True)
+        self.assertEqual(vault_services.balances(self.account, self.now)["total"], D(6))
+        self.assertEqual(VaultEvent.objects.get(pk=deposit.pk).grams, D(10))
+        self.assertEqual(VaultEvent.objects.get(pk=withdrawal.pk).net, withdrawal.net)
+        self.assertEqual(sum(counter_reports.vault_events(day, self.now).values_list("grams", flat=True)), D(14))
+
+        archive_url = reverse("vault-archive", args=[self.account.public_id])
+        archived = self.client.post(archive_url, {"reason": "حذف حساب تکراری"}, follow=True)
+        self.assertContains(archived, "حذف حساب")
+        self.assertNotContains(self.client.get(reverse("vault")), national_id)
+        self.assertFalse(counter_reports.vault_events(day, self.now).exists())
+        self.assertEqual(self.client.get(reverse("vault-operation", args=[self.account.public_id, "deposit"])).status_code, 404)
+        self.assertContains(self.client.get(account_url), "این حساب حذف شده است.")
+        self.client.post(reverse("vault-change-detail", args=[archived.context["change"].pk]),
+                         {"reason": "بازگردانی حساب"}, follow=True)
+        self.assertContains(self.client.get(reverse("vault")), national_id)
+        self.assertEqual(vault_services.balances(self.account, self.now)["total"], D(6))
+        self.assertEqual(self.client.get(reverse("vault-change-detail", args=[edited.pk])).status_code, 200)
+
+    def test_manager_can_create_both_staff_roles_and_viewer_cannot_modify(self):
+        manager = get_user_model().objects.create_user("branch-team-lead")
+        group = Group.objects.get(name="managers")
+        manager.groups.add(group)
+        self.client.force_login(manager)
+        url = reverse("users-manage")
+        for role, username in (("manager", "created-manager"), ("viewer", "created-viewer")):
+            password = "Shahkar-vq7-Run54"
+            response = self.client.post(url, {
+                "role": role, "username": username, "first_name": "کاربر",
+                "password1": password, "password2": password,
+            })
+            self.assertRedirects(response, url)
+            created = get_user_model().objects.get(username=username)
+            self.assertTrue(created.check_password(password))
+            self.assertFalse(created.is_superuser)
+            self.assertEqual(created.groups.filter(name="managers").exists(), role == "manager")
+            audit = Audit.objects.get(action="shop_user_created", details__user_id=created.pk)
+            self.assertEqual(audit.actor, manager)
+            self.assertNotIn(password, str(audit.details))
+
+        event = self.deposit(1, self.now)
+        self.client.force_login(get_user_model().objects.get(username="created-viewer"))
+        for forbidden in (
+            url, reverse("vault-archive", args=[self.account.public_id]),
+            reverse("vault-change-event", args=[self.account.public_id, event.code, "edit"]),
+            reverse("vault-change-event", args=[self.account.public_id, event.code, "remove"]),
+            reverse("piece-edit", args=["unavailable"]), reverse("piece-delete", args=["unavailable"]),
+        ):
+            self.assertEqual(self.client.post(forbidden, {"reason": "غیرمجاز"}).status_code, 403)
+        self.assertEqual(self.client.get(reverse("vault-history")).status_code, 403)
+        self.assertFalse(VaultChange.objects.exists())
 
     def test_vault_club_permissions_review_receipt_and_reports(self):
         viewer = get_user_model().objects.create_user("plain")

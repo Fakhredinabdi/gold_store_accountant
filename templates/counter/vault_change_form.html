@@ -1,0 +1,22 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}{{ title }} | صندوق کمند{% endblock %}
+{% block content %}
+<header class="vault-heading"><div><a class="back" href="{% url 'vault-account' account.public_id %}">{{ account.customer.full_name }}</a><h1>{{ title }}</h1></div></header>
+<form method="post" class="panel simple-panel stack vault-entry">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {% if event %}<p>رسید <bdi>{{ event.code }}</bdi> · {{ event.get_kind_display }} · {{ event.grams|vault_weight }} گرم</p>{% endif %}
+  {% if archive %}
+    <p class="notice warning">ماندهٔ فعلی {{ balance|vault_weight }} گرم است. با حذف حساب، مانده و تراکنش‌های آن از گزارش‌های فعال خارج می‌شوند. بازیابی از تاریخچهٔ تغییرات امکان‌پذیر است.</p>
+  {% elif destructive %}
+    <p class="notice warning">این رسید از گردش فعال صندوق خارج می‌شود. مانده و تخصیص برداشت‌های بعدی دوباره محاسبه می‌شوند.</p>
+  {% endif %}
+  <div class="vault-fields">{% for field in form %}{% if field.name != 'reason' %}{% include 'counter/field.html' %}{% endif %}{% endfor %}</div>
+  {% include 'counter/field.html' with field=form.reason %}
+  <div class="actions">
+    <button class="button primary{% if destructive %} vault-danger-primary{% endif %}" type="submit">تأیید {{ title }}</button>
+    {% if event %}<a class="button secondary" href="{% url 'vault-receipt-code' account.public_id event.code %}">بازگشت به رسید</a>
+    {% else %}<a class="button secondary" href="{% url 'vault-account' account.public_id %}">بازگشت به حساب</a>{% endif %}
+  </div>
+</form>
+{% endblock %}

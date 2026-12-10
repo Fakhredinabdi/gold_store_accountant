@@ -1,9 +1,16 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}{{ account.customer.full_name }} | صندوق کمند{% endblock %}
 {% block content %}
-<header class="vault-heading"><div><a class="back" href="{% url 'vault' %}">بازگشت به صندوق</a><h1>{{ account.customer.full_name }}</h1><p><bdi>{{ account.customer.mobile_key|fa }}</bdi></p></div>
-  <div class="actions"><a class="button primary" href="{% url 'vault-operation' account.public_id 'deposit' %}">واریز</a><a class="button secondary" href="{% url 'vault-operation' account.public_id 'withdraw' %}">برداشت</a></div>
+<header class="vault-heading"><div><a class="back" href="{% url 'vault' %}">بازگشت به صندوق</a><h1>{{ account.customer.full_name }}</h1><dl class="vault-identity">
+    <div><dt>شماره تلفن</dt><dd><bdi>{{ account.customer.mobile_key|fa }}</bdi></dd></div>
+    <div><dt>کد ملی</dt><dd><bdi>{{ account.customer.national_id|default:"—"|fa }}</bdi></dd></div>
+  </dl></div>
+  <div class="actions">{% if not archived %}<a class="button primary" href="{% url 'vault-operation' account.public_id 'deposit' %}">واریز</a><a class="button secondary" href="{% url 'vault-operation' account.public_id 'withdraw' %}">برداشت</a>{% endif %}
+    <a class="button secondary" href="{% url 'vault-history' %}?account={{ account.public_id }}">تاریخچهٔ تغییرات</a>
+    {% if not archived %}<a class="button secondary vault-danger" href="{% url 'vault-archive' account.public_id %}">حذف حساب</a>{% endif %}
+  </div>
 </header>
+{% if archived %}<p class="notice warning">این حساب حذف شده است. سوابق آن از تاریخچه قابل بازیابی است.</p>{% endif %}
 <section class="panel simple-panel stack">
   <dl class="facts vault-balances">
     <div><dt>ماندهٔ کل</dt><dd>{{ balances.total|vault_weight }} گرم</dd></div>
@@ -14,7 +21,11 @@
 </section>
 <section class="panel simple-panel stack">
   <h2>تاریخچهٔ واریز و برداشت</h2>
-  {% include 'counter/vault_events.html' with events=page %}
+  {% if archived %}
+    {% include 'counter/vault_events.html' with events=page %}
+  {% else %}
+    {% include 'counter/vault_events.html' with events=page can_change=True %}
+  {% endif %}
   {% include 'shop/pagination.html' %}
 </section>
 <section class="panel simple-panel stack">

@@ -1,5 +1,5 @@
 {% extends 'shop/base.html' %}{% load static %}
-{% block scripts %}<link rel="stylesheet" href="{% static 'accounting/counter.css' %}?v=vault-workspace-3"><script src="{% static 'accounting/counter.js' %}?v=picker-2" defer></script>{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{% static 'accounting/counter.css' %}?v=vault-workspace-4"><script src="{% static 'accounting/counter.js' %}?v=picker-2" defer></script>{% endblock %}
 {% block body_class %}counter-workspace{% endblock %}
 {% block section %}{% if request.resolver_match.url_name|slice:':5' == 'vault' or tab == 'vault' %}صندوق طلا{% else %}حسابداری{% endif %}{% endblock %}
 {% block global_search %}{% endblock %}
@@ -8,6 +8,7 @@
 {% if current|slice:':5' == 'vault' or tab == 'vault' %}
 <nav class="counter-nav" aria-label="صندوق طلا"><a href="{% url 'vault' %}"{% if tab != 'vault' and current != 'vault-settings' %} aria-current="location"{% endif %}>حساب‌های صندوق</a>
   <a href="{% url 'vault-reports' %}"{% if tab == 'vault' %} aria-current="page"{% endif %}>گزارش صندوق</a>
+  <a href="{% url 'vault-history' %}"{% if current == 'vault-history' or current == 'vault-change-detail' %} aria-current="location"{% endif %}>تاریخچهٔ تغییرات</a>
   <a href="{% url 'vault-settings' %}"{% if current == 'vault-settings' %} aria-current="page"{% endif %}>تنظیمات صندوق</a></nav>
 {% elif current != 'sections' %}
 <nav class="counter-nav" aria-label="حسابداری">

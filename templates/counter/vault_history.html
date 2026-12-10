@@ -1,0 +1,25 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}تاریخچهٔ تغییرات صندوق | کمند{% endblock %}
+{% block content %}
+<header class="vault-heading">
+  <h1>تاریخچهٔ تغییرات صندوق</h1>
+  <a class="button secondary" href="{% url 'inventory-history' %}">تغییرات موجودی</a>
+</header>
+<form class="panel simple-panel actions" role="search">
+  {% if request.GET.account %}<input type="hidden" name="account" value="{{ request.GET.account }}">{% endif %}
+  <label for="change-search">نام مشتری، مدیر یا شماره رسید</label>
+  <input id="change-search" type="search" name="q" value="{{ request.GET.q }}">
+  <button class="button primary">جست‌وجو</button>
+</form>
+<section class="panel simple-panel stack" aria-label="تغییرات ثبت‌شده">
+  {% for change in page %}
+  <article class="counter-link-row">
+    <strong>{{ change.get_action_display }}</strong>
+    <span>{{ change.account.customer.full_name }}</span>
+    <span>{{ change.actor_name }} · <bdi>{{ change.created_at|jalali }} · {{ change.created_at|minute }}</bdi></span>
+    <a class="button secondary" href="{% url 'vault-change-detail' change.pk %}">جزئیات</a>
+  </article>
+  {% empty %}<p>تغییری ثبت نشده است.</p>{% endfor %}
+  {% include 'shop/pagination.html' %}
+</section>
+{% endblock %}

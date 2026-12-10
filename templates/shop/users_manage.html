@@ -1,0 +1,31 @@
+{% extends 'counter/base.html' %}
+{% block title %}مدیریت کاربران | کمند{% endblock %}
+{% block section %}مدیریت کاربران{% endblock %}
+{% block workspace_nav %}{% endblock %}
+{% block content %}
+<header class="vault-heading">
+  <h1>مدیریت کاربران</h1>
+  {% if ledger_owner or user.is_superuser %}<a class="button secondary" href="{% url 'inventory-roles' %}">تغییر نقش کاربران موجود</a>{% endif %}
+</header>
+<section class="vault-settings-grid">
+  <form method="post" class="panel simple-panel stack" autocomplete="off">
+    {% csrf_token %}
+    <h2>ایجاد کاربر</h2>
+    {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+    <div class="vault-fields">{% for field in form %}{% include 'counter/field.html' %}{% endfor %}</div>
+    <div><button class="button primary" type="submit">ثبت کاربر</button></div>
+  </form>
+  <section class="panel simple-panel stack">
+    <h2>کاربران فروشگاه</h2>
+    {% for account in page %}
+      <div class="counter-link-row">
+        <strong>{{ account.get_full_name|default:account.username }}</strong>
+        <bdi>{{ account.username }}</bdi>
+        <span>{% if account.is_shop_manager %}مدیر{% else %}کاربر عادی{% endif %}</span>
+        {% if not account.is_active %}<span>غیرفعال</span>{% endif %}
+      </div>
+    {% empty %}<p>کاربری ثبت نشده است.</p>{% endfor %}
+    {% include 'shop/pagination.html' %}
+  </section>
+</section>
+{% endblock %}

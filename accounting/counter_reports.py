@@ -14,7 +14,7 @@ from shop.models import Code
 from shop.presentation import TEHRAN, digits, jalali_date, key, mobile_key
 
 from .documents import Document, DocumentLine, PanelEvent, PanelStatus
-from .vault_models import VaultEvent
+from .vault_models import VaultAccount, VaultEvent
 
 ZERO = Decimal(0)
 ESTIMATED = (PanelStatus.PENDING, PanelStatus.MATCH)
@@ -165,7 +165,9 @@ def vault_fields():
 
 
 def vault_events(start, end, *, scope="", kind=""):
-    rows = VaultEvent.objects.select_related("account__customer", "external_fund")
+    rows = VaultEvent.objects.current().filter(account__in=VaultAccount.objects.active()).select_related(
+        "account__customer", "external_fund",
+    )
     if scope == "opening":
         rows = rows.filter(effective_at__lt=midnight(start))
     elif scope == "closing":

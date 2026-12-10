@@ -6,6 +6,7 @@
         <th scope="col" role="columnheader">نام و نام خانوادگی</th>
         <th scope="col" role="columnheader">موجودی طلا</th>
         <th scope="col" role="columnheader">شماره تلفن</th>
+        <th scope="col" role="columnheader">کد ملی</th>
         <th scope="col" role="columnheader">آخرین عملیات</th>
         <th scope="col" role="columnheader"><span class="sr-only">مشاهدهٔ حساب</span></th>
       </tr>
@@ -23,6 +24,7 @@
           <span class="vault-row-weight"><bdi>{{ account.current_balance|vault_weight }}</bdi> گرم</span>
         </td>
         <td role="cell" data-label="شماره تلفن"><bdi>{{ account.customer.mobile_key|fa }}</bdi></td>
+        <td role="cell" data-label="کد ملی"><bdi>{{ account.customer.national_id|default:"—"|fa }}</bdi></td>
         <td role="cell" data-label="آخرین عملیات"><bdi>{{ account.last_operation|jalali }}</bdi></td>
         <td role="cell">
           <a class="button secondary vault-row-link" href="{% url 'vault-account' account.public_id %}">

@@ -3,7 +3,7 @@
 {% block section %}تاریخچهٔ تغییرات{% endblock %}
 {% block content %}
 <div class="heading hero-heading"><div><span class="page-crumb">مدیریت فروشگاه</span><h1>تاریخچهٔ تغییرات</h1><p>سوابق تغییرها با زمان و نام کاربر</p></div>
-  {% if ledger_owner or user.is_superuser %}<a class="button secondary" href="{% url 'inventory-roles' %}">نقش‌های فروشگاه</a>{% endif %}
+  <a class="button secondary" href="{% url 'users-manage' %}">مدیریت کاربران</a>
 </div>
 <form method="get" class="filters in-panel" data-auto-filter>
   {% if removal_list %}<input type="hidden" name="show" value="removals">{% endif %}
@@ -14,6 +14,7 @@
 <nav class="actions" aria-label="بخش‌های تاریخچه">
   <a class="button secondary" href="?" data-filter-link{% if not removal_list %} aria-current="page"{% endif %}>همهٔ تغییرات</a>
   <a class="button secondary" href="?show=removals" data-filter-link{% if removal_list %} aria-current="page"{% endif %}>عملیات حذف و بازیابی</a>
+  <a class="button secondary" href="{% url 'vault-history' %}">تغییرات صندوق طلا</a>
 </nav>
 {% if removal_list %}
 <div class="history-list" aria-label="عملیات حذف">

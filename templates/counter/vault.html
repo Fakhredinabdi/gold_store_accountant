@@ -67,6 +67,10 @@
             <dd><bdi>{{ account.customer.mobile_key|fa }}</bdi></dd>
           </div>
           <div>
+            <dt>کد ملی</dt>
+            <dd><bdi>{{ account.customer.national_id|default:"—"|fa }}</bdi></dd>
+          </div>
+          <div>
             <dt>آخرین عملیات</dt>
             <dd><bdi>{{ account.last_operation|jalali }}</bdi></dd>
           </div>
