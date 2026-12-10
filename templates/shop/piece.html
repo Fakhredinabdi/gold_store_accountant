@@ -29,6 +29,9 @@
       <div><dt>وزن خالص طلا</dt><dd>{{ piece.net_weight|weight }} {% if piece.net_weight != None %}گرم{% endif %}</dd></div>
       <div><dt>وزن غیرطلا</dt><dd>{{ piece.non_gold_weight|weight }} {% if piece.non_gold_weight != None %}گرم{% endif %}</dd></div>
       <div><dt>اجرت</dt><dd><bdi>{{ piece|fee }}</bdi></dd></div>
+      {% with weight_with_fee=piece.weight_with_fee %}
+        {% if weight_with_fee != None %}<div><dt>وزن ترازو با اجرت</dt><dd>{{ weight_with_fee|weight }} گرم</dd></div>{% endif %}
+      {% endwith %}
       {% if purchase_line %}<div><dt>سند خرید</dt><dd><a class="text-link" href="{% url 'accounting:document' purchase_line.document_id %}"><bdi class="code">{{ purchase_line.document.code }}</bdi></a></dd></div>{% endif %}
       <div><dt>نام‌های مستعار</dt><dd>{% for alias in aliases %}<bdi class="code">{{ alias.label }}</bdi> {% empty %}—{% endfor %} {% if is_manager %}<a class="text-link" href="{% url 'alias-create' piece.code %}">افزودن</a>{% endif %}</dd></div>
     </dl>

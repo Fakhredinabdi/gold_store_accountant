@@ -7,6 +7,10 @@ from django.db.models import Q
 from django.utils import timezone
 
 
+def percent_fee_weight(weight, percent):
+    return weight * (1 + percent / 100)
+
+
 def photo_path(instance, filename):
     return f"originals/{uuid.uuid4().hex}{Path(filename).suffix.lower()}"
 
@@ -118,6 +122,13 @@ class Piece(models.Model):
         if update_fields:
             update_fields = {*update_fields, "modified_at"}
         super().save(*args, update_fields=update_fields, **kwargs)
+
+    @property
+    def weight_with_fee(self):
+        if self.kind == self.Kind.GOLD and self.fee_method == self.Fee.PERCENT:
+            if self.net_weight is not None and self.fee_amount is not None:
+                return percent_fee_weight(self.net_weight, self.fee_amount)
+        return None
 
     @property
     def missing(self):

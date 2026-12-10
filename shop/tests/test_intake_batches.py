@@ -161,6 +161,15 @@ class IntakeBatchTests(Fixture, TestCase):
         self.assertContains(inventory, "piece-gallery piece-rows")
         self.assertEqual(list(self.client.get(reverse("inventory"), {"kind": "gold", "view": "rows"}).context["page"]), [gold])
         picker_url = reverse("accounting:piece-picker")
+        grouped_params = {"kind": "coin", "status": "available"}
+        grouped_inventory = self.client.get(reverse("inventory"), grouped_params)
+        grouped_picker = self.client.get(picker_url, grouped_params | {"status": "sold"})
+        self.assertTrue(grouped_picker.context["grouped_coins"])
+        self.assertEqual(list(grouped_picker.context["page"]), list(grouped_inventory.context["page"]))
+        self.assertContains(grouped_picker, 'class="coin-variant"')
+        self.assertNotContains(grouped_picker, "data-picker-piece")
+        variant = list(grouped_picker.context["page"])[0]["variants"][0]
+        self.assertEqual(list(self.client.get(picker_url + "?" + variant["query"]).context["page"]), [coin])
         picker = self.client.get(picker_url, {**params, "status": "sold", "q": "tiny-parsian"})
         self.assertEqual(list(picker.context["page"]), [coin])
         self.assertContains(picker, "data-picker-payload")
@@ -241,6 +250,9 @@ class IntakeBatchTests(Fixture, TestCase):
             "rows-TOTAL_FORMS": 1, "rows-INITIAL_FORMS": 0, "rows-0-kind": "gold", "rows-0-code": "",
         }
         self.assertRedirects(self.client.post(sale_url, payload), picker_url)
+        grouped = self.client.get(picker_url, {"kind": "coin"})
+        self.assertTrue(grouped.context["grouped_coins"])
+        self.assertContains(grouped, 'class="coin-variant"')
         self.assertContains(self.client.get(picker_url, {"kind": "coin", "weight_sot": "۴۰"}), coin.code)
         self.assertRedirects(self.client.post(f"{picker_url}?kind=coin", {"code": coin.code}), back)
         entry = self.client.get(back)

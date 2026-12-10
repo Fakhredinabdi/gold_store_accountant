@@ -1,5 +1,5 @@
 {% extends 'shop/base.html' %}{% load static %}
-{% block scripts %}<link rel="stylesheet" href="{% static 'accounting/counter.css' %}?v=vault-workspace-4"><script src="{% static 'accounting/counter.js' %}?v=picker-2" defer></script>{% endblock %}
+{% block scripts %}<link rel="stylesheet" href="{% static 'accounting/counter.css' %}?v=sale-price-1"><script src="{% static 'accounting/counter.js' %}?v=sale-price-1" defer></script>{% endblock %}
 {% block body_class %}counter-workspace{% endblock %}
 {% block section %}{% if request.resolver_match.url_name|slice:':5' == 'vault' or tab == 'vault' %}صندوق طلا{% else %}حسابداری{% endif %}{% endblock %}
 {% block global_search %}{% endblock %}

@@ -36,6 +36,19 @@
 .counter-field { min-width: 0; display: grid; gap: 4px; }
 .counter-field :is(input:not([type=checkbox],[type=radio]),select,textarea) { width: 100%; }
 .counter-field label { font-weight: 650; }
+.counter-rate-box {
+  display: grid;
+  gap: 10px;
+  min-inline-size: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.counter-rate-box input::placeholder { text-align: right; }
+.counter-rate-box input[data-derived-rate] { color: var(--muted); background: var(--mint); }
+.counter-piece-weights:has(p:not([hidden])) { display: grid; gap: 4px; }
+.counter-piece-weights:not(:has(p:not([hidden]))) { display: none; }
+.counter-piece-weights p { margin: 0; }
 .counter-field .errorlist, .counter-workspace .errorlist { margin: 0; }
 .counter-panel { min-inline-size: 0; border: 1px solid var(--line); }
 .counter-panel legend { padding-inline: 8px; font-size: 1.05rem; font-weight: 800; }
@@ -90,6 +103,7 @@
 .counter-receipt { max-width: 760px; }
 @media (max-width: 760px) {
   .counter-entry { grid-template-columns: minmax(0,1fr); padding-bottom: 90px; }
+  .counter-entry[data-direction="sale"] { padding-bottom: 125px; }
   .counter-side { position: static; }
   .counter-commit {
     position: fixed;

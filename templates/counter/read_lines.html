@@ -7,11 +7,11 @@
       <div><dt>نوع کالا</dt><dd>{% if line.kind == 'coin' %}سکه{% else %}طلا{% endif %} · {% if line.used %}کارکرده{% else %}صفر{% endif %}</dd></div>
       <div><dt>وزن ترازو</dt><dd>{{ line.net_weight|weight }} گرم</dd></div>
       <div><dt>وزن خرید</dt><dd>{{ purchase_weight|weight }} گرم</dd></div>
-      {% if sale %}<div><dt>وزن فروش</dt><dd>{{ line.entered_weight|weight }} گرم</dd></div>{% endif %}
+      {% if sale %}<div><dt>قیمت فروش</dt><dd>{{ line.amount|counter_toman }} تومان</dd></div>{% endif %}
       {% if sale and internal %}<div><dt>اجرت خرید</dt><dd>{{ line|fee }}</dd></div>{% endif %}
       {% if line.location_name %}<div><dt>محل</dt><dd>{{ line.location_name }}</dd></div>{% endif %}
-      {% if line.kind == 'coin' %}
-      <div><dt>{% if sale %}اجرت فروش سکه{% else %}سود گرفته‌شده از مشتری{% endif %}</dt><dd>{{ line.coin_adjustment|toman }} تومان</dd></div>
+      {% if line.kind == 'coin' and not sale %}
+      <div><dt>سود گرفته‌شده از مشتری</dt><dd>{{ line.coin_adjustment|toman }} تومان</dd></div>
       {% endif %}
       {% if internal %}<div><dt>نتیجهٔ قبل از تعدیل</dt><dd>{{ line.initial_profit|profit_label }}</dd></div>{% endif %}
     </dl>

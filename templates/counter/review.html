@@ -31,6 +31,7 @@
         <div><dt>جمع ردیف‌ها</dt><dd>{{ price.subtotal|counter_toman }} تومان</dd></div>
         <div><dt>{% if sale %}تخفیف{% else %}اضافه‌پرداخت{% endif %}</dt><dd>{{ data.adjustment|toman }} تومان</dd></div>
         <div><dt>نتیجهٔ اولیه</dt><dd>{{ price.profit|profit_label }} · {{ price.grams|weight }} گرم</dd></div>
+        {% if sale %}<div><dt>وزن گرم فروخته‌شده</dt><dd><bdi>{{ price.sold_grams|weight }}</bdi> گرم</dd></div>{% endif %}
         <div><dt>پنل آب‌شده</dt><dd>{{ panel_label }}</dd></div>
       </dl>
     </section>

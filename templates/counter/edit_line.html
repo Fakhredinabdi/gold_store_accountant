@@ -6,9 +6,11 @@
     {% if sale %}
       <button type="button" class="button quiet" data-search-in-row>انتخاب قطعهٔ این ردیف</button>
       {% include 'counter/field.html' with field=row.code %}
-      <p class="muted" data-piece-weight hidden></p>
-      {% include 'counter/field.html' with field=row.entered_weight %}
-      {% include 'counter/field.html' with field=row.coin_adjustment %}
+      <div class="muted counter-piece-weights">
+        <p data-piece-weight{% if not row.piece_info %} hidden{% endif %}>{% if row.piece_info.weight %}وزن ترازو · {{ row.piece_info.weight|weight }} گرم{% elif row.piece_info %}وزن ترازو ثبت نشده است.{% endif %}</p>
+        <p data-piece-weight-with-fee{% if not row.piece_info.weight_with_fee %} hidden{% endif %}>{% if row.piece_info.weight_with_fee %}وزن ترازو با اجرت · {{ row.piece_info.weight_with_fee|weight }} گرم{% endif %}</p>
+      </div>
+      {% include 'counter/field.html' with field=row.sale_price %}
       <button class="button secondary" type="submit" name="operation" value="" data-edit-piece hidden>تکمیل قطعه در موجودی</button>
     {% else %}
       <div class="counter-fields">

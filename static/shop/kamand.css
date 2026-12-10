@@ -941,7 +941,7 @@ section:not(:has(.inventory-bulk[open])) > .piece-gallery .inventory-bulk-check 
     font-size: .81rem;
   }
   .coin-variants {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 124px), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 120px), 1fr));
     gap: 8px;
   }
 }

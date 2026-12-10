@@ -9,7 +9,7 @@ from django.utils import timezone
 
 from shop import services as stock
 from shop.inventory_audit import log_actor
-from shop.models import Code, Customer, Movement, Piece, Receipt, ReceiptReturn, SaleLine
+from shop.models import Code, Customer, Movement, Piece, Receipt, ReceiptReturn, SaleLine, percent_fee_weight
 from shop.presentation import jalali_birthday, key, manager
 
 from .access import actor_name, allowed, is_owner, owner_id
@@ -113,6 +113,10 @@ class Quote:
     def grams(self):
         return self.profit / self.rate
 
+    @property
+    def sold_grams(self):
+        return self.amount / self.rate
+
 
 def sale_lines(rows, rate, *, lock, previous=None):
     aliases = Code.objects.in_bulk({key(row["code"]) for row in rows})
@@ -142,16 +146,29 @@ def sale_lines(rows, rate, *, lock, previous=None):
             raise ValidationError(f"وزن و اجرت خرید قطعهٔ {piece.code} را در موجودی کامل کنید.")
         basis, fixed = weight, ZERO
         if method == Piece.Fee.PERCENT:
-            basis = weight * (1 + fee / 100)
+            basis = percent_fee_weight(weight, fee)
         elif method == Piece.Fee.PER_GRAM:
             fixed = weight * fee
         elif method == Piece.Fee.FIXED:
             fixed = fee
-        entered = weight if coin else row["entered_weight"]
-        coin_adjustment = row["coin_adjustment"] if coin else ZERO
-        if entered is None or (coin and coin_adjustment is None):
-            raise ValidationError(f"وزن فروش طلا یا اجرت فروش سکهٔ {piece.code} را وارد کنید.")
-        amount = entered * rate + coin_adjustment
+        if "sale_price" in row:
+            amount = row["sale_price"]
+            if amount is None or amount <= ZERO:
+                raise ValidationError(f"قیمت فروش قطعهٔ {piece.code} را وارد کنید.")
+            # Keep the original precision when editing a historical price displayed in whole tomans.
+            if retained and amount == whole(retained.amount):
+                amount = retained.amount
+            entered = weight if coin else (amount / rate).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+            if entered >= 10 ** 7:
+                raise ValidationError(f"وزن معادل قیمت فروش قطعهٔ {piece.code} از محدودهٔ قابل ثبت بیشتر است.")
+            coin_adjustment = whole(amount - weight * rate) if coin else ZERO
+        else:
+            # Previously reviewed drafts still have the original signed terms.
+            entered = weight if coin else row["entered_weight"]
+            coin_adjustment = row["coin_adjustment"] if coin else ZERO
+            if entered is None or (coin and coin_adjustment is None):
+                raise ValidationError(f"وزن فروش طلا یا اجرت فروش سکهٔ {piece.code} را وارد کنید.")
+            amount = entered * rate + coin_adjustment
         yield Line(
             piece, retained.code if retained else piece.code, retained.piece_name if retained else piece.name,
             kind, source.used, retained.category_name if retained else piece.category.name,

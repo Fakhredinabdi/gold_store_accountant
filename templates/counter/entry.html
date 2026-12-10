@@ -59,7 +59,15 @@
   <aside class="counter-side stack">
     <section class="panel simple-panel stack">
       <h2>مبلغ معامله</h2>
-      {% include 'counter/field.html' with field=form.gram_rate %}
+      {% if sale %}
+      <div class="counter-rate-box" role="group" aria-labelledby="counter-rate-hint" data-rate-factor="{{ form.rate_factor }}">
+        {% include 'counter/field.html' with field=form.gram_rate %}
+        {% include 'counter/field.html' with field=form.mesghal_rate %}
+        <small id="counter-rate-hint" class="muted">یکی از دو نرخ را وارد کنید.</small>
+      </div>
+      {% else %}
+        {% include 'counter/field.html' with field=form.gram_rate %}
+      {% endif %}
       {% include 'counter/field.html' with field=form.adjustment %}
     </section>
     <fieldset class="panel simple-panel stack counter-panel">
@@ -68,7 +76,12 @@
       {% if form.panel_rate %}{% include 'counter/field.html' with field=form.panel_rate %}{% endif %}
     </fieldset>
     <div class="panel simple-panel counter-commit">
-      <div><span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span><strong data-preview-amount>پس از تکمیل سند</strong><small data-preview-profit hidden></small></div>
+      <div aria-live="polite">
+        <span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span>
+        <strong data-preview-amount>پس از تکمیل سند</strong>
+        <small data-preview-profit hidden></small>
+        {% if sale %}<small data-preview-sold-grams hidden>وزن گرم فروخته‌شده · <bdi></bdi> گرم</small>{% endif %}
+      </div>
       <button type="submit" class="button primary" name="operation" value="review">بازبینی سند</button>
     </div>
   </aside>

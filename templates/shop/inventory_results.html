@@ -1,0 +1,58 @@
+{% load shop_ui %}
+<section class="inventory-results">
+  {% if grouped_coins %}
+    <div class="inventory-results-bar">
+      {% include 'shop/inventory_totals.html' %}
+      <div class="actions">
+        <a class="button secondary" href="?{{ pieces_query }}"{% if picker %} data-filter-link{% endif %}>{% if bulk_remove %}فهرست قطعه‌ها و انتخاب گروهی{% else %}فهرست قطعه‌ها{% endif %}</a>
+        {% if not picker %}<a class="button secondary" href="{% url 'inventory-export' %}?{{ export_query }}">خروجی اکسل</a>{% endif %}
+      </div>
+    </div>
+    <div class="coin-families">
+      {% for family in page %}
+        <details class="panel coin-family"{% if page.paginator.count == 1 %} open{% endif %}>
+          <summary>
+            <span class="coin-family-icon">{% include 'shop/icon.html' with name='gem' %}</span>
+            <span class="coin-family-title">
+              <strong>{{ family.name }}</strong>
+              <small>{{ family.variants|length|fa }} وزن</small>
+            </span>
+            <span class="coin-family-count">
+              <strong>{{ family.available|fa }} موجود</strong>
+              {% if family.count != family.available %}<small>{{ family.count|fa }} قطعه در نتایج</small>{% endif %}
+            </span>
+            <span class="coin-family-toggle">{% include 'shop/icon.html' with name='arrow' %}</span>
+          </summary>
+          <ul class="coin-variants">
+            {% for variant in family.variants %}
+              <li>
+                <a class="coin-variant" href="?{{ variant.query }}"{% if picker %} data-filter-link{% endif %}>
+                  <span class="coin-variant-weight">
+                    {% if variant.net_weight != None %}
+                      <bdi>{{ variant.net_weight|sot }}</bdi><span>سوت</span>
+                    {% else %}
+                      <strong>وزن ثبت‌نشده</strong>
+                    {% endif %}
+                  </span>
+                  <span class="coin-variant-footer">
+                    <span><bdi>{{ variant.quantity|fa }}</bdi> قطعه</span>
+                    {% include 'shop/icon.html' with name='arrow' %}
+                  </span>
+                </a>
+              </li>
+            {% endfor %}
+          </ul>
+        </details>
+      {% empty %}<p>سکه‌ای پیدا نشد.</p>{% endfor %}
+    </div>
+  {% else %}
+    {% if families_query %}<a class="button secondary" href="?{{ families_query }}"{% if picker %} data-filter-link{% endif %}>بازگشت به گروه‌های سکه</a>{% endif %}
+    {% include 'shop/inventory_results_bar.html' %}
+    {% if not picker %}
+      {% url 'inventory-export' as workbook_url %}{% url 'inventory-bundle' as bundle_url %}
+      {% include 'shop/inventory_actions.html' with show_summary=True photo_downloads=True %}
+    {% endif %}
+    {% include 'shop/piece_table.html' with pieces=page.object_list %}
+  {% endif %}
+  {% include 'shop/pagination.html' %}
+</section>

@@ -8,12 +8,14 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Permission
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, close_old_connections, connections, transaction
+from django.http import QueryDict
 from django.test import TestCase, TransactionTestCase
 from django.urls import reverse
 from django.utils import timezone
 from openpyxl import load_workbook
 
 from accounting import counter_services as counter
+from accounting import counter_views
 from accounting.documents import Document, PanelStatus
 from accounting.models import Owner
 from shop import services as stock
@@ -149,7 +151,7 @@ class CounterTests(CounterFixture, TestCase):
             "request_key": request_key, "mobile": "۰۰۹۸۹۱۲۳۴۵۶۷۸۹", "full_name": "پریسا محمدی",
             "birthday": "۱۳۷۵/۰۲/۰۷", "traded_date": jalali_date(now), "traded_time": local_minute(now),
             "gram_rate": "۱۰٬۰۰۰٬۰۰۰", "adjustment": "۵۰۰٬۰۰۰", "panel": "pending",
-            "rows-TOTAL_FORMS": 1, "rows-INITIAL_FORMS": 0, "rows-0-code": piece.code, "rows-0-entered_weight": "۱۱",
+            "rows-TOTAL_FORMS": 1, "rows-INITIAL_FORMS": 0, "rows-0-code": piece.code, "rows-0-sale_price": "۱۱۰٬۰۰۰٬۰۰۰",
         }
         review = reverse("accounting:review", args=[request_key])
         response = self.client.post(reverse("accounting:entry", args=["sale"]), payload)
@@ -171,6 +173,87 @@ class CounterTests(CounterFixture, TestCase):
         self.client.force_login(viewer)
         self.assertContains(self.client.get(reverse("accounting:log")), document.code)
         self.assertEqual(self.client.get(reverse("accounting:log"), {"export": "xlsx"}).status_code, 403)
+
+    def test_sale_prices_and_mesghal_use_the_server_quote(self):
+        gold = self.piece()
+        coin = self.piece(kind=Piece.Kind.COIN, net_weight=D(1), fee_method=Piece.Fee.FIXED, fee_amount=D(200000))
+        self.client.force_login(self.manager)
+        entry = reverse("accounting:entry", args=["sale"])
+        now = timezone.now()
+        draft = uuid.uuid4()
+        payload = {
+            "request_key": draft, "mobile": "09123456789", "full_name": "پریسا محمدی",
+            "traded_date": jalali_date(now), "traded_time": local_minute(now),
+            "mesghal_rate": "۴۳٬۳۱۸٬۰۰۲", "adjustment": "۵۰۰٬۰۰۰", "panel": "pending",
+            "rows-TOTAL_FORMS": 2, "rows-INITIAL_FORMS": 0,
+            "rows-0-kind": "gold", "rows-0-code": gold.code, "rows-0-sale_price": "۱۱۰٬۰۰۰٬۰۰۱",
+            "rows-1-kind": "coin", "rows-1-code": coin.code, "rows-1-sale_price": "۹٬۹۰۰٬۰۰۰",
+        }
+        preview = self.client.post(entry, payload | {"operation": "preview"}).json()
+        self.assertEqual(preview["amount"], "119400001")
+        self.assertEqual(D(preview["profit"]), D(4200001))
+        self.assertEqual(D(preview["sold_grams"]), D("11.9400001"))
+        for changes in ({"mesghal_rate": ""}, {"mesghal_rate": "1"}, {"gram_rate": "10000000"},
+                        {"rows-1-sale_price": ""}):
+            self.assertEqual(self.client.post(entry, payload | changes | {"operation": "preview"}).json(),
+                             {"amount": None})
+
+        review = reverse("accounting:review", args=[draft])
+        self.assertRedirects(self.client.post(entry, payload), review)
+        self.assertContains(self.client.get(review), "وزن گرم فروخته‌شده")
+        self.client.post(review)
+        document = Document.objects.get(request_key=draft)
+        self.assertEqual(document.gram_rate, D(10000000))
+        self.assertEqual(document.amount, D(119400001))
+        self.assertEqual(list(document.lines.values_list("amount", "coin_adjustment")),
+                         [(D(110000001), D(0)), (D(9900000), D(-100000))])
+        entry_page = self.client.get(entry)
+        self.assertIsNone(entry_page.context["form"]["gram_rate"].value())
+        self.assertIsNone(entry_page.context["form"]["mesghal_rate"].value())
+        self.assertContains(entry_page, 'placeholder="نرخ معاملهٔ قبلی: ۱۰٬۰۰۰٬۰۰۰"')
+
+    def test_pre_release_sale_draft_preserves_reviewed_transaction(self):
+        gold = self.piece()
+        self.client.force_login(self.manager)
+        draft = uuid.uuid4()
+        now = timezone.now()
+        payload = {
+            "request_key": str(draft), "direction": "sale", "previous": "", "mobile": "09123456789",
+            "full_name": "پریسا محمدی", "traded_date": jalali_date(now), "traded_time": local_minute(now),
+            "gram_rate": "10000001", "panel": "pending", "rows-TOTAL_FORMS": "1", "rows-INITIAL_FORMS": "0",
+            "rows-0-kind": "gold", "rows-0-code": gold.code, "rows-0-entered_weight": "11.125",
+        }
+        raw = QueryDict(mutable=True)
+        raw.update(payload)
+        form, rows = counter_views.parse_entry(raw, "sale", legacy_sale=True)
+        data = counter_views.valid_entry(form, rows)
+        price = counter.quote(data)
+        session = self.client.session
+        session["counter_drafts"] = {
+            str(draft): {"payload": payload, "review": counter_views.review_signature(data, price)},
+        }
+        session.save()
+
+        review = reverse("accounting:review", args=[draft])
+        response = self.client.get(review)
+        self.assertContains(response, "بازبینی فروش")
+        self.assertEqual(self.client.get(response.context["back"]).context["rows"][0]["sale_price"].value(),
+                         "111250011")
+        self.client.post(review)
+        self.assertEqual(Document.objects.get(request_key=draft).lines.get().amount, D("111250011.125"))
+
+    def test_percentage_weight_appears_in_gold_details_and_sale_selection(self):
+        gold = self.piece(net_weight=D("3.470"), fee_amount=D(6))
+        coin = self.piece(kind=Piece.Kind.COIN, fee_method=Piece.Fee.FIXED)
+        self.client.force_login(self.manager)
+        detail = self.client.get(reverse("piece", args=[gold.code]))
+        self.assertContains(detail, "وزن ترازو با اجرت")
+        self.assertContains(detail, "۳٫۶۷۸")
+        self.assertNotContains(self.client.get(reverse("piece", args=[coin.code])), "وزن ترازو با اجرت")
+        selection = self.client.get(reverse("accounting:piece-search"), {"q": gold.code, "kind": "gold"}).json()
+        self.assertEqual(D(selection["pieces"][0]["weight_with_fee"]), D("3.6782"))
+        entry = self.client.get(reverse("accounting:entry", args=["sale"]), {"code": gold.code})
+        self.assertContains(entry, "وزن ترازو با اجرت · ۳٫۶۷۸ گرم")
 
     def test_paged_filtered_weight_matches_workbook(self):
         for index in range(26):

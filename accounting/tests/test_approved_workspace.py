@@ -132,7 +132,7 @@ class RevisionTests(CounterFixture, TestCase):
             "traded_date": jalali_date(original.traded_at), "traded_time": local_minute(original.traded_at),
             "gram_rate": "11000000", "panel": "pending", "reason": "اصلاح نرخ", "next": next_url,
             "rows-TOTAL_FORMS": 1, "rows-INITIAL_FORMS": 1, "rows-0-code": piece.code, "rows-0-kind": "coin",
-            "rows-0-coin_adjustment": "500000",
+            "rows-0-sale_price": "110500000",
         }
         review = reverse("accounting:review", args=[draft])
         self.assertRedirects(self.client.post(edit, data), review)

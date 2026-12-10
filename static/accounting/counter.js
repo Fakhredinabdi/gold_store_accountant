@@ -1,6 +1,13 @@
 (() => {
   const fa = new Intl.NumberFormat("fa-IR");
-  const grams = new Intl.NumberFormat("fa-IR", {minimumFractionDigits: 3, maximumFractionDigits: 3});
+  const fractionalGrams = new Intl.NumberFormat("fa-IR", {minimumIntegerDigits: 3, useGrouping: false});
+  const roundPositive = (numerator, denominator) => (2n * numerator + denominator) / (2n * denominator);
+  const formatWeight = value => {
+    const [integer, fraction = ""] = value.split(".");
+    const milli = BigInt(integer) * 1000n + BigInt(fraction.padEnd(3, "0").slice(0, 3))
+      + (fraction.charAt(3) >= "5" ? 1n : 0n);
+    return fa.format(milli / 1000n) + "٫" + fractionalGrams.format(milli % 1000n);
+  };
   const normalize = value => value.replace(/[۰-۹٠-٩]/g, c => String(c.charCodeAt(0) & 15));
   const mobile = value => normalize(value).replace(/[\s-]/g, "").replace(/^(?:\+98|0098)/, "0");
   const money = value => {
@@ -61,6 +68,38 @@
     sync();
   }
 
+  function initSaleRates(form) {
+    const gram = form.elements.gram_rate;
+    const mesghal = form.elements.mesghal_rate;
+    const [whole, fraction] = form.querySelector("[data-rate-factor]").dataset.rateFactor.split(".");
+    const numerator = BigInt(whole + fraction);
+    const denominator = 10n ** BigInt(fraction.length);
+    let derived;
+
+    function update(input, output, multiply, divide) {
+      const raw = normalize(input.value.trim()).replace(/٬/g, ",");
+      const limit = input === gram ? 12 : 13;
+      const valid = /^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(raw);
+      const digits = raw.replaceAll(",", "");
+      const converted = valid && digits.length <= limit ? roundPositive(BigInt(digits) * multiply, divide) : 0n;
+      const shown = converted > 0n && (output !== gram || converted < 10n ** 12n);
+      input.removeAttribute("data-derived-rate");
+      output.toggleAttribute("data-derived-rate", shown);
+      output.value = shown ? fa.format(converted) : "";
+      derived = output;
+    }
+
+    const fromGram = () => update(gram, mesghal, numerator, denominator);
+    const fromMesghal = () => update(mesghal, gram, denominator, numerator);
+    gram.addEventListener("input", fromGram);
+    mesghal.addEventListener("input", fromMesghal);
+    form.addEventListener("formdata", event => {
+      if (derived) event.formData.delete(derived.name);
+    });
+    if (gram.value && !mesghal.value) fromGram();
+    if (mesghal.value && !gram.value) fromMesghal();
+  }
+
   function initPiecePicker(choose, feedback) {
     const dialog = document.querySelector("[data-piece-picker]");
     if (typeof dialog?.showModal !== "function") return;
@@ -73,7 +112,7 @@
     let pending;
     const say = value => { message.textContent = value; message.hidden = !value; };
 
-    async function load(url, focus) {
+    async function load(url, focus, focusResults = false) {
       pending?.abort();
       const request = new AbortController();
       pending = request;
@@ -94,7 +133,11 @@
         currentUrl = url;
         say("");
         scroll.scrollTop = 0;
-        if (focus?.name) results.querySelector(`[name="${CSS.escape(focus.name)}"]:not([type=hidden])`)?.focus();
+        results.inert = false;
+        const nextFocus = focus?.name
+          ? inventory.querySelector(`[name="${CSS.escape(focus.name)}"]:not([type=hidden])`)
+          : focusResults ? inventory : null;
+        nextFocus?.focus({preventScroll: true});
       } catch (error) {
         if (!request.signal.aborted) {
           say("موجودی در این پنجره بارگذاری نشد.");
@@ -132,7 +175,7 @@
       if (!link) return;
       event.preventDefault();
       event.stopPropagation();
-      load(new URL(link.getAttribute("href"), currentUrl));
+      load(new URL(link.getAttribute("href"), currentUrl), null, true);
     });
     results.addEventListener("submit", event => {
       event.preventDefault();
@@ -156,6 +199,7 @@
     const activeRows = () => [...rows.children].filter(row => !row.hidden);
     const previewAmount = form.querySelector("[data-preview-amount]");
     const previewProfit = form.querySelector("[data-preview-profit]");
+    const previewWeight = form.querySelector("[data-preview-sold-grams]");
     const commit = form.querySelector(".counter-commit");
     let previewTimer, previewRequest;
     let lookupTimer, lookupRequest, lookedUpCustomer;
@@ -169,8 +213,6 @@
       if (row.hidden) return;
       const title = row.querySelector("[data-row-title]");
       const meta = row.querySelector("[data-row-meta]");
-      const goldInput = rowField(row, "entered_weight");
-      const coinInput = rowField(row, "coin_adjustment");
       const code = rowField(row, "code");
       const piece = code && pieces[lookupKey(code.value)];
       const kindInput = rowField(row, "kind");
@@ -181,18 +223,21 @@
         input.closest(".counter-field").hidden = !shown && !input.closest(".has-error");
         input.disabled = !shown;
       };
-      setField(goldInput, !coin);
-      setField(coinInput, coin);
       if (sale) {
         title.textContent = [kindLabel(kind), piece?.name, piece?.code || code.value].filter(Boolean).join(" · ");
         meta.textContent = piece?.location || "";
         const weight = row.querySelector("[data-piece-weight]");
         weight.hidden = !piece;
-        if (piece) weight.textContent = piece.weight ? "وزن ترازو · " + grams.format(Number(piece.weight)) + " گرم" : "وزن ترازو ثبت نشده است.";
+        if (piece) weight.textContent = piece.weight ? "وزن ترازو · " + formatWeight(piece.weight) + " گرم" : "وزن ترازو ثبت نشده است.";
+        const weighted = row.querySelector("[data-piece-weight-with-fee]");
+        weighted.hidden = !piece?.weight_with_fee;
+        weighted.textContent = weighted.hidden ? "" : "وزن ترازو با اجرت · " + formatWeight(piece.weight_with_fee) + " گرم";
         const edit = row.querySelector("[data-edit-piece]");
         edit.hidden = !piece || piece.complete;
         edit.value = piece ? "piece:" + piece.code : "";
       } else {
+        setField(rowField(row, "entered_weight"), !coin);
+        setField(rowField(row, "coin_adjustment"), coin);
         const name = rowField(row, "name").value.trim();
         title.textContent = [kindLabel(kind), name].filter(Boolean).join(" · ");
         const weight = rowField(row, "net_weight").value;
@@ -216,6 +261,12 @@
       return row;
     }
 
+    function clearPreview(message = "پس از تکمیل سند") {
+      previewAmount.textContent = message;
+      previewProfit.hidden = true;
+      if (previewWeight) previewWeight.hidden = true;
+    }
+
     function queuePreview() {
       clearTimeout(previewTimer);
       previewRequest?.abort();
@@ -226,17 +277,23 @@
         body.set("operation", "preview");
         try {
           const response = await fetch(form.action, {method: "POST", body, signal: request.signal});
-          if (!response.ok || response.redirected) return;
+          if (!response.ok || response.redirected) throw new Error("Preview unavailable");
           const data = await response.json();
           if (request.signal.aborted) return;
-          previewAmount.textContent = data.amount === null ? "پس از تکمیل سند" : money(data.amount);
-          previewProfit.hidden = data.amount === null;
-          if (!previewProfit.hidden) {
-            const negative = data.profit.startsWith("-");
-            previewProfit.textContent = (negative ? "زیان " : "سود ") + money(data.profit.replace(/^-/, ""));
+          if (data.amount === null) {
+            clearPreview();
+            return;
+          }
+          previewAmount.textContent = money(data.amount);
+          const negative = data.profit.startsWith("-");
+          previewProfit.textContent = (negative ? "زیان " : "سود ") + money(data.profit.replace(/^-/, ""));
+          previewProfit.hidden = false;
+          if (previewWeight) {
+            previewWeight.querySelector("bdi").textContent = formatWeight(data.sold_grams);
+            previewWeight.hidden = false;
           }
         } catch (error) {
-          if (error.name !== "AbortError") previewAmount.textContent = "مبلغ را در بازبینی بررسی کنید";
+          if (!request.signal.aborted) clearPreview("مبلغ را در بازبینی بررسی کنید");
         }
       }, 360);
     }
@@ -329,14 +386,16 @@
         }
         pieces[lookupKey(piece.code)] = piece;
         selectRow(row, false);
-        rowField(row, "code").value = piece.code;
+        const code = rowField(row, "code");
+        if (code.value) rowField(row, "sale_price").value = "";
+        code.value = piece.code;
         row.open = true;
         syncRow(row);
         results.replaceChildren();
         input.value = "";
         say(piece.complete ? "قطعه اضافه شد." : "وزن یا اجرت خرید قطعه نیاز به تکمیل دارد.");
         finish();
-        if (piece.complete) rowField(row, piece.kind === "coin" ? "coin_adjustment" : "entered_weight").focus();
+        if (piece.complete) rowField(row, "sale_price").focus();
         else row.querySelector("[data-edit-piece]").focus();
         queuePreview();
         return true;
@@ -468,8 +527,11 @@
       queuePreview();
     });
     for (const row of activeRows()) syncRow(row);
-    if (sale) initSearch();
-    if (form.elements.gram_rate.value) queuePreview();
+    if (sale) {
+      initSaleRates(form);
+      initSearch();
+    }
+    if (form.elements.gram_rate.value || form.elements.mesghal_rate?.value) queuePreview();
     if (window.visualViewport) {
       const viewport = window.visualViewport;
       const pin = () => {

@@ -1,9 +1,5 @@
-<div data-picker-inventory>
+<div data-picker-inventory tabindex="-1">
   {% include 'shop/inventory_search.html' %}
   {% include 'shop/inventory_filters.html' %}
-  <section class="inventory-results">
-    {% include 'shop/inventory_results_bar.html' %}
-    {% include 'shop/piece_table.html' with pieces=page.object_list %}
-    {% include 'shop/pagination.html' %}
-  </section>
+  {% include 'shop/inventory_results.html' %}
 </div>

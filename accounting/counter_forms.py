@@ -1,6 +1,6 @@
 import re
 from datetime import datetime
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
 from django.core.exceptions import ValidationError
@@ -13,6 +13,7 @@ from shop.presentation import TEHRAN, code_label, digits, jalali_date, local_min
 from .documents import Document, PanelStatus
 
 SALE = Document.Direction.SALE
+MESGHAL_FACTOR = Decimal("4.3318")
 
 
 def toman(label, *, required=True, min_value=0, max_digits=12, initial=None):
@@ -43,6 +44,7 @@ class DocumentForm(ClubCustomerForm):
     description = forms.CharField(label="شرح", required=False, max_length=500,
                                   widget=forms.Textarea(attrs={"rows": 2}))
     gram_rate = toman("نرخ هر گرم طلا (تومان)", min_value=1)
+    mesghal_rate = toman("نرخ مظنه (تومان)", min_value=1, max_digits=13, required=False)
     adjustment = toman("", required=False, max_digits=24, initial=0)
     panel = forms.ChoiceField(label="وضعیت پنل آب‌شده", widget=forms.RadioSelect, initial=PanelStatus.DONE)
     reason = forms.CharField(label="دلیل اصلاح", max_length=300, widget=forms.Textarea(attrs={"rows": 2}))
@@ -56,6 +58,13 @@ class DocumentForm(ClubCustomerForm):
         super().__init__(*args, initial=initial, **kwargs)
         self.direction = direction
         self.fields["panel"].choices = panel_choices(direction == SALE)
+        if direction == SALE:
+            self.fields["gram_rate"].required = False
+            self.rate_factor = str(MESGHAL_FACTOR)
+            for name in ("gram_rate", "mesghal_rate"):
+                self.fields[name].widget.attrs["inputmode"] = "numeric"
+        else:
+            del self.fields["mesghal_rate"]
         self.fields["adjustment"].label = ("تخفیف کل فروش (تومان)" if direction == SALE
                                            else "مبلغ اضافه‌تر خرید (تومان)")
         if not correction:
@@ -75,6 +84,18 @@ class DocumentForm(ClubCustomerForm):
         if cleaned.get("traded_date") and cleaned.get("traded_time"):
             cleaned["traded_at"] = datetime.combine(cleaned["traded_date"], cleaned["traded_time"], TEHRAN)
         cleaned.update(direction=self.direction, adjustment=cleaned.get("adjustment") or Decimal(0))
+        if self.direction == SALE and not {"gram_rate", "mesghal_rate"} & self.errors.keys():
+            gram_rate, mesghal_rate = cleaned.get("gram_rate"), cleaned.get("mesghal_rate")
+            if gram_rate is None and mesghal_rate is None:
+                self.add_error("gram_rate", "نرخ هر گرم طلا یا نرخ مظنه را وارد کنید.")
+            elif gram_rate is not None and mesghal_rate is not None:
+                self.add_error("mesghal_rate", "فقط یکی از دو نرخ را وارد کنید.")
+            elif mesghal_rate is not None:
+                rate = (mesghal_rate / MESGHAL_FACTOR).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+                try:
+                    cleaned["gram_rate"] = self.fields["gram_rate"].clean(str(rate))
+                except ValidationError:
+                    self.add_error("mesghal_rate", "نرخ هر گرم محاسبه‌شده از محدودهٔ قابل ثبت خارج است.")
         return cleaned
 
 
@@ -83,11 +104,16 @@ class SaleLineForm(forms.Form):
     code = forms.CharField(label="کد قطعه", max_length=40, widget=forms.TextInput(
         attrs={"dir": "ltr", "readonly": True, "data-piece-code": ""},
     ))
-    entered_weight = weight_field(label="وزن فروش (گرم)", min_value=Decimal("0.001"), required=False)
-    coin_adjustment = toman("اجرت فروش سکه (تومان)", required=False, max_digits=24)
+    sale_price = toman("قیمت فروش (تومان)", min_value=1, max_digits=24)
 
     def clean_code(self):
         return code_label(self.cleaned_data["code"])
+
+
+class LegacySaleLineForm(SaleLineForm):
+    sale_price = None
+    entered_weight = weight_field(label="وزن فروش (گرم)", min_value=Decimal("0.001"), required=False)
+    coin_adjustment = toman("اجرت فروش سکه (تومان)", required=False, max_digits=24)
 
 
 class PurchaseLineForm(forms.Form):
@@ -129,6 +155,8 @@ class Lines(forms.BaseFormSet):
 
 SALE_LINES = forms.formset_factory(SaleLineForm, formset=Lines, extra=0, can_delete=True,
                                    min_num=1, max_num=40, validate_max=True, absolute_max=80)
+LEGACY_SALE_LINES = forms.formset_factory(LegacySaleLineForm, formset=Lines, extra=0, can_delete=True,
+                                          min_num=1, max_num=40, validate_max=True, absolute_max=80)
 BUY_LINES = forms.formset_factory(PurchaseLineForm, formset=Lines, extra=0, can_delete=True,
                                   min_num=1, max_num=40, validate_max=True, absolute_max=80)
 

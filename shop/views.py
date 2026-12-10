@@ -176,7 +176,7 @@ def inventory_context(request, *, picker=False):
     bulk_remove = not picker and params.get("status") != "sold" and manager(request.user)
     coin_groups = None
     pieces_query = families_query = ""
-    if not picker and params.get("kind") == Piece.Kind.COIN:
+    if params.get("kind") == Piece.Kind.COIN:
         families_query = params.copy()
         for name in ("page", "weight_sot", "coin_variant", "coin_view", "location", "min_sot", "max_sot", "q"):
             families_query.pop(name, None)

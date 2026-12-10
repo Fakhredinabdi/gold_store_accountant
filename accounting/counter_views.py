@@ -1,6 +1,7 @@
 """Counter workspace endpoints."""
 import json
 import uuid
+from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.contrib import messages
@@ -16,8 +17,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from shop.exports import workbook
-from shop.models import Code, Customer, Location, Piece
-from shop.presentation import jalali_birthday, jalali_date, key, local_minute, manager, mobile_key
+from shop.models import Code, Customer, Location, Piece, percent_fee_weight
+from shop.presentation import PERSIAN, jalali_birthday, jalali_date, key, local_minute, manager, mobile_key
 from shop.query import inventory_queryset
 from shop.views import inventory_context
 
@@ -111,25 +112,34 @@ def dashboard(request):
     })
 
 
-def piece_payload(piece):
+def piece_payload(piece, retained=None):
+    source = retained or piece
+    if retained:
+        weighted = (percent_fee_weight(source.net_weight, source.fee_amount)
+                    if source.kind == Piece.Kind.GOLD and source.fee_method == Piece.Fee.PERCENT else None)
+        location = retained.location_name
+    else:
+        weighted = piece.weight_with_fee
+        location = piece.location.name if piece.location else ""
     return {
-        "code": piece.code, "name": piece.name, "kind": piece.kind, "used": piece.used,
-        "location": piece.location.name if piece.location else "بدون محل",
-        "weight": str(piece.net_weight) if piece.net_weight is not None else "",
-        "fee_method": piece.fee_method,
-        "fee_amount": str(piece.fee_amount) if piece.fee_amount is not None else "",
-        "complete": not any(label in piece.missing for label in ("وزن خالص", "اجرت")),
+        "code": piece.code, "name": retained.piece_name if retained else piece.name,
+        "kind": source.kind, "used": source.used, "location": location or "بدون محل",
+        "weight": str(source.net_weight) if source.net_weight is not None else "",
+        "weight_with_fee": str(weighted) if weighted is not None else "",
+        "fee_method": source.fee_method,
+        "fee_amount": str(source.fee_amount) if source.fee_amount is not None else "",
+        "complete": retained is not None or not any(label in piece.missing for label in ("وزن خالص", "اجرت")),
         "edit": reverse("piece-edit", args=[piece.code]),
     }
 
 
 def selected_pieces(line_forms, previous=None):
     codes = {key(form["code"].value() or "") for form in line_forms}
-    available = Q(piece__available=True)
-    if previous:
-        available |= Q(piece__document_lines__document=previous)
+    retained = {line.piece_id: line for line in previous.lines.all()} if previous else {}
+    available = Q(piece__available=True) | Q(piece_id__in=retained)
     selected = Code.objects.filter(available, pk__in=codes, piece__deleted_at__isnull=True)
-    return {match.pk: piece_payload(match.piece) for match in selected.select_related("piece__location")}
+    return {match.pk: piece_payload(match.piece, retained.get(match.piece_id))
+            for match in selected.select_related("piece__location")}
 
 
 @never_cache
@@ -161,8 +171,9 @@ def piece_picker(request):
     if not services.can_post(request.user, SALE):
         raise PermissionDenied
     context = inventory_context(request, picker=True)
-    for piece in context["page"]:
-        piece.picker_payload = json.dumps(piece_payload(piece), ensure_ascii=False)
+    if not context["grouped_coins"]:
+        for piece in context["page"]:
+            piece.picker_payload = json.dumps(piece_payload(piece), ensure_ascii=False)
     return render(request, "counter/piece_picker.html", context)
 
 
@@ -223,7 +234,7 @@ def customer_lookup(request):
     }})
 
 
-def parse_entry(raw, direction, initial_piece=None, previous=None):
+def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sale=False):
     initial = {"request_key": uuid.uuid4()}
     lines = None
     if previous:
@@ -238,21 +249,59 @@ def parse_entry(raw, direction, initial_piece=None, previous=None):
         if raw is None:
             lines = []
             for line in previous.lines.select_related("piece__category"):
-                fields = dict(kind=line.kind, entered_weight=line.entered_weight, coin_adjustment=line.coin_adjustment)
+                fields = {"kind": line.kind}
                 if direction == SALE:
-                    fields["code"] = line.piece.code if line.piece else line.code
+                    fields.update(code=line.piece.code if line.piece else line.code,
+                                  sale_price=services.whole(line.amount))
                 else:
                     location = Code.objects.filter(pk=key(line.location_code), location__deleted_at__isnull=True).first()
                     fields.update(previous_line=line.pk, name=line.piece_name, net_weight=line.net_weight,
+                                  entered_weight=line.entered_weight, coin_adjustment=line.coin_adjustment,
                                   intake=bool(line.piece_id), category=line.piece.category_id if line.piece else None,
                                   location=location.location_id if location else None)
                 lines.append(fields)
     elif initial_piece:
         lines = [{"code": initial_piece.code, "kind": initial_piece.kind}]
     form = forms.DocumentForm(raw, direction=direction, correction=bool(previous), initial=initial)
-    factory = forms.SALE_LINES if direction == SALE else forms.BUY_LINES
+    factory = forms.BUY_LINES
+    if direction == SALE:
+        factory = forms.LEGACY_SALE_LINES if legacy_sale else forms.SALE_LINES
     rows = factory(raw, prefix="rows", initial=lines)
     return form, rows
+
+
+def legacy_sale_draft(raw):
+    line_fields = {name.rsplit("-", 1)[-1] for name in raw if name.startswith("rows-")}
+    return "sale_price" not in line_fields and bool({"entered_weight", "coin_adjustment"} & line_fields)
+
+
+def upgrade_sale_draft(raw, previous):
+    if not legacy_sale_draft(raw):
+        return raw
+    form, rows = parse_entry(raw, SALE, previous=previous, legacy_sale=True)
+    try:
+        rate = form.fields["gram_rate"].clean(raw.get("gram_rate"))
+    except ValidationError:
+        return raw
+    if not rate:
+        return raw
+    updated = raw.copy()
+    pieces = selected_pieces(rows, previous)
+    for row in rows:
+        if not row.is_valid() or row.cleaned_data.get("DELETE"):
+            continue
+        data = row.cleaned_data
+        piece = pieces.get(key(data["code"]))
+        if not piece:
+            continue
+        if piece["kind"] == Piece.Kind.COIN and piece["weight"] and data["coin_adjustment"] is not None:
+            amount = Decimal(piece["weight"]) * rate + data["coin_adjustment"]
+        elif piece["kind"] == Piece.Kind.GOLD and data["entered_weight"] is not None:
+            amount = data["entered_weight"] * rate
+        else:
+            continue
+        updated[f"{row.prefix}-sale_price"] = str(services.whole(amount))
+    return updated
 
 
 def valid_entry(form, rows):
@@ -268,12 +317,21 @@ def valid_entry(form, rows):
 def render_entry(request, direction, form, rows, previous=None, dependency=None):
     sale = direction == SALE
     locations = Location.objects.exists()
+    pieces = selected_pieces(rows, previous) if sale else {}
+    if sale:
+        for row in rows:
+            row.piece_info = pieces.get(key(row["code"].value() or ""))
+        if not previous:
+            last_rate = Document.active().order_by("-created_at", "-pk").values_list("gram_rate", flat=True).first()
+            if last_rate is not None:
+                reference = f"{last_rate:,.0f}".translate(PERSIAN).replace(",", "٬")
+                form.fields["gram_rate"].widget.attrs["placeholder"] = f"نرخ معاملهٔ قبلی: {reference}"
     return render(request, "counter/entry.html", {
         "form": form, "rows": rows, "sale": sale, "direction": direction,
         "title": f"ویرایش {previous.code}" if previous else Document.Direction(direction).label,
         "has_locations": locations, "previous": previous, "dependency": dependency,
         "next": return_path(request, form.data.get("next")),
-        "selected_pieces": selected_pieces(rows, previous) if sale else {},
+        "selected_pieces": pieces,
     })
 
 
@@ -314,6 +372,8 @@ def entry_form(request, direction, previous=None):
             raise Http404
         if raw.get("previous", "") != (str(previous.pk) if previous else ""):
             raise Http404
+        if direction == SALE:
+            raw = upgrade_sale_draft(raw, previous)
     elif code := request.GET.get("code", "")[:40]:
         record = Code.objects.filter(pk=key(code), piece__available=True, piece__deleted_at__isnull=True).select_related("piece").first()
         initial_piece = record.piece if record else None
@@ -349,7 +409,10 @@ def entry_form(request, direction, previous=None):
             except ValidationError:
                 pass
             else:
-                return JsonResponse({"amount": str(price.amount), "profit": str(price.profit)})
+                preview = {"amount": str(price.amount), "profit": format(price.profit, "f")}
+                if direction == SALE:
+                    preview["sold_grams"] = format(price.sold_grams, "f")
+                return JsonResponse(preview)
         return JsonResponse({"amount": None})
     dependency = None
     if data:
@@ -410,7 +473,8 @@ def review(request, draft_id):
         raise PermissionDenied
     if not draft["review"]:
         return redirect(draft_url(request, str(draft_id)))
-    form, rows = parse_entry(raw, direction, previous=previous)
+    legacy = direction == SALE and legacy_sale_draft(raw)
+    form, rows = parse_entry(raw, direction, previous=previous, legacy_sale=legacy)
     data = valid_entry(form, rows)
     back = draft_url(request, str(draft_id))
     if not data:
