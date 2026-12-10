@@ -84,6 +84,10 @@ class OperationForm(forms.Form):
 def accounts(request):
     vault.require_manager(request.user)
     term = request.GET.get("q", "").strip()[:150]
+    account_view = request.session.get("vault_accounts_view", "cards")
+    requested_view = request.GET.get("view")
+    if requested_view in ("cards", "rows") and requested_view != account_view:
+        request.session["vault_accounts_view"] = account_view = requested_view
     latest = VaultEvent.objects.filter(account_id=OuterRef("pk"))
     deposits = Q(events__kind=VaultEvent.Kind.DEPOSIT)
     funds = ExternalFund.objects.annotate(
@@ -101,6 +105,7 @@ def accounts(request):
         "page": Paginator(rows, 25).get_page(request.GET.get("page")),
         "term": term,
         "funds": funds,
+        "account_view": account_view,
     })
 
 

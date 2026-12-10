@@ -459,3 +459,99 @@
     column-gap: 12px;
   }
 }
+
+.vault-directory {
+  scroll-margin-block-start: 84px;
+}
+.vault-directory-controls {
+  display: flex;
+  flex: 1 1 520px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.vault-layout-switch {
+  flex-shrink: 0;
+}
+.vault-row-list {
+  padding: 0;
+  overflow: clip;
+}
+.vault-account-table th {
+  background: #e3ede4;
+  color: #204638;
+}
+.vault-account-table :is(th, td):last-child {
+  text-align: end;
+}
+.vault-account-table tbody tr:focus-within {
+  background: #f3eddf;
+}
+.vault-account-table .vault-profile-initial {
+  flex-basis: 34px;
+  block-size: 34px;
+  font-size: .96rem;
+}
+.vault-row-weight {
+  display: inline-block;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #e3ede4;
+  color: #143b30;
+  font-weight: 750;
+}
+.vault-account-table .vault-row-link {
+  display: inline-flex;
+  white-space: nowrap;
+}
+@media (max-width: 900px) {
+  .vault-row-list {
+    border: 0;
+    background: transparent;
+  }
+  .vault-account-table tbody {
+    gap: 0;
+    padding: 0;
+  }
+  .vault-account-table tbody tr {
+    border-radius: 0;
+    border-block-end-width: 0;
+  }
+  .vault-account-table tbody tr:first-child {
+    border-start-start-radius: var(--radius);
+    border-start-end-radius: var(--radius);
+  }
+  .vault-account-table tbody tr:last-child {
+    border-end-start-radius: var(--radius);
+    border-end-end-radius: var(--radius);
+    border-block-end-width: 1px;
+  }
+  .vault-account-table td:first-child {
+    grid-column: span 2;
+  }
+  .vault-account-table td:last-child {
+    align-self: end;
+  }
+}
+@media (max-width: 600px) {
+  .vault-directory-controls .vault-search {
+    flex-basis: 100%;
+  }
+  .vault-directory-controls {
+    justify-content: flex-start;
+  }
+  .vault-account-table td:first-child {
+    grid-column: 1 / -1;
+  }
+  .vault-account-table .vault-row-link {
+    min-height: 44px;
+    max-inline-size: 100%;
+    padding-inline: 8px;
+    gap: 4px;
+    font-size: .75rem;
+    white-space: normal;
+  }
+  .vault-row-link .icon {
+    flex-shrink: 0;
+  }
+}

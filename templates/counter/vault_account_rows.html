@@ -1,0 +1,37 @@
+{% load shop_ui %}
+<div class="panel vault-row-list">
+  <table class="responsive-table vault-account-table" aria-labelledby="accounts-title" role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">نام و نام خانوادگی</th>
+        <th scope="col" role="columnheader">موجودی طلا</th>
+        <th scope="col" role="columnheader">شماره تلفن</th>
+        <th scope="col" role="columnheader">آخرین عملیات</th>
+        <th scope="col" role="columnheader"><span class="sr-only">مشاهدهٔ حساب</span></th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {% for account in page %}
+      <tr role="row">
+        <td role="cell">
+          <div class="vault-profile-identity">
+            <span class="vault-profile-initial" aria-hidden="true">{{ account.customer.full_name|first }}</span>
+            <strong>{{ account.customer.full_name }}</strong>
+          </div>
+        </td>
+        <td role="cell" data-label="موجودی طلا">
+          <span class="vault-row-weight"><bdi>{{ account.current_balance|vault_weight }}</bdi> گرم</span>
+        </td>
+        <td role="cell" data-label="شماره تلفن"><bdi>{{ account.customer.mobile_key|fa }}</bdi></td>
+        <td role="cell" data-label="آخرین عملیات"><bdi>{{ account.last_operation|jalali }}</bdi></td>
+        <td role="cell">
+          <a class="button secondary vault-row-link" href="{% url 'vault-account' account.public_id %}">
+            مشاهدهٔ حساب <span class="sr-only">{{ account.customer.full_name }}</span>
+            {% include 'shop/icon.html' with name='arrow' %}
+          </a>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

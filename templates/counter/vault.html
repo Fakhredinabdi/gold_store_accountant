@@ -24,16 +24,29 @@
 </section>
 {% endif %}
 
-<section class="vault-directory" aria-labelledby="accounts-title">
+<section class="vault-directory" id="vault-directory" aria-labelledby="accounts-title">
   <header class="vault-directory-header">
     <div><h2 id="accounts-title">حساب‌های مشتریان</h2><p>{{ page.paginator.count|fa }} حساب{% if term %} در نتایج جست‌وجو{% endif %}</p></div>
-    <form method="get" role="search" class="vault-search">
-      <label class="sr-only" for="vault-search">نام، شماره تلفن یا کد ملی</label>
-      <input id="vault-search" name="q" value="{{ term }}" type="search" placeholder="نام، شماره تلفن یا کد ملی">
-      <button class="button secondary" type="submit">{% include 'shop/icon.html' with name='search' %} جست‌وجو</button>
-    </form>
+    <div class="vault-directory-controls">
+      <form method="get" action="#vault-directory" role="search" class="vault-search">
+        <input type="hidden" name="view" value="{{ account_view }}">
+        <label class="sr-only" for="vault-search">نام، شماره تلفن یا کد ملی</label>
+        <input id="vault-search" name="q" value="{{ term }}" type="search" placeholder="نام، شماره تلفن یا کد ملی">
+        <button class="button secondary" type="submit">{% include 'shop/icon.html' with name='search' %} جست‌وجو</button>
+      </form>
+      <nav class="inventory-segments vault-layout-switch" aria-label="نمای حساب‌ها">
+        <a class="inventory-segment" href="{% querystring view='cards' page=None %}#vault-directory"{% if account_view == 'cards' %} aria-current="true"{% endif %}>
+          {% include 'shop/icon.html' with name='cards' %} نمایش ستونی
+        </a>
+        <a class="inventory-segment" href="{% querystring view='rows' page=None %}#vault-directory"{% if account_view == 'rows' %} aria-current="true"{% endif %}>
+          {% include 'shop/icon.html' with name='rows' %} نمایش سطری
+        </a>
+      </nav>
+    </div>
   </header>
-  {% if page.object_list %}
+  {% if page.object_list and account_view == "rows" %}
+    {% include 'counter/vault_account_rows.html' %}
+  {% elif page.object_list %}
     <div class="vault-profile-grid">
       {% for account in page %}
       <article class="panel vault-profile">
@@ -67,7 +80,7 @@
     </div>
   {% else %}
     <div class="panel vault-empty">
-      {% if term %}<p>با این عبارت حسابی پیدا نشد.</p><a class="text-link" href="{% url 'vault' %}">نمایش همهٔ حساب‌ها</a>
+      {% if term %}<p>با این عبارت حسابی پیدا نشد.</p><a class="text-link" href="{% url 'vault' %}?view={{ account_view }}#vault-directory">نمایش همهٔ حساب‌ها</a>
       {% else %}<p>هنوز حسابی در صندوق ثبت نشده است.</p><a class="text-link" href="{% url 'vault-register' %}">ثبت اولین حساب</a>{% endif %}
     </div>
   {% endif %}

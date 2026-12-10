@@ -254,6 +254,30 @@ class VaultTests(VaultFixture, TestCase):
         self.assertContains(overview, "حساب‌های صندوق")
         self.assertNotContains(overview, 'aria-label="حسابداری"')
 
+    def test_vault_directory_view_persists_through_search_and_pagination(self):
+        self.client.force_login(self.actor)
+        url = reverse("vault")
+        self.assertContains(self.client.get(url), 'class="panel vault-profile"')
+
+        customers = Customer.objects.bulk_create([
+            Customer(full_name=f"حساب آزمایشی {index:02}", mobile=f"091211200{index:02}",
+                     mobile_key=f"091211200{index:02}")
+            for index in range(26)
+        ])
+        VaultAccount.objects.bulk_create(VaultAccount(customer=customer, actor=self.actor) for customer in customers)
+        response = self.client.get(url, {"q": "آزمایشی", "view": "rows"})
+        self.assertContains(response, 'class="responsive-table vault-account-table"')
+        self.assertContains(response, "view=rows&amp;page=2")
+        self.assertEqual(len(response.context["page"]), 25)
+        page_two = self.client.get(url, {"q": "آزمایشی", "view": "rows", "page": 2})
+        self.assertContains(page_two, "حساب آزمایشی 25")
+        self.assertNotContains(page_two, "حساب آزمایشی 00")
+
+        self.assertContains(self.client.get(url, {"q": self.customer.mobile_key}), "vault-account-table")
+        cards = self.client.get(url, {"q": "آزمایشی", "view": "cards"})
+        self.assertContains(cards, 'class="panel vault-profile"')
+        self.assertNotContains(cards, "vault-account-table")
+
     def test_vault_club_permissions_review_receipt_and_reports(self):
         viewer = get_user_model().objects.create_user("plain")
         self.client.force_login(viewer)
