@@ -1,0 +1,20 @@
+{% extends 'counter/base.html' %}
+{% block title %}حذف دائمی مشتری | کمند{% endblock %}
+{% block section %}باشگاه مشتریان{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div>
+  <a class="back" href="{% url 'customer' customer.public_id %}">{{ customer.full_name }}</a>
+  <h1>حذف دائمی مشتری</h1>
+</div></div>
+<form method="post" class="panel simple-panel stack counter-receipt">
+  {% csrf_token %}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  <p>پروندهٔ {{ customer.full_name }} به‌صورت دائمی حذف می‌شود. سوابق او در تاریخچهٔ تغییرات باقی می‌ماند.</p>
+  {% if blocker %}<p class="notice warning">{{ blocker }}</p>
+  {% else %}{% include 'counter/field.html' with field=form.reason %}{% endif %}
+  <div class="actions">
+    {% if not blocker %}<button type="submit" class="button customer-delete-confirm">تأیید حذف دائمی</button>{% endif %}
+    <a href="{% url 'customer' customer.public_id %}" class="button secondary">بازگشت به پروندهٔ مشتری</a>
+  </div>
+</form>
+{% endblock %}

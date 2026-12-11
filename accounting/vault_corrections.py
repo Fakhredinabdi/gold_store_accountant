@@ -10,7 +10,7 @@ from shop.presentation import TEHRAN
 
 from . import vault_services as vault
 from .access import actor_name
-from .vault_models import VaultChange, VaultEvent, VaultReplacement
+from .vault_models import VaultAccount, VaultChange, VaultEvent, VaultReplacement
 
 
 TERMS = (
@@ -161,6 +161,8 @@ def restore(change, actor, reason):
     if latest_change(account, change.source_event_id).pk != change.pk:
         raise ValidationError("ابتدا آخرین تغییر این حساب یا تراکنش را بررسی کنید.")
     if change.archived is not None:
+        if VaultAccount.objects.filter(pk=account.pk, customer__deleted_at__isnull=False).exists():
+            raise ValidationError("پروندهٔ مشتری این حساب حذف شده است.")
         return record_change(account, actor, VaultChange.Action.RESTORE, reason,
                              archived=not change.archived, reverts=change)
     current = account.events.current().filter(Q(source_id=change.source_event_id) | Q(pk=change.source_event_id)).first()

@@ -34,8 +34,6 @@ class DebtSettlement(models.Model):
 
 
 class ManualDebt(models.Model):
-    is_direct_debt = True
-
     request_key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     customer = models.ForeignKey("shop.Customer", on_delete=models.PROTECT, related_name="manual_debts")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

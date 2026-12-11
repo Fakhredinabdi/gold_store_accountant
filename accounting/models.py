@@ -2,6 +2,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.core.serializers.json import DjangoJSONEncoder
 from django.db.models.functions import Now
 
 from shop.models import photo_path
@@ -56,6 +57,21 @@ class Audit(models.Model):
     actor_name = models.CharField(max_length=150, blank=True)
     action = models.CharField(max_length=40)
     details = models.JSONField(default=dict)
+
+
+class CustomerRemoval(models.Model):
+    customer_id = models.PositiveBigIntegerField(unique=True)
+    public_id = models.UUIDField(unique=True)
+    customer_name = models.CharField(max_length=150)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    actor_name = models.CharField(max_length=150)
+    created_at = models.DateTimeField(auto_now_add=True)
+    reason = models.CharField(max_length=300)
+    profile = models.JSONField(encoder=DjangoJSONEncoder)
+    history = models.JSONField(encoder=DjangoJSONEncoder)
+
+    class Meta:
+        ordering = ["-pk"]
 
 
 class Direction(models.TextChoices):

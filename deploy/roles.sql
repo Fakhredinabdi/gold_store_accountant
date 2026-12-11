@@ -35,7 +35,7 @@ FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
     'shop_movement', 'shop_receipt', 'shop_saleline', 'shop_receiptreturn', 'shop_intakebatch', 'shop_removalbatch',
     'accounting_document', 'accounting_documentline', 'accounting_panelevent', 'accounting_documentreversal',
     'accounting_documentrevision', 'accounting_vaultaccount', 'accounting_vaultallocation',
-    'accounting_debtsettlement', 'accounting_debtallocation', 'accounting_manualdebt',
+    'accounting_debtsettlement', 'accounting_debtallocation', 'accounting_manualdebt', 'accounting_customerremoval',
     'accounting_externalfund', 'accounting_vaultchange', 'accounting_vaultreplacement', 'accounting_vaultevent', 'accounting_vaultrule',
     'accounting_activation', 'accounting_appexecution', 'accounting_audit', 'accounting_correction',
     'accounting_customer', 'accounting_customerentry', 'accounting_evidence', 'accounting_gold', 'accounting_rate',
@@ -53,6 +53,10 @@ SELECT format('GRANT INSERT, UPDATE, DELETE ON TABLE %I TO ganjineh_web', tablen
 FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
     'django_session', 'auth_user_user_permissions'
 ]) \gexec
+
+-- The customer profile trigger requires the matching append-only removal event.
+SELECT 'GRANT DELETE ON shop_customer TO ganjineh_web'
+WHERE to_regclass('public.accounting_customerremoval') IS NOT NULL \gexec
 
 CREATE SCHEMA IF NOT EXISTS logs AUTHORIZATION ganjineh_migrate;
 ALTER SCHEMA logs OWNER TO ganjineh_migrate;

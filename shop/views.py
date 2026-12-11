@@ -7,6 +7,7 @@ from hashlib import sha256
 from urllib.parse import urlencode
 
 import qrcode
+from django import forms
 from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
@@ -23,7 +24,8 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from accounting import debts
+from accounting import customer_audit, debts
+from accounting.models import CustomerRemoval
 from accounting.access import allowed, audit, can_manage_customer_club, can_read_customer_club, is_owner, owner_id, require
 
 from . import services
@@ -689,9 +691,21 @@ def group_dissolve(request, code, group_id):
     return redirect(reverse("location", args=[location.code]) + "#connections")
 
 
-@manager_required
+@never_cache
 @require_GET
 def inventory_history(request):
+    if request.GET.get("show") == "customers":
+        if not can_manage_customer_club(request.user):
+            raise PermissionDenied
+        term = request.GET.get("q", "").strip()[:100]
+        removals = CustomerRemoval.objects.all()
+        if term:
+            removals = removals.filter(Q(customer_name__icontains=term) | Q(actor_name__icontains=term))
+        return render(request, "shop/history.html", {
+            "page": page_for(request, removals), "params": request.GET, "customer_removal_list": True,
+        })
+    if not manager(request.user):
+        raise PermissionDenied
     term = request.GET.get("q", "").strip()[:100]
     if request.GET.get("show") == "removals":
         batches = RemovalBatch.objects.select_related("actor").annotate(
@@ -941,7 +955,7 @@ def customers(request):
     can_manage = can_manage_customer_club(request.user)
     archived = can_manage and request.GET.get("club") == "archived"
     term = request.GET.get("q", "").strip()[:100]
-    rows = Customer.objects.filter(archived_at__isnull=not archived).annotate(
+    rows = Customer.objects.filter(deleted_at__isnull=True, archived_at__isnull=not archived).annotate(
         document_count=Count("documents", distinct=True,
                              filter=Q(documents__reversal__isnull=True, documents__supersession__isnull=True)),
         archive_count=Count("receipts", filter=Q(receipts__counter_document__isnull=True), distinct=True),
@@ -981,7 +995,7 @@ def customer_create(request):
 def customer_archive(request, public_id):
     if not can_manage_customer_club(request.user):
         raise PermissionDenied
-    customer = get_object_or_404(Customer, public_id=public_id)
+    customer = get_object_or_404(Customer, public_id=public_id, deleted_at__isnull=True)
     if request.method == "POST":
         action = request.POST.get("action")
         if action not in ("archive", "restore"):
@@ -1002,20 +1016,62 @@ def customer_archive(request, public_id):
     })
 
 
-def _customer_history_page(request, documents, manual):
-    sales = documents.order_by().annotate(event_time=F("traded_at"), event_source=Value("document"))
-    direct = manual.order_by().annotate(event_time=F("created_at"), event_source=Value("direct"))
+class CustomerRemovalForm(forms.Form):
+    reason = forms.CharField(label="دلیل حذف", max_length=300, widget=forms.Textarea(attrs={"rows": 3}))
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def customer_delete(request, public_id):
+    if not can_manage_customer_club(request.user):
+        raise PermissionDenied
+    customer = get_object_or_404(Customer, public_id=public_id, deleted_at__isnull=True)
+    form = CustomerRemovalForm(request.POST if request.method == "POST" else None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            event = customer_audit.remove_customer(customer.pk, request.user, form.cleaned_data["reason"])
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "مشتری حذف شد و سابقه در تاریخچهٔ تغییرات ثبت شد.")
+            return redirect("customer-removal-detail", pk=event.pk)
+    return render(request, "shop/customer_delete.html", {
+        "customer": customer, "form": form, "blocker": customer_audit.removal_blocker(customer),
+    })
+
+
+@never_cache
+@require_GET
+def customer_removal_detail(request, pk):
+    if not can_manage_customer_club(request.user):
+        raise PermissionDenied
+    removal = get_object_or_404(CustomerRemoval, pk=pk)
+    timeline = [{**item, "at": parse_datetime(item["at"])} for item in removal.history]
+    return render(request, "shop/customer_removal.html", {
+        "removal": removal, "page": page_for(request, timeline),
+    })
+
+
+def _customer_history_page(request, sources):
     fields = ("event_time", "pk", "event_source")
-    timeline = sales.values_list(*fields).union(direct.values_list(*fields), all=True).order_by(
-        "-event_time", "-pk", "event_source",
-    )
-    page = page_for(request, timeline)
-    items = list(page)
-    documents = documents.in_bulk(pk for _, pk, source in items if source == "document")
-    manual = manual.in_bulk(pk for _, pk, source in items if source == "direct")
-    page.object_list = [
-        documents[pk] if source == "document" else manual[pk] for _, pk, source in items
+    queries = [
+        rows.order_by().annotate(event_time=F(timestamp), event_source=Value(source)).values_list(*fields)
+        for source, (rows, timestamp) in sources.items()
     ]
+    first, *rest = queries
+    timeline = first.union(*rest, all=True).order_by("-event_time", "-pk", "event_source")
+    page = page_for(request, timeline)
+    entries = list(page)
+    loaded = {
+        source: rows.in_bulk(pk for _, pk, kind in entries if kind == source)
+        for source, (rows, _) in sources.items()
+    }
+    page.object_list = []
+    for timestamp, pk, source in entries:
+        event = loaded[source].get(pk)
+        if event is not None:
+            event.timeline_at, event.timeline_kind = timestamp, source
+            page.object_list.append(event)
     return page
 
 
@@ -1024,7 +1080,7 @@ def _customer_history_page(request, documents, manual):
 def customer_detail(request, public_id):
     if not can_read_customer_club(request.user):
         raise PermissionDenied
-    customer = get_object_or_404(Customer, public_id=public_id)
+    customer = get_object_or_404(Customer, public_id=public_id, deleted_at__isnull=True)
     can_manage = can_manage_customer_club(request.user)
     can_edit = can_manage and not customer.archived_at
     if request.method == "POST" and not can_edit:
@@ -1059,19 +1115,24 @@ def customer_detail(request, public_id):
     if history_filter not in ("sale", "buy", "debt", "open", "direct", "settlements"):
         history_filter = ""
     if history_filter in ("sale", "buy"):
-        documents, manual = documents.filter(direction=history_filter), manual.none()
+        documents = documents.filter(direction=history_filter)
     documents = debts.sale_debts(documents)
     if history_filter in ("debt", "open"):
         documents = documents.filter(debt_amount__gt=0)
     if history_filter == "open":
         documents, manual = documents.filter(remaining_toman__gt=0), manual.filter(remaining_toman__gt=0)
-    if history_filter == "direct":
-        documents = documents.none()
-    page = page_for(request, payments) if history_filter == "settlements" else _customer_history_page(request, documents, manual)
+    sources = {}
+    if history_filter not in ("settlements", "direct"):
+        sources["document"] = documents, "traded_at"
+    if history_filter in ("", "debt", "open", "direct"):
+        sources["direct"] = manual, "created_at"
+    if history_filter in ("", "settlements"):
+        sources["payment"] = payments, "created_at"
+    if history_filter in ("", "sale") and allowed(request.user, "read_customers", legacy=True):
+        sources["receipt"] = historical.select_related("return_event"), "purchased_at"
+    page = _customer_history_page(request, sources)
     return render(request, "shop/customer.html", {
         "customer": customer, "form": form, "balance": balance, "history_filter": history_filter, "page": page,
-        "recent_payments": payments[:5] if not history_filter else (),
-        "historical": historical if history_filter in ("", "sale") else (),
         "totals": totals, "can_manage": can_manage, "can_edit": can_edit,
         "can_settle": debts.can_settle(request.user) and not customer.archived_at,
     })

@@ -645,7 +645,9 @@ def set_customer_archived(customer_id, actor, *, archived):
     if not can_manage_customer_club(actor):
         raise PermissionDenied
     lock_inventory()
-    customer = Customer.objects.select_for_update().get(pk=customer_id)
+    customer = Customer.objects.select_for_update().filter(pk=customer_id, deleted_at__isnull=True).first()
+    if customer is None:
+        raise ValidationError("پروندهٔ مشتری حذف شده است.")
     if bool(customer.archived_at) == archived:
         return
     if archived and customer_balances(customer)["toman"]:
@@ -658,7 +660,9 @@ def set_customer_archived(customer_id, actor, *, archived):
 @transaction.atomic
 def update_customer(customer_id, data):
     lock_inventory()
-    customer = Customer.objects.select_for_update().get(pk=customer_id)
+    customer = Customer.objects.select_for_update().filter(pk=customer_id, deleted_at__isnull=True).first()
+    if customer is None:
+        raise ValidationError("پروندهٔ مشتری حذف شده است.")
     if customer.archived_at:
         raise ValidationError("برای ویرایش، ابتدا مشتری را از بایگانی بازیابی کنید.")
     mobile = mobile_key(data["mobile"])

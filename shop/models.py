@@ -173,6 +173,7 @@ class Customer(models.Model):
     birthday = models.DateField(null=True, blank=True)
 
     archived_at = models.DateTimeField(null=True, editable=False)
+    deleted_at = models.DateTimeField(null=True, editable=False)
 
     class Meta:
         ordering = ["full_name", "id"]

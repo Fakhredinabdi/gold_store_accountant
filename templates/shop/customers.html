@@ -10,6 +10,7 @@
 <nav class="tabs" aria-label="باشگاه مشتریان">
   <a{% if not archived %} class="selected" aria-current="page"{% endif %} href="{% url 'customers' %}">مشتریان</a>
   {% if can_manage %}<a{% if archived %} class="selected" aria-current="page"{% endif %} href="{% url 'customers' %}?club=archived">مشتریان بایگانی‌شده</a>{% endif %}
+  {% if can_manage %}<a href="{% url 'inventory-history' %}?show=customers">تاریخچهٔ حذف مشتریان</a>{% endif %}
   {% if customer_read %}<a href="{% url 'sales' %}">رسیدهای فروش</a>{% endif %}
   {% if counter_read %}<a href="{% url 'accounting:log' %}">لاگ معاملات</a>{% endif %}
 </nav>
@@ -29,7 +30,7 @@
   {% if page.object_list %}<div class="table-wrap"><table class="responsive-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">نام مشتری</th><th scope="col" role="columnheader">کد ملی</th><th scope="col" role="columnheader">موبایل</th><th scope="col" role="columnheader">تعداد معامله</th><th scope="col" role="columnheader">ماندهٔ بدهی</th>{% if can_manage %}<th scope="col" role="columnheader">اقدام</th>{% endif %}</tr></thead><tbody role="rowgroup">
   {% for customer in page %}<tr role="row"><td role="cell" data-label="نام مشتری"><a href="{% url 'customer' customer.public_id %}" class="text-link">{{ customer.full_name }}</a></td><td role="cell" data-label="کد ملی"><bdi class="code">{{ customer.national_id|default_if_none:'—'|fa }}</bdi></td><td role="cell" data-label="موبایل"><bdi>{{ customer.mobile|default:'—'|fa }}</bdi></td><td role="cell" data-label="تعداد معامله">{{ customer.document_count|add:customer.archive_count|fa }}</td>
     <td role="cell" data-label="ماندهٔ بدهی">{% if customer.debt_toman %}<bdi>{{ customer.debt_toman|toman }}</bdi> تومان · <bdi>{{ customer.debt_grams|debt_weight }}</bdi> گرم{% else %}—{% endif %}</td>
-    {% if can_manage %}<td role="cell" data-label="اقدام"><a class="button secondary" href="{% url 'customer-archive' customer.public_id %}">{% if archived %}بازیابی{% else %}بایگانی{% endif %}<span class="sr-only"> {{ customer.full_name }}</span></a></td>{% endif %}</tr>{% endfor %}
+    {% if can_manage %}<td role="cell" data-label="اقدام"><div class="actions customer-row-actions"><a class="button secondary" href="{% url 'customer-archive' customer.public_id %}">{% if archived %}بازیابی{% else %}بایگانی{% endif %}<span class="sr-only"> {{ customer.full_name }}</span></a><a class="button danger-outline" href="{% url 'customer-delete' customer.public_id %}">حذف دائمی<span class="sr-only"> {{ customer.full_name }}</span></a></div></td>{% endif %}</tr>{% endfor %}
   </tbody></table></div>{% else %}<div class="empty"><h2>مشتری پیدا نشد</h2></div>{% endif %}
   {% include 'shop/pagination.html' %}
 </section>

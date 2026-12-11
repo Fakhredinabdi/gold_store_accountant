@@ -93,6 +93,7 @@
       syncSelection(next.querySelector(removalSelector), main.querySelector(removalSelector)?.open);
       main.replaceWith(next);
       window.htmx?.process(next);
+      next.dispatchEvent(new CustomEvent("shop:content-replaced", {bubbles: true}));
       if (push && url.href !== location.href) history.pushState({ filtered: true }, "", url);
       if (focus?.kindFilter) {
         next.querySelector('[data-kind-filter][aria-current="page"]')?.focus({ preventScroll: true });

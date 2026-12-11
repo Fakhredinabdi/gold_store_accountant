@@ -10,7 +10,7 @@
   <header class="simple-panel">
     <div class="inline-heading"><h2>گنجینه · رسید {{ receipt.pk|fa }}</h2><span class="badge {% if receipt.reversed_at %}gold{% else %}green{% endif %}">{% if receipt.reversed_at %}برگشت خورده{% else %}ثبت شده{% endif %}</span></div>
     <dl class="facts">
-      <div><dt>خریدار</dt><dd><a href="{% url 'customer' receipt.customer.public_id %}">{{ receipt.buyer_name }}</a></dd></div>
+      <div><dt>خریدار</dt><dd>{% if receipt.customer.deleted_at %}{{ receipt.buyer_name }}{% else %}<a href="{% url 'customer' receipt.customer.public_id %}">{{ receipt.buyer_name }}</a>{% endif %}</dd></div>
       <div><dt>کد ملی</dt><dd><bdi class="code">{{ receipt.buyer_national_id }}</bdi></dd></div>
       <div><dt>زمان خرید</dt><dd>{{ receipt.purchased_at|jalali }} · <bdi>{{ receipt.purchased_at|minute }}</bdi> تهران</dd></div>
       <div><dt>فروشنده</dt><dd>{{ receipt.seller_name }}</dd></div>

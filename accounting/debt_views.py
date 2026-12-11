@@ -28,7 +28,7 @@ class SettlementForm(forms.Form):
 def settle_customer(request, public_id):
     if not debts.can_settle(request.user):
         raise PermissionDenied
-    customer = get_object_or_404(Customer, public_id=public_id)
+    customer = get_object_or_404(Customer, public_id=public_id, deleted_at__isnull=True)
     form = SettlementForm(request.POST if request.method == "POST" else None)
     if request.method == "POST" and form.is_valid():
         try:
@@ -59,7 +59,7 @@ class ManualDebtForm(forms.Form):
 def create_customer_debt(request, public_id):
     if not can_manage_customer_club(request.user):
         raise PermissionDenied
-    customer = get_object_or_404(Customer, public_id=public_id)
+    customer = get_object_or_404(Customer, public_id=public_id, deleted_at__isnull=True)
     if customer.archived_at and request.method == "GET":
         messages.error(request, "برای ثبت بدهی، ابتدا مشتری را از بایگانی بازیابی کنید.")
         return redirect("customer", public_id=public_id)

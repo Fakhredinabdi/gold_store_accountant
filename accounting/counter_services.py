@@ -50,6 +50,8 @@ def customer_for(data, *, create=False, previous=None):
     national_id = data["national_id"] or None
     mobile = data["mobile"]
     birthday = jalali_birthday(data["birthday"])
+    if previous and previous.customer.deleted_at:
+        raise ValidationError("پروندهٔ مشتری این سند حذف شده است.")
     if previous and (mobile, data["full_name"], national_id, birthday) == (
         previous.customer_mobile, previous.customer_name, previous.customer_national_id or None,
         jalali_birthday(previous.customer_birthday),

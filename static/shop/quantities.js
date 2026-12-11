@@ -40,5 +40,6 @@
   document.addEventListener("input", update, true);
   document.addEventListener("compositionend", update);
   document.addEventListener("focusin", update);
+  document.addEventListener("shop:content-replaced", event => initialize(event.target));
   document.addEventListener("htmx:afterSwap", event => initialize(event.detail.target));
 })();

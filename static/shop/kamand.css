@@ -960,3 +960,66 @@ section:not(:has(.inventory-bulk[open])) > .piece-gallery .inventory-bulk-check 
 
 .customer-club-actions { margin-block-end: 14px; }
 .customer-balance button:disabled { opacity: .55; cursor: default; }
+
+.tabs { flex-wrap: wrap; gap: 8px; }
+.tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  line-height: 1.4;
+}
+.tabs a.selected { background: var(--mint); border-color: #bacdbf; color: var(--green); }
+.actions > .button { max-inline-size: 100%; text-align: center; }
+.customer-row-actions { gap: 6px; justify-content: flex-start; }
+.customer-delete-confirm { background: #843e2e; border-color: #843e2e; color: #fffaf1; }
+.customer-delete-confirm:hover { background: #6c3125; border-color: #6c3125; color: #fffaf1; }
+.customer-history-filter { padding: 8px 0; border-block-end: 1px solid var(--line); }
+.customer-history-filter label { font-weight: 700; }
+.customer-history-filter select { min-inline-size: min(100%, 12rem); }
+.customer-timeline {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.customer-event {
+  display: grid;
+  gap: 7px;
+  min-inline-size: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid #aebfb4;
+  border-radius: 12px;
+  background: #fffdf6;
+  overflow-wrap: anywhere;
+}
+.customer-event[data-kind="direct"], .customer-event[data-kind="debt"] { border-inline-start-color: #a97256; }
+.customer-event[data-kind="payment"], .customer-event[data-kind="settlement"] { border-inline-start-color: #54806c; }
+.customer-event-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.customer-event-identity { display: grid; gap: 2px; min-inline-size: 0; }
+.customer-event-identity time { color: var(--muted); font-size: .79rem; }
+.customer-event-amount { color: var(--green); font-variant-numeric: tabular-nums; }
+.customer-event .facts { margin: 0; padding: 0; }
+.customer-event-link { justify-self: start; padding-block: 4px; }
+.customer-event p { margin: 0; }
+.customer-empty { padding: 12px 0; margin: 0; }
+[data-view="customer-removal-detail"] .main > .panel + .panel { margin-block-start: 14px; }
+
+@media (601px <= width <= 720px) {
+  .inventory-filter-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .customer-layout .customer-history { order: -1; }
+  .customer-history-filter { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .customer-history-filter select { width: 100%; }
+  .customer-event { padding: 10px; }
+  .nav a span { overflow-wrap: anywhere; }
+}

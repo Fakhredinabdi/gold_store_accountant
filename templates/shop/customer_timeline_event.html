@@ -1,0 +1,47 @@
+{% load shop_ui %}
+<li class="customer-event customer-activity" data-kind="{{ entry.timeline_kind }}">
+  <div class="customer-event-header">
+    <div class="customer-event-identity">
+      <strong>
+        {% if entry.timeline_kind == "direct" %}بدهی مستقیم
+        {% elif entry.timeline_kind == "receipt" %}رسید فروش{% if entry.reversed_at %} · برگشت‌خورده{% endif %}
+        {% elif entry.timeline_kind == "payment" %}{{ entry.get_mode_display }}
+        {% else %}{{ entry.get_direction_display }}{% endif %}
+      </strong>
+      <time datetime="{{ entry.timeline_at|date:'c' }}"><bdi>{{ entry.timeline_at|jalali }} · {{ entry.timeline_at|minute }}</bdi></time>
+    </div>
+    <strong class="customer-event-amount">
+      {% if entry.timeline_kind == "direct" %}<bdi>{{ entry.debt_amount|toman }}</bdi>
+      {% elif entry.timeline_kind == "receipt" %}<bdi>{{ entry.final_amount|toman }}</bdi>
+      {% else %}<bdi>{{ entry.amount|toman }}</bdi>{% endif %} تومان
+    </strong>
+  </div>
+  {% if entry.timeline_kind == "receipt" %}
+    <a class="text-link customer-event-link" href="{% url 'receipt' entry.pk %}">رسید {{ entry.pk|fa }}</a>
+  {% elif entry.timeline_kind == "document" %}
+    {% if counter_read %}<a class="text-link customer-event-link" href="{% url 'accounting:document' entry.pk %}">سند <bdi>{{ entry.code }}</bdi></a>
+    {% elif customer_read %}<a class="text-link customer-event-link" href="{% url 'accounting:document-receipt' entry.pk %}">رسید <bdi>{{ entry.code }}</bdi></a>
+    {% else %}<bdi>{{ entry.code }}</bdi>{% endif %}
+  {% endif %}
+
+  {% if entry.timeline_kind == "payment" %}
+    <dl class="facts">
+      <div><dt>نرخ تسویه</dt><dd><bdi>{{ entry.gram_rate|toman }}</bdi> تومان / گرم</dd></div>
+      <div><dt>کاهش مانده</dt><dd><bdi>{{ entry.applied_toman|toman }}</bdi> تومان · <bdi>{{ entry.applied_grams|debt_weight }}</bdi> گرم</dd></div>
+      <div><dt>ثبت‌کننده</dt><dd>{{ entry.actor_name }}</dd></div>
+    </dl>
+  {% elif entry.debt_amount %}
+    <dl class="facts">
+      {% if entry.timeline_kind == "document" %}
+        <div><dt>دریافتی در زمان فروش</dt><dd><bdi>{{ entry.received_amount|toman }}</bdi> تومان</dd></div>
+        <div><dt>بدهی ثبت‌شده</dt><dd><bdi>{{ entry.debt_amount|toman }}</bdi> تومان · <bdi>{{ entry.debt_grams|debt_weight }}</bdi> گرم</dd></div>
+      {% else %}
+        <div><dt>نرخ ثبت</dt><dd><bdi>{{ entry.gram_rate|toman }}</bdi> تومان / گرم</dd></div>
+        <div><dt>معادل بدهی هنگام ثبت</dt><dd><bdi>{{ entry.debt_grams|debt_weight }}</bdi> گرم</dd></div>
+      {% endif %}
+      <div><dt>{% if entry.timeline_kind == "document" %}ماندهٔ این فروش{% else %}ماندهٔ این بدهی{% endif %}</dt><dd>{% if entry.remaining_toman %}<bdi>{{ entry.remaining_toman|toman }}</bdi> تومان · <bdi>{{ entry.remaining_grams|debt_weight }}</bdi> گرم{% else %}تسویه‌شده{% endif %}</dd></div>
+      {% if entry.timeline_kind == "direct" %}<div><dt>ثبت‌کننده</dt><dd>{{ entry.actor_name }}</dd></div>{% endif %}
+      {% if entry.description %}<div><dt>شرح</dt><dd>{{ entry.description }}</dd></div>{% endif %}
+    </dl>
+  {% endif %}
+</li>

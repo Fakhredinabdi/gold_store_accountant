@@ -1,0 +1,41 @@
+{% extends 'counter/base.html' %}{% load shop_ui %}
+{% block title %}سوابق مشتری حذف‌شده | کمند{% endblock %}
+{% block section %}تاریخچهٔ تغییرات{% endblock %}
+{% block content %}
+<div class="heading hero-heading"><div>
+  <a class="back" href="{% url 'inventory-history' %}?show=customers">تاریخچهٔ حذف مشتریان</a>
+  <h1>سوابق حذف {{ removal.customer_name }}</h1>
+</div></div>
+<section class="panel simple-panel stack">
+  <h2>جزئیات حذف</h2>
+  <dl class="facts">
+    <div><dt>ثبت‌کننده</dt><dd>{{ removal.actor_name }}</dd></div>
+    <div><dt>زمان حذف</dt><dd><bdi>{{ removal.created_at|jalali }} · {{ removal.created_at|minute }}</bdi></dd></div>
+    <div><dt>دلیل حذف</dt><dd>{{ removal.reason }}</dd></div>
+    {% if removal.profile.mobile %}<div><dt>شمارهٔ همراه ثبت‌شده</dt><dd><bdi>{{ removal.profile.mobile|fa }}</bdi></dd></div>{% endif %}
+  </dl>
+</section>
+<section class="panel simple-panel stack">
+  <h2>سوابق مشتری</h2>
+  <ol class="customer-timeline" aria-label="سوابق محفوظ مشتری">
+    {% for item in page %}
+    <li class="customer-event" data-kind="{{ item.kind }}">
+      <div class="customer-event-header">
+        <div class="customer-event-identity"><strong>{{ item.label }}</strong>
+          <time datetime="{{ item.at|date:'c' }}"><bdi>{{ item.at|jalali }} · {{ item.at|minute }}</bdi></time>
+        </div>
+        {% if item.amount != None %}<strong class="customer-event-amount"><bdi>{{ item.amount|counter_toman }}</bdi> تومان</strong>{% endif %}
+      </div>
+      {% if item.ref %}
+        {% if item.kind == 'document' and counter_read %}<a class="text-link" href="{% url 'accounting:document' item.pk %}"><bdi>{{ item.ref }}</bdi></a>
+        {% elif item.kind == 'receipt' and customer_read %}<a class="text-link" href="{% url 'receipt' item.pk %}"><bdi>{{ item.ref }}</bdi></a>
+        {% else %}<bdi>{{ item.ref }}</bdi>{% endif %}
+      {% endif %}
+      {% if item.grams != None %}<span><bdi>{{ item.grams|debt_weight }}</bdi> گرم</span>{% endif %}
+      {% if item.note %}<p class="muted">{{ item.note }}</p>{% endif %}
+    </li>
+    {% empty %}<li class="customer-empty muted">سابقه‌ای برای این مشتری ثبت نشده است.</li>{% endfor %}
+  </ol>
+  {% include 'shop/pagination.html' %}
+</section>
+{% endblock %}

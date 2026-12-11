@@ -7,6 +7,7 @@ from django.db.models import F, OuterRef, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 from shop import services as stock
+from shop.models import Customer
 from shop.presentation import PERSIAN
 
 from .access import actor_name, can_manage_customer_club
@@ -78,7 +79,7 @@ def record_manual_debt(customer, actor, data):
     if not can_manage_customer_club(actor):
         raise PermissionDenied
     stock.lock_inventory()
-    customer.refresh_from_db(fields=["archived_at"])
+
     amount, rate = data["amount"], data["gram_rate"]
     description = data.get("description", "").strip()
     if existing := ManualDebt.objects.filter(request_key=data["request_key"]).first():
@@ -87,7 +88,7 @@ def record_manual_debt(customer, actor, data):
         ):
             raise ValidationError("این درخواست بدهی قبلاً با اطلاعات دیگری ثبت شده است.")
         return existing
-    if customer.archived_at:
+    if not Customer.objects.filter(pk=customer.pk, deleted_at__isnull=True, archived_at__isnull=True).exists():
         raise ValidationError("برای ثبت بدهی، ابتدا مشتری را از بایگانی بازیابی کنید.")
     if not ZERO < amount < 10 ** 24 or not ZERO < rate < 10 ** 12:
         raise ValidationError("مبلغ بدهی و نرخ هر گرم طلا را بررسی کنید.")
@@ -150,6 +151,8 @@ def settle(customer, actor, data):
         return existing
     if mode not in DebtSettlement.Mode.values or amount <= ZERO or rate <= ZERO:
         raise ValidationError("روش، مبلغ و نرخ تسویه را بررسی کنید.")
+    if not Customer.objects.filter(pk=customer.pk, deleted_at__isnull=True).exists():
+        raise ValidationError("پروندهٔ این مشتری حذف شده است.")
     lots = _settlement_lots(customer)
     if not lots:
         raise ValidationError("این مشتری بدهی باز ندارد.")

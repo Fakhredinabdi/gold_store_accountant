@@ -3,20 +3,30 @@
 {% block section %}تاریخچهٔ تغییرات{% endblock %}
 {% block content %}
 <div class="heading hero-heading"><div><span class="page-crumb">مدیریت فروشگاه</span><h1>تاریخچهٔ تغییرات</h1><p>سوابق تغییرها با زمان و نام کاربر</p></div>
-  <a class="button secondary" href="{% url 'users-manage' %}">مدیریت کاربران</a>
+  {% if is_manager %}<a class="button secondary" href="{% url 'users-manage' %}">مدیریت کاربران</a>{% endif %}
 </div>
 <form method="get" class="filters in-panel" data-auto-filter>
-  {% if removal_list %}<input type="hidden" name="show" value="removals">{% endif %}
-  <label>کد یا نام کاربر <input type="search" name="q" value="{{ params.q }}" dir="auto"></label>
-  {% if not removal_list %}<label>نوع رکورد <select name="target"><option value="">همه</option><option value="piece"{% if params.target == 'piece' %} selected{% endif %}>قطعه</option><option value="location"{% if params.target == 'location' %} selected{% endif %}>محل</option></select></label>{% endif %}
-  <a class="button secondary" href="?{% if removal_list %}show=removals{% endif %}" data-filter-link>پاک کردن فیلترها</a>
+  {% if removal_list %}<input type="hidden" name="show" value="removals">{% elif customer_removal_list %}<input type="hidden" name="show" value="customers">{% endif %}
+  <label>{% if customer_removal_list %}نام مشتری یا ثبت‌کننده{% else %}کد یا نام کاربر{% endif %} <input type="search" name="q" value="{{ params.q }}" dir="auto"></label>
+  {% if not removal_list and not customer_removal_list %}<label>نوع رکورد <select name="target"><option value="">همه</option><option value="piece"{% if params.target == 'piece' %} selected{% endif %}>قطعه</option><option value="location"{% if params.target == 'location' %} selected{% endif %}>محل</option></select></label>{% endif %}
+  <a class="button secondary" href="?{% if removal_list %}show=removals{% elif customer_removal_list %}show=customers{% endif %}" data-filter-link>پاک کردن فیلترها</a>
 </form>
 <nav class="actions" aria-label="بخش‌های تاریخچه">
-  <a class="button secondary" href="?" data-filter-link{% if not removal_list %} aria-current="page"{% endif %}>همهٔ تغییرات</a>
+  {% if is_manager %}<a class="button secondary" href="?" data-filter-link{% if not removal_list and not customer_removal_list %} aria-current="page"{% endif %}>همهٔ تغییرات</a>
   <a class="button secondary" href="?show=removals" data-filter-link{% if removal_list %} aria-current="page"{% endif %}>عملیات حذف و بازیابی</a>
-  <a class="button secondary" href="{% url 'vault-history' %}">تغییرات صندوق طلا</a>
+  <a class="button secondary" href="{% url 'vault-history' %}">تغییرات صندوق طلا</a>{% endif %}
+  <a class="button secondary" href="?show=customers" data-filter-link{% if customer_removal_list %} aria-current="page"{% endif %}>حذف مشتریان</a>
 </nav>
-{% if removal_list %}
+{% if customer_removal_list %}
+<div class="history-list" aria-label="حذف مشتریان">
+  {% for removal in page %}
+  <article class="panel simple-panel history-event">
+    <div class="inline-heading"><h2>حذف {{ removal.customer_name }}</h2><a class="button secondary" href="{% url 'customer-removal-detail' removal.pk %}">مشاهدهٔ سابقه</a></div>
+    <p class="muted">{{ removal.actor_name }} · <bdi>{{ removal.created_at|jalali }} · {{ removal.created_at|minute }}</bdi></p>
+  </article>
+  {% empty %}<div class="panel empty">حذف مشتری ثبت نشده است.</div>{% endfor %}
+</div>
+{% elif removal_list %}
 <div class="history-list" aria-label="عملیات حذف">
   {% for batch in page %}
   <article class="panel simple-panel history-event">

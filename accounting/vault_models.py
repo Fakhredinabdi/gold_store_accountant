@@ -11,7 +11,7 @@ from django.db.models.functions import Coalesce
 class VaultAccountQuerySet(models.QuerySet):
     def active(self):
         latest_state = VaultChange.objects.filter(account_id=OuterRef("pk"), archived__isnull=False)
-        return self.alias(archived=Coalesce(Subquery(latest_state.values("archived")[:1]), False)).filter(archived=False)
+        return self.alias(archived=Coalesce(Subquery(latest_state.values("archived")[:1]), False)).filter(archived=False, customer__deleted_at__isnull=True)
 
 
 class VaultAccount(models.Model):
