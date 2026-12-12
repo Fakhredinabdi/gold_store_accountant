@@ -285,10 +285,14 @@ class Workflows(Fixture, TestCase):
                    "code": "Medalzanjir0006", "net_weight": "۲٫۴۵۰", "location": self.left.id,
                    "fee_amount": "۷", "fee_method": "percent"}
         self.client.force_login(self.clerk)
+        self.assertEqual(self.client.get(edit).status_code, 403)
         self.assertEqual(self.client.post(edit, details).status_code, 403)
         self.assertEqual(self.client.get(reverse("inventory-history")).status_code, 403)
         self.assertEqual(self.client.post(reverse("count-scan", args=[count.id]), {"code": old_code}).status_code, 403)
         self.client.force_login(self.manager)
+        response = self.client.get(edit)
+        self.assertContains(response, old_code)
+        self.assertEqual(response.context["form"].instance, piece)
         self.assertRedirects(self.client.post(edit, details), reverse("piece", args=[details["code"]]))
         piece.refresh_from_db()
         entry = InventoryEvent.objects.get(action="edit", target="piece", target_id=piece.id)

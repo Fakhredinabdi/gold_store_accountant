@@ -105,17 +105,24 @@ th { background: #e1eee2; color: var(--green); }
 }
 body main > .heading.intake-heading > div:has(> h1)::before { display: none; }
 body main > .heading.intake-heading > div:has(> h1) :is(.back, p) { color: var(--green); }
-.intake-form { max-width: 720px; margin-inline: auto; }
+.intake-form { max-width: 600px; margin-inline: auto; }
 .intake-form [hidden] { display: none !important; }
 .intake-kind { border: 0; padding: 0; margin: 0; min-width: 0; }
 .intake-kind legend { font-weight: 750; margin-block-end: 6px; }
-.intake-kind-options, .intake-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 12px; }
+.intake-form, .intake-form :is(.intake-kind-options, .field-grid, .actions) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.intake-form :is(.intake-kind-options, .actions) { gap: 8px; }
+.intake-form .actions > .button { width: 100%; }
+.intake-form .photo-pickers label { min-width: 0; }
 .intake-fields { align-items: start; }
 .intake-fields > div { min-width: 0; }
 .intake-kind-options .piece-kind-option {
   display: flex;
   align-items: center;
-  min-height: 56px;
+  min-height: 48px;
   padding: 8px 12px;
   margin: 0;
   gap: 8px;
@@ -128,7 +135,7 @@ body main > .heading.intake-heading > div:has(> h1) :is(.back, p) { color: var(-
 }
 .piece-kind-option:has(input:checked) { box-shadow: inset 0 0 0 1px var(--kind-ink); }
 .piece-kind-option input[type=radio] { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--kind-ink); }
-.intake-specs { padding: 10px; border-radius: 10px; background: var(--kind-background); color: var(--kind-ink); }
+.intake-specs { padding: 12px; border-radius: 10px; background: var(--kind-background); color: var(--kind-ink); }
 .intake-labels {
   list-style: none;
   margin: 0;

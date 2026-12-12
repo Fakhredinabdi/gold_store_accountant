@@ -31,7 +31,7 @@ from accounting.access import allowed, audit, can_manage_customer_club, can_read
 from . import services
 from .forms import (
     AliasForm, CategoryForm, CheckoutForm, ClubCustomerForm, LocationForm, MoveForm,
-    PieceIntakeForm, ReverseForm, StaffCreateForm,
+    PieceForm, PieceIntakeForm, ReverseForm, StaffCreateForm,
 )
 from .inventory_audit import audited
 from .models import (
