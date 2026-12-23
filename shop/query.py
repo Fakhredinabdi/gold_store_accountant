@@ -31,7 +31,7 @@ def numeric_id(value):
 
 
 def inventory_queryset(params, location=None):
-    stock = Piece.objects.select_related("category", "location", "group").prefetch_related(
+    stock = Piece.objects.select_related("category", "location", "group", "intake_batch").prefetch_related(
         Prefetch("group__piece_set", queryset=Piece.objects.filter(available=True).select_related("category"),
                  to_attr="linked_pieces"),
     )

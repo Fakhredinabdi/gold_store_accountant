@@ -143,6 +143,9 @@ class PieceForm(forms.ModelForm):
             if self.instance.used:
                 self.data[self.add_prefix("used")] = "on"
         self.fields["fee_amount"].help_text = "اجرت خرید سکه به تومان برای هر قطعه است."
+        if self.instance.pk and self.instance.set_photo:
+            self.fields["photo"].label = "عکس جزء"
+            self.fields["photo"].help_text = "با حذف عکس جزء، عکس مجموعه نمایش داده می‌شود."
         if self.instance.pk:
             self.fields["code"] = forms.CharField(
                 label="کد قطعه", max_length=40, initial=self.instance.code,
@@ -183,6 +186,7 @@ class PartForm(forms.Form):
     non_gold_weight = weight_field(label="وزن غیرطلا (گرم)", min_value=0, required=False)
     fee_method = forms.ChoiceField(label="روش اجرت", choices=Piece.Fee)
     fee_amount = fee_field(label="مقدار اجرت", min_value=0)
+    photo = PhotoField(label="عکس جزء (اختیاری)", required=False)
 
 
 PartForms = forms.formset_factory(PartForm, extra=0, min_num=2, validate_min=True,

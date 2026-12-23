@@ -78,7 +78,8 @@ document.addEventListener("click", async (event) => {
   scan();
 });
 
-for (const picker of document.querySelectorAll("[data-photo-pickers]")) {
+document.querySelectorAll("[data-photo-pickers]").forEach(initPhotoPicker);
+function initPhotoPicker(picker) {
   const inputs = [...picker.querySelectorAll("input[type=file]")];
   const preview = picker.querySelector("[data-local-photo]");
   const image = preview.querySelector("img");
@@ -154,6 +155,7 @@ if (intake) {
   }
   add.addEventListener("click", () => {
     list.append(document.getElementById("empty-part").content.cloneNode(true));
+    initPhotoPicker(list.lastElementChild.querySelector("[data-photo-pickers]"));
     renumber();
     list.lastElementChild.querySelector("input").focus();
   });
@@ -185,6 +187,8 @@ if (intake) {
     const allowed = !coin && supported.includes(Number(category.value));
     showFields(split.closest("[data-split]"), allowed);
     const separate = allowed && split.checked;
+    intake.querySelector('label[for="id_photo"]').textContent = separate ? "عکس کامل مجموعه" : "عکس قطعه";
+    intake.querySelector("[data-photo-limit]").hidden = !separate;
     showFields(intake.querySelector("[data-parts]"), separate);
     for (const group of intake.querySelectorAll("[data-single]")) showFields(group, !separate);
     for (const group of groups) showFields(group, !separate && group.dataset.intakeKindFields === kind.value);
@@ -197,6 +201,14 @@ if (intake) {
   }
   intake.addEventListener("change", event => {
     if (["kind", "category", "coin_unit", "split"].includes(event.target.name)) syncIntakeKind();
+  });
+  intake.addEventListener("submit", event => {
+    const files = Array.from(intake.querySelectorAll("input[type=file]:enabled")).flatMap(el => [...el.files]);
+    const oversized = files.find(file => file.size > 15 * 1024 ** 2);
+    if (oversized || files.reduce((sum, file) => sum + file.size, 0) > 90000000) {
+      event.preventDefault();
+      alert(oversized ? "عکس بزرگ‌تر از ۱۵ مگابایت است: " + oversized.name : "مجموع عکس‌ها بیشتر از ۹۰ مگابایت است.");
+    }
   });
   syncIntakeKind();
 }

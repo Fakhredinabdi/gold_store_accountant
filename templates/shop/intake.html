@@ -27,7 +27,7 @@
     {% include 'shop/intake_field.html' with field=form.name %}
   </div>
   <div class="stack" data-parts hidden>
-    <p>برای هر جزء یک کد مستقل ساخته می‌شود. نام مجموعه، محل و عکس مشترک‌اند.</p>
+    <p>برای هر جزء یک کد مستقل ساخته می‌شود. نام و محل مشترک‌اند. برای اجزای بدون عکس، عکس مجموعه نمایش داده می‌شود.</p>
     {{ parts.management_form }}{{ parts.non_form_errors }}
     <div class="stack" data-part-list>{% for part in parts %}{% include 'shop/part.html' %}{% endfor %}</div>
     <template id="empty-part">{% include 'shop/part.html' with part=parts.empty_form %}</template>
@@ -49,6 +49,7 @@
   </div>
   <label class="check">{{ form.used }} {{ form.used.label }}</label>{{ form.used.errors }}
   {% include 'shop/intake_field.html' with field=form.photo %}
+  <small data-photo-limit hidden>هر عکس تا ۱۵ مگابایت و مجموع عکس‌ها تا ۹۰ مگابایت</small>
   <div class="actions">
     <button class="button primary" type="submit">ثبت قطعه</button>
     <a class="button secondary" href="{% url 'inventory' %}">بازگشت به موجودی</a>

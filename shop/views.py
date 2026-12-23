@@ -337,7 +337,7 @@ def piece_create(request):
         },
     )
     split = form.is_bound and form["split"].value()
-    part_forms = PartForms(request.POST if split else None, prefix="parts")
+    part_forms = PartForms(request.POST if split else None, request.FILES if split else None, prefix="parts")
     if form.is_bound:
         valid = form.is_valid()
         if split:
@@ -1209,6 +1209,11 @@ def receipt_reverse(request, pk):
 @require_GET
 def photo(request, code, variant):
     target = by_code(code)
+    if variant.startswith("set-"):
+        if not isinstance(target, Piece) or not target.set_photo:
+            raise Http404
+        target.photo = target.set_photo.name
+        variant = variant.removeprefix("set-")
     if not target.photo or variant not in {"thumb", "preview", "labeled", "stamp", "original"}:
         raise Http404
     try:

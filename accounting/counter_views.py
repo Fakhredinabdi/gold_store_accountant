@@ -115,6 +115,18 @@ def dashboard(request):
 
 
 def piece_payload(piece, retained=None):
+    photos = []
+    if piece.photo:
+        def add_photo(label, prefix=""):
+            photos.append({"label": label, "thumb": reverse("photo", args=[piece.code, prefix + "thumb"]),
+                           "preview": reverse("photo", args=[piece.code, prefix + "preview"])})
+        shared = piece.set_photo
+        if shared and piece.photo.name == shared.name:
+            add_photo("عکس مجموعه")
+        else:
+            add_photo("عکس قطعه")
+            if shared:
+                add_photo("عکس مجموعه", "set-")
     source = retained or piece
     if retained:
         weighted = (percent_fee_weight(source.net_weight, source.fee_amount)
@@ -124,6 +136,7 @@ def piece_payload(piece, retained=None):
         weighted = piece.weight_with_fee
         location = piece.location.name if piece.location else ""
     return {
+        "photos": photos,
         "code": piece.code, "name": retained.piece_name if retained else piece.name,
         "kind": source.kind, "used": source.used, "location": location or "بدون محل",
         "weight": str(source.net_weight) if source.net_weight is not None else "",
@@ -141,7 +154,7 @@ def selected_pieces(line_forms, previous=None):
     available = Q(piece__available=True) | Q(piece_id__in=retained)
     selected = Code.objects.filter(available, pk__in=codes, piece__deleted_at__isnull=True)
     return {match.pk: piece_payload(match.piece, retained.get(match.piece_id))
-            for match in selected.select_related("piece__location")}
+            for match in selected.select_related("piece__location", "piece__intake_batch")}
 
 
 @never_cache

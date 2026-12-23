@@ -20,6 +20,13 @@ https://{$SHOP_HOST}:{$CADDY_HTTPS_PORT:443} {
         file_server
     }
 
+    handle /items/new/ {
+        request_body {
+            max_size 96MB
+        }
+        reverse_proxy {$CADDY_UPSTREAM:app:8000}
+    }
+
     handle {
         request_body {
             max_size 18MB

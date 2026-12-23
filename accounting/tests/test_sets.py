@@ -63,3 +63,38 @@ class SetTests(CounterFixture, TestCase):
             self.assertEqual(b.available, not whole)
             if not whole:
                 self.assertEqual(selected(b), [b.code])
+
+    def test_component_and_shared_photos(self):
+        import io
+        import tempfile
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from PIL import Image
+
+        def upload(color):
+            data = io.BytesIO()
+            Image.new("RGB", (20, 20), color).save(data, "PNG")
+            return SimpleUploadedFile("photo.png", data.getvalue(), "image/png")
+
+        self.enable()
+        with tempfile.TemporaryDirectory() as root, self.settings(MEDIA_ROOT=root):
+            bad = SimpleUploadedFile("fake.png", b"invalid")
+            self.assertEqual(self.client.post(self.url, self.payload | {"parts-0-photo": bad}).status_code, 200)
+            self.assertFalse(Piece.objects.exists())
+            response = self.client.post(self.url, self.payload | {
+                "photo": upload("red"), "parts-0-photo-camera": upload("blue"),
+            })
+            self.assertEqual(response.status_code, 302)
+            a, b = Piece.objects.order_by("pk")
+            self.assertNotEqual(a.photo.name, a.set_photo.name)
+            self.assertEqual(b.photo.name, a.set_photo.name)
+            entry = self.client.get(reverse("accounting:entry", args=["sale"]), {"code": a.code, "set": "1"})
+            first, second = [row.piece_info["photos"] for row in entry.context["rows"]]
+            self.assertEqual([len(first), len(second)], [2, 1])
+            for photo, channel in [(first[0], 2), (first[1], 0), (second[0], 0)]:
+                for key in ("thumb", "preview"):
+                    image = self.client.get(photo[key])
+                    self.assertEqual(image.status_code, 200)
+                    with Image.open(io.BytesIO(b"".join(image.streaming_content))) as result:
+                        self.assertGreater(result.getpixel((0, 0))[channel], 245)
+            self.post(self.terms("sale", [dict(code=a.code, sale_price=D("30000000"))]))
+            self.assertEqual(self.client.get(first[1]["preview"]).status_code, 200)

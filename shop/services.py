@@ -154,7 +154,12 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
                 and quantity == 1 and 2 <= len(parts) <= 40):
             raise ValidationError("ثبت جزئی برای این مجموعه امکان‌پذیر نیست.")
         quantity = len(parts)
-    batch = IntakeBatch.objects.create(request_key=request_key, actor=actor, is_set=parts is not None) if request_key else None
+    batch = None
+    if request_key:
+        batch = IntakeBatch.objects.create(
+            request_key=request_key, actor=actor, is_set=parts is not None,
+            photo=piece.photo.file if parts is not None and piece.photo else "",
+        )
     fields = ("category_id", "location_id", "name", "kind", "used", "net_weight", "non_gold_weight",
               "fee_method", "fee_amount")
     shared = {field: getattr(piece, field) for field in fields}
@@ -173,6 +178,7 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
         item = piece if index == 0 else Piece(**shared, photo=piece.photo.name)
         if parts is not None:
             part = parts[index]
+            item.photo = part.get("photo") or batch.photo.name
             item.name = f"{shared['name']} · {part['name']}"
             item.net_weight, item.non_gold_weight = part["net_weight"], part["non_gold_weight"]
             item.fee_method, item.fee_amount = part["fee_method"], part["fee_amount"]
@@ -198,6 +204,8 @@ def update_piece(piece_id, data, files, actor):
     form = PieceForm(data, files, instance=piece)
     if not form.is_valid() or not form.has_changed():
         return form
+    if not piece.photo and piece.set_photo:
+        piece.photo = piece.set_photo.name
     new_location = form.cleaned_data["location"]
     if not piece.available and new_location:
         form.add_error("location", "برای بازگرداندن قطعهٔ فروخته‌شده، برگشت فروش را ثبت کنید.")

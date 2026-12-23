@@ -16,6 +16,13 @@
 {% if set_parts %}
 <section class="panel simple-panel stack">
   <h2>اجزای مجموعه</h2>
+  {% if piece.set_photo %}
+  <div class="sale-photos">
+    <a href="{% url 'photo' piece.code 'set-preview' %}" target="_blank" rel="noopener">
+      <img src="{% url 'photo' piece.code 'set-thumb' %}" alt="">عکس کامل مجموعه
+    </a>
+  </div>
+  {% endif %}
   {% for item in set_parts %}
     <div class="category-row">
       <a href="{% url 'piece' item.code %}">{{ item.name }} · <bdi class="code">{{ item.code }}</bdi></a>

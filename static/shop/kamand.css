@@ -1044,3 +1044,14 @@ section:not(:has(.inventory-bulk[open])) > .piece-gallery .inventory-bulk-check 
 .category-row .button { flex-shrink: 0; }
 .intake-form [data-part] { grid-template-columns: minmax(0, 1fr); }
 .intake-form [data-part] legend { padding-inline: 8px; }
+
+.sale-photos { display: flex; flex-wrap: wrap; gap: 12px; }
+.sale-photos a { display: grid; gap: 4px; text-align: center; font-size: .86rem; }
+.sale-photos img, .counter-search-result img {
+  width: 84px;
+  height: 84px;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.counter-search-result img { width: 48px; height: 48px; }
+.sale-photos:empty { display: none; }

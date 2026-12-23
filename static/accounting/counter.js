@@ -252,6 +252,23 @@
       if (sale) {
         title.textContent = [kindLabel(kind), piece?.name, piece?.code || code.value].filter(Boolean).join(" · ");
         meta.textContent = piece?.location || "";
+        const photos = row.querySelector("[data-sale-photos]");
+        const photoCode = piece?.code || "";
+        if (photos.dataset.code !== photoCode) {
+          photos.dataset.code = photoCode;
+          photos.replaceChildren();
+          for (const photo of piece?.photos || []) {
+            const link = document.createElement("a");
+            link.href = photo.preview;
+            link.target = "_blank";
+            link.rel = "noopener";
+            const image = new Image();
+            image.src = photo.thumb;
+            image.alt = "";
+            link.append(image, photo.label);
+            photos.append(link);
+          }
+        }
         const weight = row.querySelector("[data-piece-weight]");
         weight.hidden = !piece;
         if (piece) weight.textContent = piece.weight ? "وزن ترازو · " + formatWeight(piece.weight) + " گرم" : "وزن ترازو ثبت نشده است.";
@@ -484,6 +501,13 @@
             code.textContent = piece.code;
             const place = document.createElement("small");
             place.textContent = piece.location;
+            if (piece.photos?.length) {
+              const image = new Image();
+              image.loading = "lazy";
+              image.src = piece.photos[0].thumb;
+              image.alt = "";
+              item.append(image);
+            }
             item.append(label, code, place);
             item.addEventListener("click", () => choose(piece));
             results.append(item);

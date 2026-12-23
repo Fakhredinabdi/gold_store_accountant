@@ -3,6 +3,7 @@
 {% for line, purchase_weight in lines %}
   <details class="counter-edit-line"{% if forloop.first %} open{% endif %}>
     <summary><strong>{% if line.kind == 'coin' %}سکه{% else %}طلا{% endif %} · {{ line.piece_name }}{% if line.code %} <bdi class="code">{{ line.code }}</bdi>{% endif %}</strong><bdi>{{ line.amount|counter_toman }} تومان</bdi></summary>
+    {% if sale %}{% include 'shop/sale_photos.html' with item=line.piece %}{% endif %}
     <dl class="facts counter-line-fields">
       <div><dt>نوع کالا</dt><dd>{% if line.kind == 'coin' %}سکه{% else %}طلا{% endif %} · {% if line.used %}کارکرده{% else %}صفر{% endif %}</dd></div>
       <div><dt>وزن ترازو</dt><dd>{{ line.net_weight|weight }} گرم</dd></div>

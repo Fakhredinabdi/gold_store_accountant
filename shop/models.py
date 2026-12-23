@@ -72,6 +72,7 @@ class DisplayGroup(models.Model):
 
 
 class IntakeBatch(models.Model):
+    photo = models.FileField(upload_to=photo_path, blank=True, db_default="")
     is_set = models.BooleanField(default=False, db_default=False)
     request_key = models.UUIDField(unique=True, editable=False)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -124,6 +125,12 @@ class Piece(models.Model):
         if update_fields:
             update_fields = {*update_fields, "modified_at"}
         super().save(*args, update_fields=update_fields, **kwargs)
+
+    @property
+    def set_photo(self):
+        if self.intake_batch_id and self.intake_batch.is_set:
+            return self.intake_batch.photo
+        return None
 
     @property
     def weight_with_fee(self):

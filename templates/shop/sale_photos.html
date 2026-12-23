@@ -1,0 +1,13 @@
+{% if item.photo and not item.deleted_at %}
+<div class="sale-photos">
+  <a href="{% url 'photo' item.code 'preview' %}" target="_blank" rel="noopener">
+    <img loading="lazy" src="{% url 'photo' item.code 'thumb' %}" alt="">
+    {% if item.set_photo and item.photo.name == item.set_photo.name %}عکس مجموعه{% else %}عکس قطعه{% endif %}
+  </a>
+  {% if item.set_photo and item.photo.name != item.set_photo.name %}
+  <a href="{% url 'photo' item.code 'set-preview' %}" target="_blank" rel="noopener">
+    <img loading="lazy" src="{% url 'photo' item.code 'set-thumb' %}" alt="">عکس مجموعه
+  </a>
+  {% endif %}
+</div>
+{% endif %}
