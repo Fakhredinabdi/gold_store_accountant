@@ -13,6 +13,18 @@
     {% if piece.available and checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ piece.code }}">افزودن به فروش</a>{% endif %}
   </div>
 </div>
+{% if set_parts %}
+<section class="panel simple-panel stack">
+  <h2>اجزای مجموعه</h2>
+  {% for item in set_parts %}
+    <div class="category-row">
+      <a href="{% url 'piece' item.code %}">{{ item.name }} · <bdi class="code">{{ item.code }}</bdi></a>
+      <span>{% if item.available %}{{ item.net_weight|weight }} گرم{% else %}فروخته شده{% endif %}</span>
+    </div>
+  {% endfor %}
+  {% if piece.available and checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ piece.code|urlencode }}&amp;set=1">فروش همهٔ اجزای موجود</a>{% endif %}
+</section>
+{% endif %}
 <div class="detail-layout">
   <section class="panel photo-panel">
     {% if piece.photo %}{% include 'shop/photo_link.html' with target=piece name=piece.name|default:piece.category.name classes='photo-trigger detail-photo' %}

@@ -132,13 +132,63 @@ if (intake) {
   const { kind, category, name, coin_weight: coinWeight, coin_unit: coinUnit } = intake.elements;
   const groups = intake.querySelectorAll("[data-intake-kind-fields]");
   const feeLabel = intake.querySelector('label[for="id_fee_amount"]');
+  const supported = JSON.parse(document.getElementById("parts-categories").textContent);
+  const split = intake.elements.split;
+  const list = intake.querySelector("[data-part-list]");
+  const add = intake.querySelector("[data-add-part]");
+  const total = intake.elements["parts-TOTAL_FORMS"];
+  function renumber() {
+    const count = list.children.length;
+    total.value = count;
+    add.disabled = count >= Number(intake.elements["parts-MAX_NUM_FORMS"].value);
+    Array.from(list.children).forEach((row, i) => {
+      row.querySelector("[data-number]").textContent = (i + 1).toLocaleString("fa-IR");
+      row.querySelector("[data-remove-part]").hidden = count <= 2;
+      for (const node of row.querySelectorAll("[name], [id], [for], [aria-describedby]")) {
+        for (const attr of ["name", "id", "for", "aria-describedby"]) {
+          if (node.hasAttribute(attr)) node.setAttribute(attr,
+            node.getAttribute(attr).replace(/parts-(?:__prefix__|\d+)-/g, "parts-" + i + "-"));
+        }
+      }
+    });
+  }
+  add.addEventListener("click", () => {
+    list.append(document.getElementById("empty-part").content.cloneNode(true));
+    renumber();
+    list.lastElementChild.querySelector("input").focus();
+  });
+  list.addEventListener("click", event => {
+    if (event.target.closest("[data-remove-part]") && list.children.length > 2) {
+      event.target.closest("[data-part]").remove();
+      renumber();
+    }
+  });
+  renumber();
+  function showFields(group, visible) {
+    group.hidden = !visible;
+    for (const field of group.querySelectorAll("input, select")) field.disabled = !visible;
+  }
+  let prefix = "";
+  function syncPrefix() {
+    const next = category.value ? category.selectedOptions[0].textContent.trim() : "";
+    if (prefix === next) return;
+    let suffix = name.value.trim();
+    if (prefix && (suffix === prefix || suffix.startsWith(prefix + " "))) {
+      suffix = suffix.slice(prefix.length).trim();
+    }
+    prefix = next;
+    if (next && suffix !== next && !suffix.startsWith(next + " ")) name.value = next + " " + suffix;
+    else name.value = suffix;
+  }
   function syncIntakeKind() {
     const coin = kind.value === "coin";
-    for (const group of groups) {
-      const active = group.dataset.intakeKindFields === kind.value;
-      group.hidden = !active;
-      for (const input of group.querySelectorAll("input, select")) input.disabled = !active;
-    }
+    const allowed = !coin && supported.includes(Number(category.value));
+    showFields(split.closest("[data-split]"), allowed);
+    const separate = allowed && split.checked;
+    showFields(intake.querySelector("[data-parts]"), separate);
+    for (const group of intake.querySelectorAll("[data-single]")) showFields(group, !separate);
+    for (const group of groups) showFields(group, !separate && group.dataset.intakeKindFields === kind.value);
+    syncPrefix();
     feeLabel.textContent = coin ? "اجرت هر سکه (تومان)" : "مقدار اجرت";
     const grams = coinUnit.value === "gram";
     coinWeight.placeholder = grams ? "۱" : "۴۰۰";
@@ -146,7 +196,7 @@ if (intake) {
       : (category.value ? category.selectedOptions[0].textContent.trim() : "");
   }
   intake.addEventListener("change", event => {
-    if (["kind", "category", "coin_unit"].includes(event.target.name)) syncIntakeKind();
+    if (["kind", "category", "coin_unit", "split"].includes(event.target.name)) syncIntakeKind();
   });
   syncIntakeKind();
 }

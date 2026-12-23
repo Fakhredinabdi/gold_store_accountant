@@ -236,7 +236,7 @@ def customer_lookup(request):
     }})
 
 
-def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sale=False):
+def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sale=False, whole_set=False):
     initial = {"request_key": uuid.uuid4()}
     lines = None
     if previous:
@@ -263,7 +263,10 @@ def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sal
                                   location=location.location_id if location else None)
                 lines.append(fields)
     elif initial_piece:
-        lines = [{"code": initial_piece.code, "kind": initial_piece.kind}]
+        items = [initial_piece]
+        if whole_set and direction == SALE and initial_piece.intake_batch_id and initial_piece.intake_batch.is_set:
+            items = initial_piece.intake_batch.pieces.filter(available=True).order_by("pk")
+        lines = [{"code": item.code, "kind": item.kind} for item in items]
     if previous and direction == SALE:
         initial["debt_amount"] = previous.debt_amount
     form = forms.DocumentForm(raw, direction=direction, correction=bool(previous), initial=initial)
@@ -381,7 +384,7 @@ def entry_form(request, direction, previous=None):
     elif code := request.GET.get("code", "")[:40]:
         record = Code.objects.filter(pk=key(code), piece__available=True, piece__deleted_at__isnull=True).select_related("piece").first()
         initial_piece = record.piece if record else None
-    form, rows = parse_entry(raw, direction, initial_piece, previous)
+    form, rows = parse_entry(raw, direction, initial_piece, previous, whole_set=request.GET.get("set") == "1")
     if request.method != "POST":
         return render_entry(request, direction, form, rows, previous)
 

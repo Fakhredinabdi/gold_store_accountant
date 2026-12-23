@@ -1,0 +1,30 @@
+{% extends 'shop/base.html' %}
+{% block title %}مدیریت دسته‌ها | کمند{% endblock %}
+{% block content %}
+<div class="heading intake-heading"><div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>مدیریت دسته‌ها</h1></div></div>
+<div class="stack">
+  <form method="post" class="panel simple-panel stack intake-form">
+    {% csrf_token %}
+    <h2>{% if editing %}ویرایش دسته{% else %}دستهٔ جدید{% endif %}</h2>
+    {{ form.non_field_errors }}
+    {% include 'shop/intake_field.html' with field=form.name %}
+    {% include 'shop/intake_field.html' with field=form.prefix %}
+    {% if editing %}<small>تغییر پیشوند فقط روی کدهای جدید اثر دارد.</small>{% endif %}
+    <label class="check">{{ form.allows_parts }} قابلیت ثبت جزئی</label>
+    <small>برای مجموعه‌هایی که هر جزء آن‌ها کد و وزن جداگانه دارد.</small>
+    <button class="button primary">{% if editing %}ذخیرهٔ تغییرات{% else %}ثبت دسته{% endif %}</button>
+    {% if editing %}<a class="button secondary" href="{% url 'categories' %}">انصراف</a>{% endif %}
+  </form>
+  <section class="panel simple-panel intake-form">
+    <h2>همهٔ دسته‌ها</h2>
+    {% for cat in categories %}
+      <div class="category-row">
+        <div><strong>{{ cat.name }}</strong> · <bdi class="code">{{ cat.prefix }}</bdi>
+          {% if cat.allows_parts %}<div><span class="badge green">ثبت جزئی فعال</span></div>{% endif %}
+        </div>
+        <a class="button secondary" href="{% url 'categories' %}?edit={{ cat.pk }}" aria-label="ویرایش {{ cat.name }}">ویرایش</a>
+      </div>
+    {% empty %}<p>هنوز دسته‌ای ثبت نشده است.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

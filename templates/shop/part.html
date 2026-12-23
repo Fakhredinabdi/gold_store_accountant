@@ -1,0 +1,5 @@
+<fieldset class="intake-kind stack intake-specs kind-gold" data-part>
+  <legend>جزء <span data-number></span></legend>
+  {% for field in part %}{% include 'shop/intake_field.html' with field=field %}{% endfor %}
+  <button type="button" class="button secondary" data-remove-part>حذف جزء</button>
+</fieldset>

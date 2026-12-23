@@ -8,6 +8,7 @@
   </div>
   <div class="actions">
     {% if first %}<button type="button" class="button primary" data-print>چاپ برچسب‌ها</button>{% endif %}
+    {% if batch.is_set and first.available and checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ first.code|urlencode }}&amp;set=1">فروش همهٔ اجزای موجود</a>{% endif %}
     {% if removable_pieces %}
       <form method="post" action="{% url 'bulk-remove' %}">
         {% csrf_token %}<input type="hidden" name="intake" value="{{ batch.request_key }}">

@@ -2,7 +2,8 @@
 {% block title %}ثبت قطعه | کمند{% endblock %}
 {% block section %}موجودی / ثبت قطعه{% endblock %}
 {% block content %}
-<div class="heading intake-heading"><div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>ثبت قطعه</h1></div></div>
+<div class="heading intake-heading"><div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>ثبت قطعه</h1><a class="text-link" href="{% url 'categories' %}">مدیریت دسته‌ها</a></div></div>
+{{ parts_categories|json_script:"parts-categories" }}
 <form method="post" enctype="multipart/form-data" class="panel simple-panel stack intake-form" data-intake-form>
   {% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}
   {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
@@ -18,10 +19,19 @@
     </div>
   </fieldset>
   <div class="field-grid intake-fields">
-    {% include 'shop/intake_field.html' with field=form.quantity %}
+
     {% include 'shop/intake_field.html' with field=form.category %}
+    <label class="check" data-split hidden>{{ form.split }} ثبت جزئی</label>
+    <div data-single>{% include 'shop/intake_field.html' with field=form.quantity %}</div>
     {% include 'shop/intake_field.html' with field=form.location %}
     {% include 'shop/intake_field.html' with field=form.name %}
+  </div>
+  <div class="stack" data-parts hidden>
+    <p>برای هر جزء یک کد مستقل ساخته می‌شود. نام مجموعه، محل و عکس مشترک‌اند.</p>
+    {{ parts.management_form }}{{ parts.non_form_errors }}
+    <div class="stack" data-part-list>{% for part in parts %}{% include 'shop/part.html' %}{% endfor %}</div>
+    <template id="empty-part">{% include 'shop/part.html' with part=parts.empty_form %}</template>
+    <button type="button" class="button secondary" data-add-part>افزودن جزء</button>
   </div>
   <div class="field-grid intake-fields intake-specs kind-gold" data-intake-kind-fields="gold">
     {% include 'shop/intake_field.html' with field=form.net_weight %}
@@ -31,7 +41,7 @@
     {% include 'shop/intake_field.html' with field=form.coin_weight %}
     {% include 'shop/intake_field.html' with field=form.coin_unit %}
   </div>
-  <div class="field-grid intake-fields">
+  <div class="field-grid intake-fields" data-single>
     {% include 'shop/intake_field.html' with field=form.non_gold_weight %}
     <div>
       {{ form.fee_amount.label_tag }}{{ form.fee_amount }}{{ form.fee_amount.errors }}

@@ -20,6 +20,7 @@ class InventoryState(models.Model):
 
 
 class Category(models.Model):
+    allows_parts = models.BooleanField(default=False, db_default=False)
     name = models.CharField(max_length=100, unique=True)
     prefix = models.CharField(max_length=16)
     prefix_key = models.CharField(max_length=16, unique=True)
@@ -71,6 +72,7 @@ class DisplayGroup(models.Model):
 
 
 class IntakeBatch(models.Model):
+    is_set = models.BooleanField(default=False, db_default=False)
     request_key = models.UUIDField(unique=True, editable=False)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)

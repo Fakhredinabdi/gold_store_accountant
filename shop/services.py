@@ -43,11 +43,16 @@ def reserve(label, *, piece=None, location=None, is_alias=False):
 
 
 @transaction.atomic
-def create_category(name, prefix):
+def create_category(name, prefix, allows_parts=False, *, instance=None):
     lock_inventory()
-    if Category.objects.filter(Q(name=name) | Q(prefix_key=key(prefix))).exists():
+    if Category.objects.filter(Q(name=name) | Q(prefix_key=key(prefix))).exclude(pk=instance.pk if instance else None).exists():
         raise ValidationError("نام یا پیشوند این دسته قبلاً ثبت شده است.")
-    return Category.objects.create(name=name, prefix=prefix, prefix_key=key(prefix))
+    values = dict(name=name, prefix=prefix, prefix_key=key(prefix), allows_parts=allows_parts)
+    if instance is None:
+        return Category.objects.create(**values)
+    Category.objects.filter(pk=instance.pk).update(**values)
+    instance.refresh_from_db()
+    return instance
 
 
 def update_code(target, old_code, new_code):
@@ -133,7 +138,7 @@ def next_coin_number(stem):
 
 
 @transaction.atomic
-def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=False):
+def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=False, parts=None):
     if quantity < 1:
         raise ValidationError("تعداد قطعه باید دست‌کم یک باشد.")
     lock_inventory()
@@ -144,7 +149,12 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
     destination = piece.location
     validate_destination(destination)
     category = Category.objects.select_for_update().get(pk=piece.category_id)
-    batch = IntakeBatch.objects.create(request_key=request_key, actor=actor) if request_key else None
+    if parts is not None:
+        if not (request_key and category.allows_parts and piece.kind == Piece.Kind.GOLD
+                and quantity == 1 and 2 <= len(parts) <= 40):
+            raise ValidationError("ثبت جزئی برای این مجموعه امکان‌پذیر نیست.")
+        quantity = len(parts)
+    batch = IntakeBatch.objects.create(request_key=request_key, actor=actor, is_set=parts is not None) if request_key else None
     fields = ("category_id", "location_id", "name", "kind", "used", "net_weight", "non_gold_weight",
               "fee_method", "fee_amount")
     shared = {field: getattr(piece, field) for field in fields}
@@ -161,6 +171,11 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
                 label = f"{category.prefix}{number:04d}"
         number += 1
         item = piece if index == 0 else Piece(**shared, photo=piece.photo.name)
+        if parts is not None:
+            part = parts[index]
+            item.name = f"{shared['name']} · {part['name']}"
+            item.net_weight, item.non_gold_weight = part["net_weight"], part["non_gold_weight"]
+            item.fee_method, item.fee_amount = part["fee_method"], part["fee_amount"]
         item.code, item.intake_batch = label, batch
         item.save()
         reserve(label, piece=item)

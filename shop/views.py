@@ -31,7 +31,7 @@ from accounting.access import allowed, audit, can_manage_customer_club, can_read
 from . import services
 from .forms import (
     AliasForm, CategoryForm, CheckoutForm, ClubCustomerForm, LocationForm, MoveForm,
-    PieceForm, PieceIntakeForm, ReverseForm, StaffCreateForm,
+    PartForms, PieceForm, PieceIntakeForm, ReverseForm, StaffCreateForm,
 )
 from .inventory_audit import audited
 from .models import (
@@ -298,16 +298,20 @@ def search_hints(request):
 @manager_required
 @require_http_methods(["GET", "POST"])
 def category_create(request):
-    form = CategoryForm(request.POST if request.method == "POST" else None)
+    category_id = request.GET.get("edit")
+    category = get_object_or_404(Category, pk=numeric_id(category_id)) if category_id else None
+    form = CategoryForm(request.POST if request.method == "POST" else None, instance=category)
     if request.method == "POST" and form.is_valid():
         try:
-            services.create_category(**form.cleaned_data)
+            services.create_category(instance=category, **form.cleaned_data)
         except ValidationError as error:
             form.add_error(None, error)
         else:
-            messages.success(request, "دسته ثبت شد.")
-            return inventory_redirect(request)
-    return form_page(request, form, "ساخت دسته", "ساخت دسته")
+            messages.success(request, "دسته ذخیره شد.")
+            return redirect("categories")
+    return render(request, "shop/categories.html", {
+        "form": form, "editing": category, "categories": Category.objects.all(),
+    })
 
 
 @manager_required
@@ -332,20 +336,38 @@ def piece_create(request):
             "kind": kind if kind in Piece.Kind.values else Piece.Kind.GOLD,
         },
     )
-    if request.method == "POST" and form.is_valid():
+    split = form.is_bound and form["split"].value()
+    part_forms = PartForms(request.POST if split else None, prefix="parts")
+    if form.is_bound:
+        valid = form.is_valid()
+        if split:
+            valid = part_forms.is_valid() and valid
+            if valid:
+                for part in part_forms:
+                    if not part.cleaned_data:
+                        part.add_error("name", "نام جزء را وارد کنید یا این ردیف را حذف کنید.")
+                        valid = False
+                    elif len(form.cleaned_data["name"]) + 3 + len(part.cleaned_data["name"]) > 100:
+                        part.add_error("name", "نام مجموعه و جزء با هم بیش از ۱۰۰ حرف است.")
+                        valid = False
+    if form.is_bound and valid:
         try:
             batch, pieces = services.register_pieces(
                 form.save(commit=False), request.user, remember=True, quantity=form.cleaned_data["quantity"],
+                parts=part_forms.cleaned_data if split else None,
                 request_key=form.cleaned_data["request_key"] or uuid.uuid4(),
             )
         except ValidationError as error:
-            form.add_error("location", error)
+            form.add_error(None, error)
         else:
             if len(pieces) == 1 and Piece.all_objects.filter(intake_batch=batch).count() == 1:
                 messages.success(request, "قطعه ثبت شد و کد آن آمادهٔ چاپ است.")
                 return detail_redirect(pieces[0])
             return redirect("intake-batch", request_key=batch.request_key)
-    return render(request, "shop/intake.html", {"form": form})
+    return render(request, "shop/intake.html", {
+        "form": form, "parts": part_forms,
+        "parts_categories": list(Category.objects.filter(allows_parts=True).values_list("pk", flat=True)),
+    })
 
 
 @manager_required
@@ -478,6 +500,8 @@ def piece_detail(request, code):
 
     piece = by_code(code, "piece")
     return render(request, "shop/piece.html", {
+        "set_parts": piece.intake_batch.pieces.order_by("pk")
+        if piece.intake_batch_id and piece.intake_batch.is_set else [],
         "piece": piece, "members": Piece.objects.filter(group_id=piece.group_id).exclude(pk=piece.pk) if piece.group_id else [],
         "movements": piece.movements.select_related("from_location", "to_location", "actor")[:40],
         "sale_lines": piece.sale_lines.select_related("receipt", "receipt__return_event").order_by(

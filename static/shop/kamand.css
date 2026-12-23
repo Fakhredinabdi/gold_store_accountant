@@ -1030,3 +1030,17 @@ section:not(:has(.inventory-bulk[open])) > .piece-gallery .inventory-bulk-check 
   .customer-event { padding: 10px; }
   .nav a span { overflow-wrap: anywhere; }
 }
+
+.category-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.category-row .button { flex-shrink: 0; }
+.intake-form [data-part] { grid-template-columns: minmax(0, 1fr); }
+.intake-form [data-part] legend { padding-inline: 8px; }

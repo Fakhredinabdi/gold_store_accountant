@@ -96,12 +96,12 @@ class CategoryForm(forms.ModelForm):
 
     class Meta:
         model = Category
-        fields = ["name", "prefix"]
-        labels = {"name": "نام فارسی دسته"}
+        fields = ["name", "prefix", "allows_parts"]
+        labels = {"name": "نام فارسی دسته", "allows_parts": "قابلیت ثبت جزئی"}
 
     def clean_prefix(self):
         value = self.cleaned_data["prefix"]
-        if Category.objects.filter(prefix_key=key(value)).exists():
+        if Category.objects.filter(prefix_key=key(value)).exclude(pk=self.instance.pk).exists():
             raise ValidationError("این پیشوند قبلاً ثبت شده است.")
         return value
 
@@ -177,7 +177,20 @@ class PieceForm(forms.ModelForm):
         return cleaned
 
 
+class PartForm(forms.Form):
+    name = forms.CharField(label="نام جزء", max_length=100)
+    net_weight = weight_field(label="وزن خالص طلا (گرم)", min_value=Decimal("0.001"))
+    non_gold_weight = weight_field(label="وزن غیرطلا (گرم)", min_value=0, required=False)
+    fee_method = forms.ChoiceField(label="روش اجرت", choices=Piece.Fee)
+    fee_amount = fee_field(label="مقدار اجرت", min_value=0)
+
+
+PartForms = forms.formset_factory(PartForm, extra=0, min_num=2, validate_min=True,
+                                 max_num=40, validate_max=True, absolute_max=40)
+
+
 class PieceIntakeForm(PieceForm):
+    split = forms.BooleanField(label="ثبت جزئی", required=False)
     kind = forms.ChoiceField(label="نوع کالا", choices=Piece.Kind, initial=Piece.Kind.GOLD, widget=forms.RadioSelect)
     quantity = PersianInteger(label="تعداد", min_value=1, max_value=500, initial=1, required=False)
     coin_weight = weight_field(label="وزن هر سکه", min_value=Decimal("0.001"), required=False,
@@ -194,6 +207,12 @@ class PieceIntakeForm(PieceForm):
     def clean(self):
         cleaned = super().clean()
         cleaned["quantity"] = cleaned.get("quantity") or 1
+        if cleaned.get("split"):
+            category = cleaned.get("category")
+            if cleaned.get("kind") != Piece.Kind.GOLD or not category or not category.allows_parts:
+                self.add_error(None, "ثبت جزئی برای این دسته و نوع کالا فعال نیست.")
+            if cleaned["quantity"] != 1:
+                self.add_error(None, "در ثبت جزئی هر بار یک مجموعه ثبت کنید.")
         if cleaned.get("kind") != Piece.Kind.COIN:
             return cleaned
         weight = cleaned.get("net_weight")
@@ -204,8 +223,9 @@ class PieceIntakeForm(PieceForm):
                     return cleaned
                 entered /= 1000
             weight = cleaned["net_weight"] = entered
-        if not cleaned.get("name"):
-            cleaned["name"] = "سکه پارسیان"
+        category = cleaned.get("category")
+        if not cleaned.get("name") or (category and cleaned["name"] == category.name):
+            cleaned["name"] = cleaned.get("name") or "سکه پارسیان"
             if weight is not None:
                 number, unit = (weight * 1000, "سوت") if weight < 1 else (weight, "گرم")
                 label = format(number.normalize(), "f").translate(PERSIAN).replace(".", "٫")

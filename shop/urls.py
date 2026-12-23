@@ -23,6 +23,7 @@ urlpatterns = [
     path("sections/vault/<uuid:public_id>/<str:kind>/", vault_views.operation, name="vault-operation"),
     path("search/", views.search, name="search"),
     path("search/hints/", views.search_hints, name="search-hints"),
+    path("categories/", views.category_create, name="categories"),
     path("categories/new/", views.category_create, name="category-create"),
     path("inventory/history/", views.inventory_history, name="inventory-history"),
     path("inventory/history/restore/<int:pk>/", views.inventory_restore_event, name="inventory-restore-event"),
