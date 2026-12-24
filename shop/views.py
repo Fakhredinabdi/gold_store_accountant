@@ -261,7 +261,8 @@ def inventory_redirect(request):
 @require_GET
 def search(request):
     term = request.GET.get("q", "").strip()[:100]
-    if term and request.GET.get("match") != "list" and (record := services.resolve_code(term)):
+    if (term and request.GET.get("match") != "list" and not services.is_set_code(term)
+            and (record := services.resolve_code(term))):
         kind = request.GET.get("kind")
         if kind not in Piece.Kind.values:
             return detail_redirect(record.piece or record.location)
@@ -285,7 +286,7 @@ def search(request):
 @require_GET
 def search_hints(request):
     term = request.GET.get("q", "").strip()[:100]
-    found = services.resolve_code(term) if term else None
+    found = services.resolve_code(term) if term and not services.is_set_code(term) else None
     kind = request.GET.get("kind")
     return render(request, "shop/hints.html", {
         "hint_piece": found.piece if found and found.piece and (

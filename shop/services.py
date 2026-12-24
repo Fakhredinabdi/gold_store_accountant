@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from .set_codes import suffixes_v1
 from .forms import LocationForm, PieceForm
 from .inventory_audit import log_actor
 from .models import (
@@ -34,8 +35,12 @@ def validate_destination(location):
         raise ValidationError("این محل حذف شده است. محل دیگری انتخاب کنید.")
 
 
+def is_set_code(value):
+    return Piece.all_objects.filter(set_code__iexact=key(value)).exists()
+
+
 def reserve(label, *, piece=None, location=None, is_alias=False):
-    if Code.objects.filter(pk=key(label)).exists():
+    if Code.objects.filter(pk=key(label)).exists() or is_set_code(label):
         raise ValidationError("این کد قبلاً ثبت شده است.")
     return Code.objects.create(
         key=key(label), label=label, piece=piece, location=location, is_alias=is_alias,
@@ -154,6 +159,17 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
                 and quantity == 1 and 2 <= len(parts) <= 40):
             raise ValidationError("ثبت جزئی برای این مجموعه امکان‌پذیر نیست.")
         quantity = len(parts)
+    stem = coin_code_stem(piece, category)
+    number = next_coin_number(stem) if stem else category.next_number
+    base = None
+    if parts is not None:
+        suffixes = list(suffixes_v1(part["name"] for part in parts))
+        while True:
+            base = f"{category.prefix}{number:04d}"
+            number += 1
+            labels = [base + suffix for suffix in suffixes]
+            if not is_set_code(base) and not Code.objects.filter(pk__in=[key(x) for x in [base, *labels]]).exists():
+                break
     batch = None
     if request_key:
         batch = IntakeBatch.objects.create(
@@ -164,20 +180,22 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
               "fee_method", "fee_amount")
     shared = {field: getattr(piece, field) for field in fields}
     pieces = []
-    stem = coin_code_stem(piece, category)
-    number = next_coin_number(stem) if stem else category.next_number
     for index in range(quantity):
-        if stem:
+        if parts is not None:
+            label = labels[index]
+        elif stem:
             label = f"{stem}{number:03d}"
+            number += 1
         else:
-            label = f"{category.prefix}{number:04d}"
-            while Code.objects.filter(pk=key(label)).exists():
-                number += 1
+            while True:
                 label = f"{category.prefix}{number:04d}"
-        number += 1
+                number += 1
+                if not Code.objects.filter(pk=key(label)).exists() and not is_set_code(label):
+                    break
         item = piece if index == 0 else Piece(**shared, photo=piece.photo.name)
         if parts is not None:
             part = parts[index]
+            item.set_code = base
             item.photo = part.get("photo") or batch.photo.name
             item.name = f"{shared['name']} · {part['name']}"
             item.net_weight, item.non_gold_weight = part["net_weight"], part["non_gold_weight"]

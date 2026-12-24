@@ -3,7 +3,7 @@
 {% block section %}موجودی / ثبت گروهی{% endblock %}
 {% block content %}
 <div class="heading intake-heading no-print">
-  <div><h1>کدهای ثبت گروهی</h1>
+  <div><h1>کدهای ثبت گروهی{% if first.set_code %} · <bdi>{{ first.set_code }}</bdi>{% endif %}</h1>
     {% if first %}<p>{{ pieces|length|fa }} قطعه · {{ first.get_kind_display }}{% if first.location %} · {{ first.location.name }}{% endif %}</p>{% endif %}
   </div>
   <div class="actions">

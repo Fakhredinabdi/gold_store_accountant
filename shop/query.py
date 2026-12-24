@@ -81,7 +81,10 @@ def inventory_queryset(params, location=None):
         persian = digits(term).translate(PERSIAN).replace(".", "٫")
         if persian != term:
             names |= Q(name__icontains=persian)
-        stock = stock.filter(Q(pk__in=Subquery(code_matches)) | names)
+        if Piece.all_objects.filter(set_code__iexact=key(term)).exists():
+            stock = stock.filter(set_code__iexact=key(term))
+        else:
+            stock = stock.filter(Q(pk__in=Subquery(code_matches)) | names)
     ordering = INVENTORY_SORTS.get(params.get("sort"), INVENTORY_SORTS["recent"])
     return stock.annotate(last_edit=Coalesce("modified_at", "created_at")).order_by(*ordering[1:])
 

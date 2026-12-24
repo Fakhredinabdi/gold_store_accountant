@@ -15,7 +15,7 @@
 </div>
 {% if set_parts %}
 <section class="panel simple-panel stack">
-  <h2>اجزای مجموعه</h2>
+  <h2>اجزای مجموعه · <bdi class="code">{{ piece.set_code }}</bdi></h2>
   {% if piece.set_photo %}
   <div class="sale-photos">
     <a href="{% url 'photo' piece.code 'set-preview' %}" target="_blank" rel="noopener">

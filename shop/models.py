@@ -88,6 +88,7 @@ class RemovalBatch(models.Model):
 
 
 class Piece(models.Model):
+    set_code = models.CharField(max_length=40, null=True, db_index=True, editable=False)
     class Kind(models.TextChoices):
         GOLD = "gold", "طلا"
         COIN = "coin", "سکه"

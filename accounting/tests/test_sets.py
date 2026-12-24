@@ -98,3 +98,25 @@ class SetTests(CounterFixture, TestCase):
                         self.assertGreater(result.getpixel((0, 0))[channel], 245)
             self.post(self.terms("sale", [dict(code=a.code, sale_price=D("30000000"))]))
             self.assertEqual(self.client.get(first[1]["preview"]).status_code, 200)
+
+    def test_one_number_per_set_and_search(self):
+        from shop.models import Code
+        self.enable()
+        names = ["گوشواره قلب", "پلاک زنجیر قلب", "انگشتر", "دستبند", "گوشواره", "سنجاق"]
+        for number in ("0001", "0002"):
+            data = self.payload | {"request_key": str(uuid.uuid4()), "parts-TOTAL_FORMS": len(names)}
+            for i, name in enumerate(names):
+                data.update({f"parts-{i}-name": name, f"parts-{i}-net_weight": "1",
+                             f"parts-{i}-fee_method": "percent", f"parts-{i}-fee_amount": "5"})
+            self.assertEqual(self.client.post(self.url, data).status_code, 302)
+            base = "KT" + number
+            items = list(Piece.objects.filter(set_code=base).order_by("pk"))
+            labels = [base + x for x in ["G", "Mz", "Ang", "Dst", "G2", "Part"]]
+            self.assertEqual([item.code for item in items], labels)
+            if number == "0001":
+                Code.objects.create(key=base.lower(), label=base, piece=items[0], is_alias=True)
+            result = self.client.get(reverse("search"), {"q": base.lower()})
+            self.assertCountEqual([item.code for item in result.context["page"]], labels)
+            result = self.client.get(reverse("accounting:piece-search"), {"q": base.lower()}).json()
+            self.assertFalse(result["exact"])
+            self.assertCountEqual([item["code"] for item in result["pieces"]], labels)

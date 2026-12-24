@@ -17,6 +17,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from shop.exports import workbook
+from shop.services import is_set_code
 from shop.models import Code, Customer, Location, Piece, percent_fee_weight
 from shop.presentation import PERSIAN, jalali_birthday, jalali_date, key, local_minute, manager, mobile_key
 from shop.query import inventory_queryset
@@ -168,6 +169,9 @@ def piece_search(request):
     exact = Code.objects.filter(pk=key(term), piece__available=True, piece__deleted_at__isnull=True).select_related(
         "piece__location",
     ).first()
+    whole_set = is_set_code(term)
+    if whole_set:
+        exact = None
     rows = inventory_queryset({"q": term, "status": "available", "sort": "code"})
     kind = request.GET.get("kind")
     if kind in Piece.Kind.values:
@@ -175,7 +179,7 @@ def piece_search(request):
     wrong = exact and kind in Piece.Kind.values and exact.piece.kind != kind
     if exact and not wrong:
         rows = rows.exclude(pk=exact.piece_id)
-    pieces = ([piece_payload(exact.piece)] if exact and not wrong else []) + [piece_payload(piece) for piece in rows[:18]]
+    pieces = ([piece_payload(exact.piece)] if exact and not wrong else []) + [piece_payload(piece) for piece in rows[:40 if whole_set else 18]]
     return JsonResponse({"pieces": pieces, "exact": exact.piece.code if exact and not wrong else "",
                          "different_kind": piece_payload(exact.piece) if wrong else None})
 
