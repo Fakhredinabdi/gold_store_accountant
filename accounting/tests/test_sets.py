@@ -111,7 +111,7 @@ class SetTests(CounterFixture, TestCase):
             self.assertEqual(self.client.post(self.url, data).status_code, 302)
             base = "KT" + number
             items = list(Piece.objects.filter(set_code=base).order_by("pk"))
-            labels = [base + x for x in ["G", "Mz", "Ang", "Dst", "G2", "Part"]]
+            labels = [base + x for x in ["G", "Mz", "Ang", "Dst", "G2", "Snja"]]
             self.assertEqual([item.code for item in items], labels)
             if number == "0001":
                 Code.objects.create(key=base.lower(), label=base, piece=items[0], is_alias=True)
@@ -120,3 +120,21 @@ class SetTests(CounterFixture, TestCase):
             result = self.client.get(reverse("accounting:piece-search"), {"q": base.lower()}).json()
             self.assertFalse(result["exact"])
             self.assertCountEqual([item["code"] for item in result["pieces"]], labels)
+
+    def test_future_component_categories(self):
+        from shop.services import create_category
+
+        self.enable()
+        create_category("سنجاق سینه", "Pin")
+        create_category("زنجیر عینک", "Eye")
+        response = self.client.post(self.url, self.payload | {
+            "parts-0-name": "سنجاق‌ سینه گل", "parts-1-name": "زنجير عينك",
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertCountEqual(Piece.objects.values_list("code", flat=True), ["KT0001Pin", "KT0001Eye"])
+
+    def test_suffix_collisions(self):
+        from shop.set_codes import component_suffixes
+        names = ["گوشواره", "سنجاق", "گوشواره", "سنجاق", "آویز"]
+        self.assertEqual(list(component_suffixes(names, [("سنجاق", "g")])),
+                         ["G", "g2", "G3", "g4", "Avyz"])

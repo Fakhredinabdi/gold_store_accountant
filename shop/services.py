@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from .set_codes import suffixes_v1
+from .set_codes import component_suffixes
 from .forms import LocationForm, PieceForm
 from .inventory_audit import log_actor
 from .models import (
@@ -163,7 +163,8 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
     number = next_coin_number(stem) if stem else category.next_number
     base = None
     if parts is not None:
-        suffixes = list(suffixes_v1(part["name"] for part in parts))
+        categories = Category.objects.exclude(pk=category.pk).values_list("name", "prefix")
+        suffixes = list(component_suffixes((part["name"] for part in parts), categories))
         while True:
             base = f"{category.prefix}{number:04d}"
             number += 1
