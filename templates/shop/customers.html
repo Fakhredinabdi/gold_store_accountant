@@ -2,16 +2,17 @@
 {% block title %}مشتریان | کمند{% endblock %}
 {% block section %}باشگاه مشتریان{% endblock %}
 {% block content %}
-<div class="heading hero-heading"><div><h1>باشگاه مشتریان</h1></div></div>
+
 <div class="club-layout">
 <aside>
 <section class="panel simple-panel customer-balance" aria-labelledby="club-debt-title">
+  <h1>باشگاه مشتریان</h1>
   <h2 id="club-debt-title">مجموع بدهی مشتریان</h2>
   <dl class="facts"><div><dt>ماندهٔ تومانی</dt><dd><bdi>{{ debt_totals.toman|toman }}</bdi> تومان</dd></div>
   <div><dt>ماندهٔ طلا</dt><dd><bdi>{{ debt_totals.grams|debt_weight }}</bdi> گرم</dd></div></dl>
 </section>
 <div class="actions customer-club-actions">
-  {% if can_manage %}<a href="{% url 'customer-create' %}" class="button primary">افزودن مشتری</a>{% endif %}
+  {% if can_manage %}<a href="{% url 'customer-create' %}" class="button primary">{% include 'shop/icon.html' with name='plus' %} افزودن مشتری</a>{% endif %}
   {% if checkout_write %}<a href="{% url 'checkout' %}" class="button secondary">ثبت فروش</a>{% endif %}
 </div>
 </aside>
@@ -31,7 +32,7 @@
     {% if archived %}<input type="hidden" name="club" value="archived">
     {% else %}<label class="check"><input type="checkbox" name="debt" value="open"{% if debt_only %} checked{% endif %}> فقط مشتریان بدهکار</label>{% endif %}
     <button class="button secondary" type="submit">اعمال فیلتر</button>
-    <a class="button secondary" href="?{% if archived %}club=archived{% endif %}" data-filter-link>پاک کردن فیلترها</a>
+    {% if term or debt_only %}<a class="button secondary" href="?{% if archived %}club=archived{% endif %}" data-filter-link>پاک کردن فیلترها</a>{% endif %}
   </form>
   {% if page.object_list %}<div class="table-wrap"><table class="responsive-table" role="table"><thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">نام مشتری</th><th scope="col" role="columnheader">کد ملی</th><th scope="col" role="columnheader">موبایل</th><th scope="col" role="columnheader">تعداد معامله</th><th scope="col" role="columnheader">ماندهٔ بدهی</th>{% if can_manage %}<th scope="col" role="columnheader">اقدام</th>{% endif %}</tr></thead><tbody role="rowgroup">
   {% for customer in page %}<tr role="row"><td role="cell" data-label="نام مشتری"><a href="{% url 'customer' customer.public_id %}" class="text-link customer-name"><span aria-hidden="true">{{ customer.full_name|first }}</span>{{ customer.full_name }}</a></td><td role="cell" data-label="کد ملی"><bdi class="code">{{ customer.national_id|default_if_none:'—'|fa }}</bdi></td><td role="cell" data-label="موبایل"><bdi>{{ customer.mobile|default:'—'|fa }}</bdi></td><td role="cell" data-label="تعداد معامله">{{ customer.document_count|add:customer.archive_count|fa }}</td>

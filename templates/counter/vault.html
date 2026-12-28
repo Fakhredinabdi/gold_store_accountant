@@ -1,9 +1,9 @@
 {% extends 'counter/base.html' %}{% load shop_ui %}
 {% block title %}صندوق طلا | کمند{% endblock %}
 {% block content %}
-<header class="vault-heading">
-  <div><h1>صندوق طلا</h1><p>حساب مشتریان، واریز و برداشت طلا</p></div>
-  <a class="button primary" href="{% url 'vault-register' %}">{% include 'shop/icon.html' with name='plus' %} ثبت حساب</a>
+<header class="showcase bullion"><div>
+  <div><h1>صندوق طلا</h1></div>
+  <a class="button primary" href="{% url 'vault-register' %}">{% include 'shop/icon.html' with name='plus' %} ثبت حساب</a></div>
 </header>
 
 {% if funds %}

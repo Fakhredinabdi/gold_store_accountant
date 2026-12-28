@@ -3,9 +3,13 @@
 {% block section %}موجودی فروشگاه{% endblock %}
 {% block global_search %}{% endblock %}
 {% block content %}
-<div class="heading hero-heading">
-  <div><span class="page-crumb">ویترین فروشگاه</span><h1>موجودی فروشگاه</h1><p>جست‌وجو و مشاهدهٔ قطعه‌های فروشگاه</p></div>
-</div>
+<header class="showcase rings">
+  <div><h1>موجودی فروشگاه</h1>
+  <div class="actions">
+    {% if is_manager %}<a class="button primary" href="{% url 'piece-create' %}">{% include 'shop/icon.html' with name='plus' %} ثبت قطعه</a>{% endif %}
+    <a class="button secondary" href="{% url 'locations' %}">{% include 'shop/icon.html' with name='pin' %} مانکن‌ها</a>
+  </div></div>
+</header>
 {% include 'shop/inventory_search.html' %}
 {% if not categories %}
 <div class="panel empty start-empty">

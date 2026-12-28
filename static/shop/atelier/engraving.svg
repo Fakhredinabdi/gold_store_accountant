@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400" fill="none" stroke="#eac27d" stroke-width=".8">
+  <defs>
+    <path id="line" d="M-50 13Q190 335 283 177C370 9 446 92 442 185C438 278 354 316 311 240C252 136 456 -50 687 94"/>
+    <g id="band">
+      <use href="#line"/><use href="#line" transform="translate(0 6)"/><use href="#line" transform="translate(0 12)"/>
+      <use href="#line" transform="translate(0 18)"/><use href="#line" transform="translate(0 24)"/>
+    </g>
+    <path id="star" d="M0 -12Q1 -1 9 0Q1 1 0 12Q-1 1 -9 0Q-1 -1 0 -12Z" fill="#eac27d"/>
+  </defs>
+  <g opacity=".62"><use href="#band"/><use href="#band" transform="translate(-7 32)"/><use href="#band" transform="translate(-14 64)"/></g>
+  <use href="#star" x="373" y="214"/><use href="#star" transform="translate(395 236) scale(.5)"/><use href="#star" transform="translate(262 133) scale(.6)"/>
+</svg>

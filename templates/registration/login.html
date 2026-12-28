@@ -1,14 +1,25 @@
-{% extends 'shop/base.html' %}
-{% block title %}ورود | گنجینه{% endblock %}
+{% extends 'shop/base.html' %}{% load static %}
+{% block title %}ورود | کمند{% endblock %}
+{% block scripts %}<script defer src="{% static 'shop/login.js' %}"></script>{% endblock %}
 {% block content %}
-<section class="login-card">
-  <span class="brand-mark">{% include 'shop/icon.html' with name='gem' %}</span>
+<section class="portal login-portal">
+  <div class="portrait" aria-hidden="true"></div>
   <h1>ورود به کمند</h1>
   <form method="post" class="stack">
     {% csrf_token %}
-    {{ form.as_div }}
+    {{ form.non_field_errors }}
+    <div>{{ form.username.label_tag }}{{ form.username }}{{ form.username.errors }}</div>
+    <div>{{ form.password.label_tag }}
+      <div class="secret-field">{{ form.password }}
+        <button type="button" aria-label="نمایش گذرواژه" aria-pressed="false" hidden>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M3 3L21 21"/>
+          </svg>
+        </button>
+      </div>{{ form.password.errors }}
+    </div>
     <input type="hidden" name="next" value="{{ next }}">
-    <button class="button primary" type="submit">ورود</button>
+    <button class="button primary" type="submit">ورود {% include 'shop/icon.html' with name='arrow' %}</button>
   </form>
 </section>
 {% endblock %}

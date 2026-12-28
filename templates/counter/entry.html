@@ -15,25 +15,15 @@
     {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
     {% if dependency %}<a class="text-link" href="{{ dependency }}">مشاهدهٔ سند فروش وابسته</a>{% endif %}
     <section class="panel simple-panel stack">
-      <h2>مشتری</h2>{% if sale %}<small>برای فروش نقدی فقط سکه پارسیان، مشخصات مشتری اختیاری است.</small>{% endif %}
-      <div class="counter-fields">
-        {% include 'counter/field.html' with field=form.mobile %}
-        {% include 'counter/field.html' with field=form.full_name %}
-        {% if sale %}{% include 'counter/field.html' with field=form.national_id %}{% endif %}
-        {% include 'counter/field.html' with field=form.birthday %}
-      </div>
-      <p data-customer-message class="muted" role="status" hidden></p>
-      <button type="button" class="button secondary" data-use-customer hidden>استفاده از مشخصات پرونده</button>
-    </section>
-    <section class="panel simple-panel stack">
       <h2>قطعه‌ها</h2>
       {% if not sale %}{% include 'counter/rates.html' %}{% endif %}
       <div class="actions line-actions">
+        {% if sale %}<button type="submit" name="operation" value="pick" class="button primary" data-open-piece-picker>{% include 'shop/icon.html' with name='box' %} انتخاب قطعه از موجودی</button>
+        <button type="button" class="button secondary" data-mannequin>{% include 'shop/icon.html' with name='pin' %} انتخاب قطعه از مانکن</button>
+        <select hidden data-stand aria-label="مانکن"><option value="">مانکن را انتخاب کنید</option>{% for stand in stands %}<option value="{{ stand.pk }}">{{ stand.name }} · {{ stand.code }}</option>{% empty %}<option disabled>مانکنی ثبت نشده است</option>{% endfor %}</select>{% endif %}
         <button type="button" class="button secondary" data-add-line="gold">افزودن طلا</button>
         <button type="button" class="button secondary" data-add-line="coin">افزودن سکه</button>
-        {% if sale %}<button type="submit" name="operation" value="pick" class="button primary" data-open-piece-picker>انتخاب قطعه از موجودی</button>
-        <button type="button" class="button secondary" data-mannequin>انتخاب قطعه از مانکن</button>
-        <select hidden data-stand aria-label="مانکن"><option value="">مانکن را انتخاب کنید</option>{% for stand in stands %}<option value="{{ stand.pk }}">{{ stand.name }} · {{ stand.code }}</option>{% empty %}<option disabled>مانکنی ثبت نشده است</option>{% endfor %}</select>{% endif %}
+
       </div>
       {% if sale %}
       <div class="stack counter-search">
@@ -51,6 +41,17 @@
       {% if form.return_location %}{% include 'counter/field.html' with field=form.return_location %}{% endif %}
       <template data-empty-line>{% include 'counter/edit_line.html' with row=rows.empty_form %}</template>
       {{ selected_pieces|json_script:"counter-selected" }}
+    </section>
+    <section class="panel simple-panel stack">
+      <h2>مشتری</h2>{% if sale %}<small>برای فروش نقدی فقط سکه پارسیان، مشخصات مشتری اختیاری است.</small>{% endif %}
+      <div class="counter-fields">
+        {% include 'counter/field.html' with field=form.mobile %}
+        {% include 'counter/field.html' with field=form.full_name %}
+        {% if sale %}{% include 'counter/field.html' with field=form.national_id %}{% endif %}
+        {% include 'counter/field.html' with field=form.birthday %}
+      </div>
+      <p data-customer-message class="muted" role="status" hidden></p>
+      <button type="button" class="button secondary" data-use-customer hidden>استفاده از مشخصات پرونده</button>
     </section>
     <section class="panel simple-panel stack">
       <h2>تاریخ و شرح</h2>

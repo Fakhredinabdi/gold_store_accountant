@@ -1,11 +1,14 @@
 {% extends 'counter/base.html' %}
 {% block title %}انتخاب بخش | کمند{% endblock %}
 {% block content %}
-<div class="section-intro"><h1>انتخاب بخش</h1></div>
-<nav class="counter-choices" aria-label="بخش‌های فروشگاه">
-  {% if customer_club_access %}<a class="panel counter-choice" href="{% url 'customers' %}">{% include 'shop/icon.html' with name='users' %}<strong>باشگاه مشتریان</strong></a>{% endif %}
-  <a class="panel counter-choice" href="{% url 'open-inventory' %}">{% include 'shop/icon.html' with name='box' %}<strong>موجودی</strong></a>
-  <a class="panel counter-choice" href="{% url 'accounting:dashboard' %}">{% include 'shop/icon.html' with name='weight' %}<strong>حسابداری</strong></a>
-  {% if is_manager %}<a class="panel counter-choice" href="{% url 'vault' %}">{% include 'shop/icon.html' with name='gem' %}<strong>صندوق طلا</strong></a>{% endif %}
-</nav>
+<section class="portal">
+  <div class="portrait" aria-hidden="true"></div>
+  <h1>انتخاب بخش</h1>
+  <nav class="destinations" aria-label="بخش‌های فروشگاه">
+    <a href="{% url 'open-inventory' %}">{% include 'shop/icon.html' with name='box' %}<strong>موجودی</strong><small>قطعه‌ها و مانکن‌ها</small></a>
+    {% if counter_access %}<a href="{% url 'accounting:dashboard' %}">{% include 'shop/icon.html' with name='weight' %}<strong>حسابداری</strong><small>خرید، فروش و هزینه</small></a>{% endif %}
+    {% if is_manager %}<a href="{% url 'vault' %}">{% include 'shop/icon.html' with name='gem' %}<strong>صندوق طلا</strong><small>واریز و برداشت</small></a>{% endif %}
+    {% if customer_club_access %}<a href="{% url 'customers' %}">{% include 'shop/icon.html' with name='users' %}<strong>باشگاه مشتریان</strong><small>پرونده‌ها و بدهی‌ها</small></a>{% endif %}
+  </nav>
+</section>
 {% endblock %}

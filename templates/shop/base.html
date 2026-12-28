@@ -16,32 +16,36 @@
   <script src="{% static 'shop/filters.js' %}?v=customer-history-2" defer></script>
   <script src="{% static 'shop/jalali.js' %}" defer></script>
   {% block scripts %}{% endblock %}
-  <link rel="stylesheet" href="{% static 'shop/ledger.css' %}?v=1">
+  <link rel="stylesheet" href="{% static 'shop/ledger.css' %}?v=2">
+  <link rel="stylesheet" media="screen" href="{% static 'shop/atelier.css' %}?v=1">
+  <meta name="theme-color" content="#062f29">
 </head>
 <body class="{% block body_class %}{% endblock %}" data-view="{{ request.resolver_match.url_name }}">
 <a class="skip" href="#main">رفتن به محتوا</a>
 {% if user.is_authenticated %}
 <header class="topbar">
-  <a class="brand" href="{% url 'sections' %}"><strong>کمند</strong></a>
+  <a aria-label="کمند، انتخاب بخش" class="brand" href="{% url 'sections' %}"><strong>کمند</strong></a>
   <div class="rail">
     <nav class="nav" aria-label="ناوبری اصلی">
       {% with name=request.resolver_match.url_name %}
       <a href="{% url 'open-inventory' %}"{% if name == 'inventory' or name == 'search' or name == 'piece' or name == 'piece-edit' or name == 'piece-move' or name == 'piece-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='box' %}<span>موجودی</span></a>
-      <a href="{% url 'locations' %}"{% if name == 'locations' or name == 'location' or name == 'location-create' or name == 'location-edit' or name == 'location-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='pin' %}<span>مانکن‌ها</span></a>
-      {% if is_manager %}<a href="{% url 'piece-create' %}"{% if name == 'piece-create' or name == 'category-create' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='plus' %}<span>ثبت قطعه</span></a>{% endif %}
-      {% if customer_club_access %}<a href="{% url 'customers' %}"{% if name|slice:':8' == 'customer' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='users' %}<span>مشتریان</span></a>{% else %}      <a href="{% url 'counts' %}"{% if name == 'count' or name == 'counts' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='count' %}<span>موجودی‌گیری</span></a>{% endif %}
       {% if counter_access %}<a href="{% url 'accounting:dashboard' %}"{% if request.resolver_match.namespace == 'accounting' and tab != 'vault' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='weight' %}<span>حسابداری</span></a>{% endif %}
       {% if is_manager %}<a href="{% url 'vault' %}"{% if name|slice:':5' == 'vault' or tab == 'vault' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='gem' %}<span>صندوق طلا</span></a>{% endif %}
+      {% if customer_club_access %}<a href="{% url 'customers' %}"{% if name|slice:':8' == 'customer' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='users' %}<span>مشتریان</span></a>{% else %}      <a href="{% url 'counts' %}"{% if name == 'count' or name == 'counts' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='count' %}<span>موجودی‌گیری</span></a>{% endif %}
+      <a href="{% url 'locations' %}" class="rail-extra{% if name == 'locations' or name == 'location' or name == 'location-create' or name == 'location-edit' or name == 'location-delete' %} active{% endif %}">{% include 'shop/icon.html' with name='pin' %}<span>مانکن‌ها</span></a>
+      {% if is_manager %}<a href="{% url 'piece-create' %}" class="rail-extra{% if name == 'piece-create' or name == 'category-create' %} active{% endif %}">{% include 'shop/icon.html' with name='plus' %}<span>ثبت قطعه</span></a>{% endif %}
       {% endwith %}
     </nav>
   </div>
   <div class="top-tools">
     {% if demo_mode %}<span class="badge gold">نسخهٔ آزمایشی</span>{% endif %}
     <details class="account-menu" data-nav-menu>
-      <summary class="button secondary"><span class="account-wide">حساب کاربری</span><span class="account-compact">بیشتر</span></summary>
+      <summary class="button secondary"><span class="account-wide">حساب کاربری</span><span class="account-compact">بیشتر</span><span class="more-dots" aria-hidden="true">•••</span></summary>
       <div class="account-options">
         <p class="top-section">{% block section %}پیشخوان فروشگاه{% endblock %}</p>
         <a href="{% url 'sections' %}">تغییر بخش</a>
+        <a class="mobile-shortcut" href="{% url 'locations' %}">مانکن‌ها</a>
+        {% if is_manager %}<a class="mobile-shortcut" href="{% url 'piece-create' %}">ثبت قطعه</a>{% endif %}
         {% block global_search %}
         <form action="{% url 'search' %}" method="get" class="top-search" role="search">
           <button type="submit" class="icon-button" aria-label="جست‌وجوی کد">{% include 'shop/icon.html' with name='search' %}</button>
