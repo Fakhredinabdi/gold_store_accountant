@@ -28,7 +28,7 @@
     <section class="panel simple-panel stack">
       <h2>قطعه‌ها</h2>
       {% if not sale %}{% include 'counter/rates.html' %}{% endif %}
-      <div class="actions">
+      <div class="actions line-actions">
         <button type="button" class="button secondary" data-add-line="gold">افزودن طلا</button>
         <button type="button" class="button secondary" data-add-line="coin">افزودن سکه</button>
         {% if sale %}<button type="submit" name="operation" value="pick" class="button primary" data-open-piece-picker>انتخاب قطعه از موجودی</button>

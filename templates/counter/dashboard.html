@@ -8,9 +8,10 @@
   </div>
 </div>
 {% if sale or buy %}
-<div class="counter-choices">
+<div class="counter-choices quick-post">
   {% if sale %}<a class="panel counter-choice" href="{% url 'accounting:entry' 'sale' %}">{% include 'shop/icon.html' with name='bag' %}<strong>ثبت فروش</strong></a>{% endif %}
   {% if buy %}<a class="panel counter-choice" href="{% url 'accounting:entry' 'buy' %}">{% include 'shop/icon.html' with name='plus' %}<strong>ثبت خرید</strong></a>{% endif %}
+  {% if is_manager %}<a class="panel counter-choice" href="{% url 'accounting:expenses' %}">{% include 'shop/icon.html' with name='weight' %}<strong>هزینه جاری</strong></a>{% endif %}
 </div>
 {% endif %}
 <section class="panel simple-panel stack">

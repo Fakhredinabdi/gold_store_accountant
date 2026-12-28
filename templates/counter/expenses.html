@@ -2,13 +2,14 @@
 {% block title %}هزینه جاری | کمند{% endblock %}
 {% block content %}
 <div class="heading"><h1>هزینه جاری</h1></div>
+<div class="expense-layout">
 <form method="post" class="panel simple-panel stack">{% csrf_token %}{{ form.request_key }}{{ form.request_key.errors }}
 <div class="counter-fields">{% for field in form.visible_fields %}{% include 'counter/field.html' %}{% endfor %}</div>
 <div><button class="button primary">ثبت هزینه</button></div></form>
-<section class="panel simple-panel stack"><h2>جمع هزینه‌ها · {{ total|toman }} تومان</h2>
+<section class="panel simple-panel stack"><h2>جمع هزینه‌ها <bdi>{{ total|toman }} تومان</bdi></h2>
 {% for item in page %}<article><strong>{{ item.title }} · {{ item.amount|toman }} تومان</strong>
 <p>{{ item.description }}</p><small>{{ item.created_at|jalali }} · {{ item.created_at|minute }} · {{ item.actor }}</small></article>
 {% empty %}<p>هنوز هزینه‌ای ثبت نشده است.</p>{% endfor %}
 {% if page.has_previous %}<a href="?page={{ page.previous_page_number }}">قبلی</a>{% endif %}
-{% if page.has_next %}<a href="?page={{ page.next_page_number }}">بعدی</a>{% endif %}</section>
+{% if page.has_next %}<a href="?page={{ page.next_page_number }}">بعدی</a>{% endif %}</section></div>
 {% endblock %}

@@ -7,7 +7,7 @@
   </dl></div>
   <div class="actions">{% if not archived %}<a class="button primary" href="{% url 'vault-operation' account.public_id 'deposit' %}">واریز</a><a class="button secondary" href="{% url 'vault-operation' account.public_id 'withdraw' %}">برداشت</a>{% endif %}
     <a class="button secondary" href="{% url 'vault-history' %}?account={{ account.public_id }}">تاریخچهٔ تغییرات</a>
-    {% if not archived %}<a class="button secondary vault-danger" href="{% url 'vault-archive' account.public_id %}">حذف حساب</a>{% endif %}
+
   </div>
 </header>
 {% if archived %}<p class="notice warning">این حساب حذف شده است. سوابق آن از تاریخچه قابل بازیابی است.</p>{% endif %}
@@ -37,4 +37,5 @@
     </table>
   </details>
 </section>
+{% if not archived %}<div class="actions removal-footer"><a class="button secondary vault-danger" href="{% url 'vault-archive' account.public_id %}">حذف حساب</a></div>{% endif %}
 {% endblock %}

@@ -11,7 +11,7 @@
   {% if not removal_list and not customer_removal_list %}<label>نوع رکورد <select name="target"><option value="">همه</option><option value="piece"{% if params.target == 'piece' %} selected{% endif %}>قطعه</option><option value="location"{% if params.target == 'location' %} selected{% endif %}>محل</option></select></label>{% endif %}
   <a class="button secondary" href="?{% if removal_list %}show=removals{% elif customer_removal_list %}show=customers{% endif %}" data-filter-link>پاک کردن فیلترها</a>
 </form>
-<nav class="actions" aria-label="بخش‌های تاریخچه">
+<nav class="actions history-nav" aria-label="بخش‌های تاریخچه">
   {% if is_manager %}<a class="button secondary" href="?" data-filter-link{% if not removal_list and not customer_removal_list %} aria-current="page"{% endif %}>همهٔ تغییرات</a>
   <a class="button secondary" href="?show=removals" data-filter-link{% if removal_list %} aria-current="page"{% endif %}>عملیات حذف و بازیابی</a>
   <a class="button secondary" href="{% url 'vault-history' %}">تغییرات صندوق طلا</a>{% endif %}

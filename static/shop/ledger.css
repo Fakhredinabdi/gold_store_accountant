@@ -1,0 +1,229 @@
+/* Shared workspace presentation, loaded after feature styles. */
+:root {
+  --ivory:#f6f7f4; --ink:#142f2c; --green:#104d43; --surface:#fff;
+  --line:#dce4df; --soft:#f1f5f2; --mint:#dfefe8; --muted:#506761;
+  --radius:16px; --shadow:0 3px 14px #18342a08;
+}
+body { background:var(--ivory); color:var(--ink); }
+.topbar, .rail, .nav, .account-options {background:white}
+.topbar .brand strong {letter-spacing:-.04em}
+.topbar .brand::before {content:"";width:32px;height:32px;background:var(--green) url(atelier/medallion.svg) center/92% no-repeat;border-radius:50%;margin-inline-end:8px}
+.topbar .brand {align-items:center}
+.nav a.active,.nav a:hover {background:var(--mint);color:var(--green);border-radius:14px}
+body main.main > .heading.hero-heading > :first-child,
+body:not(.accounting-page) main.main > .heading > div:has(>h1) {
+  padding:0;min-height:0;color:var(--ink);background:none;box-shadow:none;border-radius:0
+}
+body main.main > .heading.hero-heading > :first-child::before,
+body:not(.accounting-page) main.main > .heading > div:has(>h1)::before {display:none}
+body:not(.accounting-page) main.main > .heading > div:has(>h1) :is(.back,p,.page-crumb,.code),
+main .hero-heading .back {color:var(--muted)}
+main.main h1 {font-size:clamp(1.48rem,2.4vw,2.1rem);line-height:1.55}
+main.main h2 {font-size:1.1rem}
+main.main .panel, .search-panel,.login-card {background:white;border-color:var(--line);box-shadow:var(--shadow)}
+main .button.secondary,.topbar summary.button {background:transparent;color:var(--green);border-color:#cddad4}
+main .button.quiet {background:var(--soft)}
+main .button.primary {background:var(--green);color:white}
+main .button.primary:hover {background:#08382f}
+main :is(input:not([type=radio],[type=checkbox],[type=hidden]),select,textarea) {border-color:#c9d6d1;background:white;border-radius:10px}
+main :is(input[readonly],input:disabled) {background:var(--soft)}
+:focus-visible {outline:3px solid #b57824;outline-offset:3px}
+.counter-nav,.club-tabs {display:flex;align-items:center;gap:clamp(4px,2vw,24px);border-bottom:1px solid var(--line);margin-block:0 18px}
+.counter-nav a,.club-tabs>a,.club-tabs summary {display:flex;align-items:center;justify-content:center;min-height:46px;color:var(--muted);font-weight:600;text-decoration:none;padding:4px 6px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none}
+.counter-nav a[aria-current],.club-tabs a.selected {border-color:var(--green);background:none;color:var(--green)}
+.club-tabs details {position:relative;margin-inline-start:auto}
+.club-tabs summary {cursor:pointer;gap:9px}
+.club-tabs summary::after {content:"⌄"}
+.club-tabs details>div {position:absolute;inset-inline-end:0;z-index:6;background:white;padding:8px;border:1px solid var(--line);box-shadow:0 12px 30px #132f2620;border-radius:14px;min-width:215px}
+.club-tabs details a {display:block;padding:12px;text-decoration:none;color:var(--green)}
+.club-tabs details a:hover {background:var(--soft)}
+main.main .customer-balance {
+  background:var(--green) url(atelier/banner-curves.svg) left -65px center/260px auto no-repeat;
+  color:white;padding:20px clamp(18px,3vw,34px);border:none;margin:0 0 16px
+}
+main.main .customer-balance h2 {color:#f1ce85;font-size:.95rem;margin-bottom:12px}
+.customer-balance dl.facts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.customer-balance .facts>div {display:block;border:0;padding:0;min-width:0}
+.customer-balance .facts dt {font-size:.84rem;color:#d4e8e2}
+.customer-balance .facts dd {color:white;text-align:start;font-size:clamp(1rem,2.1vw,1.42rem);margin:3px 0;overflow-wrap:anywhere}
+.customer-club-actions {margin:0 0 10px}
+.counter-edit-line, .counter-rate-box, [data-intake-fields] {background:var(--soft);border:0;border-radius:12px}
+[data-intake-fields] summary {padding-block:12px;cursor:pointer}
+[data-weight-output] output {display:block;color:var(--green);font-weight:bold;font-size:1.25rem}
+.counter-choice .icon {width:36px;height:36px;padding:7px;background:var(--mint);border-radius:12px}
+.counter-choice::after {content:"‹";margin-inline-start:auto;font-size:1.6rem;color:var(--muted)}
+main.main .counter-choice:hover {background:#e8f2ed}
+body[data-view=sections] main.main {max-width:980px;margin-inline:auto;padding-top:clamp(24px,8vh,84px)}
+body[data-view=sections] .counter-choices {grid-template-columns:repeat(2,minmax(0,1fr))}
+main.main .counter-commit {background:white;border-color:var(--line)}
+@media(max-width:768px) {
+  main .counter-nav {justify-content:space-between;font-size:clamp(.77rem,3.3vw,.9rem);gap:2px}
+  .counter-nav a {padding-inline:3px}
+  main.main .heading {margin-bottom:13px}
+  main.main .simple-panel {padding:16px}
+  main.main .customer-balance {background-position:left -130px center}
+  .customer-club-actions a {flex:1}
+  main .counter-fields {gap:12px}
+  main input:not([type=checkbox],[type=radio]),main textarea,main select {font-size:16px}
+  body[data-view=sections] .counter-choices {grid-template-columns:1fr}
+  main.main .counter-choice {min-height:60px;padding:12px 16px}
+  .customer-list-filters .button.secondary {border:none;color:var(--green);font-size:.86rem}
+  .nav a.active {background:none;box-shadow:inset 0 3px var(--green);border-radius:0}
+  .nav a.active .icon {stroke-width:2.2}
+  .topbar .account-menu summary.button {border:0}
+  .counter-side :is(input,textarea,select),.counter-main :is(input,select,textarea) {scroll-margin-bottom:230px}
+}
+
+/* Section chooser and accounting overview */
+.section-intro {
+  display:flex;align-items:center;min-height:110px;padding-inline:24px;
+  background:var(--green) url(atelier/medallion.svg) left 22px center/70px no-repeat;
+  border-radius:20px;margin-block-end:18px
+}
+.section-intro h1 {margin:0;color:white}
+main.main .counter-choice {box-shadow:none}
+main.main .counter-choice:focus-visible {outline-offset:3px}
+main.main .quick-post .counter-choice:first-child {background:var(--green);color:white}
+.quick-post .counter-choice:first-child .icon {color:var(--green)}
+.quick-post .counter-choice:first-child::after {color:var(--mint)}
+main .counter-nav {margin-block-end:16px}
+.main .counter-nav a {white-space:nowrap}
+.counter-main>.panel,.counter-side>.panel {margin:0}
+.counter-main.stack,.counter-side.stack {gap:16px}
+.counter-side .counter-rate-box,.counter-side .counter-rate-box + .counter-field {padding:12px}
+.counter-main .counter-rate-box {padding:14px}
+.counter-line-fields [data-intake-fields] {padding-inline:12px}
+[data-intake-fields] summary {font-weight:700;min-height:48px}
+[data-intake-summary] {font-size:.87rem;font-weight:500;overflow-wrap:anywhere}
+[data-intake-fields] .stack {padding-bottom:12px}
+main .counter-commit {box-shadow:0 -4px 20px #142f2c0d}
+.expense-layout,.club-layout {display:grid;align-items:start;gap:18px}
+.expense-layout>* , .club-layout>* {min-width:0}
+.expense-layout .counter-fields {grid-template-columns:1fr}
+.expense-layout h2 bdi {display:block;color:var(--green);font-size:1.55rem}
+.expense-layout article {border-top:1px solid var(--line);padding-block:14px;overflow-wrap:anywhere}
+.expense-layout article small {color:var(--muted)}
+main.main .expense-layout>section {margin:0}
+.history-nav {margin:12px 0;gap:6px;border-bottom:1px solid var(--line)}
+.history-nav a.button.secondary {border:none;border-radius:0;padding:6px 10px}
+.history-nav a[aria-current] {box-shadow:inset 0 -3px var(--green)}
+.removal-footer {margin-block:24px 12px;border-top:1px solid var(--line);padding-top:18px}
+
+/* Customer directory */
+.club-layout {gap:6px}
+.club-layout .club-tabs {margin-bottom:10px}
+.customer-name,.customer-tools summary {display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.customer-name>span {display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:50%;background:var(--mint);color:var(--green)}
+main .customer-name {color:var(--ink);font-weight:700;text-decoration:none}
+.customer-tools summary {cursor:pointer;color:var(--green);font-weight:600;min-width:64px}
+.customer-tools summary::after {content:"⌄"}
+.customer-tools[open] summary::after {content:"⌃"}
+.customer-tools .actions {display:grid;padding-block:6px}
+.directory table {width:100%}
+.directory thead th {background:var(--soft)}
+.directory .customer-list-filters {margin-bottom:14px}
+.customer-balance .actions .button.secondary {border-color:#b9d1c9;color:white}
+.customer-balance .actions .button.primary {background:white;color:var(--green)}
+main .customer-balance #customer-no-debt {color:var(--mint)}
+main .customer-balance dl.facts dd bdi {overflow-wrap:anywhere}
+.customer-balance .facts div+div {border-inline-start:1px solid #ffffff3d;padding-inline-start:16px}
+
+/* Inventory, display locations and account profiles */
+main .piece-gallery:not(.piece-rows) .gallery-photo.photo-empty,
+main .photo-panel>.photo-empty,main .location-photo>.photo-empty {
+  background:var(--soft);color:var(--muted);height:94px;min-height:0;
+  display:flex;flex-direction:row;align-items:center;justify-content:center;gap:10px
+}
+main .gallery-photo.photo-empty::before {display:none}
+main .photo-empty .icon {height:24px;width:24px}
+.location-card .location-photo:has(.photo-empty) {height:auto;background:none}
+.location-card .location-photo img,main .gallery-photo img {object-fit:contain}
+main .piece-card {background:var(--surface);border-color:var(--line)}
+main .piece-card-measures {background:var(--soft)}
+main .piece-card-identity .code {font-variant-numeric:tabular-nums}
+main.main .intake-kind-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+main .vault-balances>div:first-child,main .vault-balances>div:first-child :is(dt,dd) {background:var(--green);color:white}
+main .vault-balances>div:first-child dt {color:#f1ce85}
+main .vault-balances dd {font-size:1.1rem;overflow-wrap:anywhere}
+main .vault-directory-controls {gap:12px}
+main .vault-entry input[type=time] {min-height:48px;font-variant-numeric:tabular-nums}
+main .vault-search input {min-width:0}
+main .vault-profile-initial {background:var(--mint);color:var(--green)}
+main .vault-profile {box-shadow:none}
+body:is([data-view="piece-create"],[data-view="piece-edit"],[data-view="customer-create"],[data-view="location-create"],[data-view="location-edit"],[data-view="piece-move"],[data-view="vault-register"]) main.main {max-width:780px;margin-inline:auto}
+main .intake-form,main.main .intake-heading {max-width:none}
+main .intake-kind-options label {justify-content:center}
+body[data-view=login] .login-card {max-width:430px;box-shadow:0 16px 70px #16362d14}
+body[data-view=login] {background:linear-gradient(170deg,var(--mint),var(--ivory) 65%)}
+@media(min-width:768px) {
+  .club-layout {grid-template-columns:minmax(0,1fr) minmax(238px,31%);gap:22px}
+  .club-layout>aside {grid-column:2;grid-row:1;position:sticky;top:88px}
+  .club-layout>.directory {grid-column:1;grid-row:1}
+  .club-layout .customer-balance dl.facts {grid-template-columns:1fr}
+  .club-layout .customer-balance .facts>div+div {padding:12px 0 0;border-inline-start:0;border-top:1px solid #ffffff3d}
+  .club-layout .customer-balance {background-position:left -130px center}
+  .customer-club-actions a {flex:1}
+  .expense-layout {grid-template-columns:minmax(310px,1fr) minmax(0,1fr)}
+  .counter-main .counter-rate-box {display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .counter-main .counter-rate-box small {grid-column:1/-1}
+}
+@media(min-width:1000px) {
+  main.main .heading:has(>.actions) {display:flex;justify-content:space-between;align-items:center}
+  main.main .heading>.actions {flex-shrink:0}
+  main.main .panel.simple-panel {padding:24px}
+  main.main .counter-nav {margin-bottom:24px}
+  .counter-main .counter-fields {gap:16px}
+  body[data-view=sections] .counter-choice {min-height:98px;padding-inline:24px}
+  main .customer-list-filters .search-input {flex-basis:190px}
+}
+@media(max-width:1100px) {
+  .directory .responsive-table,.directory .responsive-table tbody {display:block;min-width:0}
+  .directory .responsive-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .directory .responsive-table tbody tr {
+    display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:12px;row-gap:2px;
+    padding:12px 0;margin:0;border:0;border-top:1px solid var(--line);border-radius:0
+  }
+  .directory .responsive-table tbody td {display:block;min-width:0;text-align:start;padding:0;border:0;white-space:normal;overflow-wrap:anywhere}
+  .directory .responsive-table tbody td::before {display:none}
+  .directory .responsive-table tbody td:nth-child(3) {grid-column:1;grid-row:2;color:var(--muted);padding-inline-start:42px}
+  .directory .responsive-table tbody td:nth-child(2) {grid-column:1;grid-row:3;color:var(--muted);font-size:.8rem}
+  .directory .responsive-table tbody td:nth-child(4) {grid-column:2;grid-row:3;color:var(--muted);font-size:.8rem}
+  .directory .responsive-table tbody td:nth-child(5) {grid-column:1/-1;grid-row:4;font-size:.84rem}
+  .directory .responsive-table tbody td:nth-child(6) {grid-column:2;grid-row:1/3;justify-self:end}
+  .directory .responsive-table tbody td:is(:nth-child(2),:nth-child(4),:nth-child(5))::before {display:inline;content:attr(data-label) "  ";color:var(--muted);font-weight:400}
+}
+@media(max-width:767px) {
+  main.main .panel.simple-panel {padding:14px}
+  .club-layout .directory .customer-list-filters {display:grid;grid-template-columns:1fr auto;gap:4px}
+  .customer-list-filters .search-input {grid-column:1/-1}
+  .customer-list-filters a.button {grid-column:1/-1;justify-self:start;min-height:44px}
+  main.main .club-layout .customer-balance {margin-bottom:12px;padding:16px}
+  main .vault-balances {grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  main .vault-balances>div {min-width:0;padding:12px}
+  main.main .quick-post {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  main.main .quick-post .counter-choice {flex-direction:column;justify-content:center;gap:4px;padding:12px 2px;font-size:.84rem}
+  .quick-post .counter-choice::after {display:none}
+  .line-actions {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .line-actions .button {height:auto;min-width:0;padding-inline:6px;font-size:.82rem}
+  .line-actions select {grid-column:1/-1;width:100%}
+  main.main .heading .back,main.main .vault-heading .back {display:inline-flex;align-items:center;min-height:42px}
+  .counter-main .counter-fields,.counter-side .counter-fields {grid-template-columns:1fr}
+  .history-nav {display:grid;grid-template-columns:1fr 1fr}
+  .history-nav a.button.secondary {font-size:.83rem;padding-inline:3px}
+  .location-card .location-photo:has(.photo-empty) {display:flex;align-items:center;justify-content:center}
+  .location-card:has(.photo-empty) {display:grid;grid-template-columns:24% 1fr;align-items:center;gap:10px}
+  main .location-photo>.photo-empty {flex-direction:column;height:100%;min-height:100px;border-radius:12px;text-align:center;padding:6px}
+  .location-card .location-card-body {min-width:0}
+  .location-card .location-card-body h2 {margin-block:6px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .counter-choice,.customer-name,.button {transition:background-color .15s ease,color .15s ease}
+}
+@media(max-width:1100px) {
+  .directory .responsive-table tbody td:first-child:not([colspan]) {grid-column:1;grid-row:1;padding:0}
+  .directory .responsive-table tbody td:first-child a.customer-name {display:inline-flex}
+  .directory .responsive-table tbody td:has(.customer-tools[open]) {grid-row:1/5}
+}
+@media(min-width:768px) and (max-width:999px) {
+  body[data-view=sections] main.main .counter-choices {grid-template-columns:repeat(2,minmax(0,1fr))}
+}

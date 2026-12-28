@@ -7,7 +7,7 @@
   <div class="actions">
     {% if is_manager %}
       <a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>
-      <a class="button danger-outline" href="{% url 'piece-delete' piece.code %}">حذف از موجودی</a>
+
       {% if piece.available %}<a class="button secondary" href="{% url 'piece-move' piece.code %}">انتقال</a>{% endif %}
     {% endif %}
     {% if piece.available and checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ piece.code }}">افزودن به فروش</a>{% endif %}
@@ -68,4 +68,5 @@
   {% for movement in movements %}<div class="list-row"><strong>{{ movement.get_kind_display }}</strong><span>{{ movement.from_location|default:'—' }} ← {{ movement.to_location|default:'—' }}</span><span>{{ movement.created_at|jalali }} · <bdi>{{ movement.created_at|minute }}</bdi></span><span>{{ movement.actor.get_full_name|default:movement.actor.username }}</span>{% if movement.reason %}<span>{{ movement.reason }}</span>{% endif %}</div>
   {% empty %}<p class="muted">گردشی ثبت نشده است.</p>{% endfor %}
 </section>
+{% if is_manager %}<div class="actions removal-footer"><a class="button danger-outline" href="{% url 'piece-delete' piece.code %}">حذف از موجودی</a></div>{% endif %}
 {% endblock %}
