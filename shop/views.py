@@ -1168,7 +1168,7 @@ def customer_detail(request, public_id):
 @require("read_customers", legacy=True)
 def sales(request):
     matches = receipt_queryset(request.GET).order_by().values("pk")
-    sales = Receipt.objects.filter(pk__in=matches).annotate(line_count=Count("lines")).order_by("-purchased_at", "-pk")
+    sales = Receipt.objects.filter(pk__in=matches).exclude(counter_document__log_exclusion__isnull=False).annotate(line_count=Count("lines")).order_by("-purchased_at", "-pk")
     return render(request, "shop/sales.html", {
         "page": page_for(request, sales), "export_query": request.GET.urlencode(),
     })

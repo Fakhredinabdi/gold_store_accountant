@@ -195,7 +195,7 @@ class Customer(models.Model):
 
 class Receipt(models.Model):
     request_key = models.UUIDField(unique=True, editable=False)
-    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="receipts")
+    customer = models.ForeignKey(Customer, on_delete=models.PROTECT, related_name="receipts", null=True)
     buyer_name = models.CharField(max_length=150)
     buyer_national_id = models.CharField(max_length=10)
     seller = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)

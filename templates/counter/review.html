@@ -5,7 +5,7 @@
 <div class="counter-entry">
   <div class="counter-main stack">
     <section class="panel simple-panel stack"><h2>{{ price.customer.full_name }}</h2>
-      <p><bdi>{{ price.customer.mobile_key|fa }}</bdi> · {{ data.traded_at|jalali }} · {{ data.traded_at|minute }}</p>
+      <p>{% if price.customer.mobile_key %}<bdi>{{ price.customer.mobile_key|fa }}</bdi> · {% endif %}{{ data.traded_at|jalali }} · {{ data.traded_at|minute }}</p>
       {% if data.description %}<p>{{ data.description }}</p>{% endif %}
     </section>
     <section class="panel simple-panel stack"><h2>قطعه‌ها</h2>{% include 'counter/read_lines.html' with internal=True %}</section>

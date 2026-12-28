@@ -1,7 +1,7 @@
 """Store-manager workflows for customer gold accounts."""
 import uuid
 from datetime import timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 
 from django import forms
 from django.contrib import messages
@@ -20,18 +20,19 @@ from shop.presentation import TEHRAN, digits, jalali_birthday, jalali_date, mobi
 
 from . import vault_corrections as corrections
 from . import vault_services as vault
-from .counter_forms import toman
+from .counter_forms import toman, MESGHAL_FACTOR
 from .vault_models import ExternalFund, VaultAccount, VaultChange, VaultEvent, VaultReplacement, VaultRule
 
 
 class EnrollmentForm(ClubCustomerForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["national_id"].required = True
+        self.fields["full_name"].required = False
 
     def clean_national_id(self):
         value = self.cleaned_data["national_id"]
-        vault.validate_national_id(value)
+        if value:
+            vault.validate_national_id(value)
         return value
 
 
@@ -59,9 +60,23 @@ class TehranTimeField(forms.TimeField):
 
 class OperationForm(forms.Form):
     effective_date = JalaliDateField(label="تاریخ شمسی")
-    effective_time = TehranTimeField(label="ساعت تهران", required=False, input_formats=["%H:%M"],
-                                     widget=forms.TextInput(attrs={"dir": "ltr", "placeholder": "۱۴:۳۰", "inputmode": "numeric"}))
+    effective_time = TehranTimeField(label="ساعت تهران", required=False, input_formats=["%H:%M", "%H:%M:%S", "%H%M"],
+                                     widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "dir": "ltr"}))
     rate = toman("نرخ واقعی هر گرم طلای ۱۸ عیار (تومان)", min_value=1)
+    rate_factor = str(MESGHAL_FACTOR)
+    mesghal_rate = toman("نرخ مظنه (تومان)", min_value=1, max_digits=13, required=False)
+
+    def clean(self):
+        data = super().clean()
+        if "rate" in self.fields and not self.errors:
+            quote = data.pop("mesghal_rate", None)
+            if bool(quote) == bool(data.get("rate")):
+                self.add_error("rate", "یکی از دو نرخ گرم یا مظنه را وارد کنید.")
+            elif quote:
+                value = (quote / MESGHAL_FACTOR).quantize(Decimal(1), rounding=ROUND_HALF_UP)
+                data["rate"] = self.fields["rate"].clean(str(value))
+        return data
+
     amount = toman("مبلغ دریافتی (تومان)", min_value=1, max_digits=24)
     external_fund = forms.ModelChoiceField(label="صندوق خارجی", queryset=ExternalFund.objects.order_by("name"))
     grams = PersianDecimal(label="وزن طلا (گرم)", max_digits=17, decimal_places=4, min_value=Decimal("0.0001"))
@@ -76,6 +91,12 @@ class OperationForm(forms.Form):
         omit = ("amount",)
         if kind == VaultEvent.Kind.DEPOSIT:
             omit = ("penalty", "penalty_reason", *(("rate", "amount") if direct else ("grams",)))
+        if "rate" in omit:
+            del self.fields["mesghal_rate"]
+        else:
+            self.fields["rate"].required = False
+            for name in ("rate", "mesghal_rate"):
+                self.fields[name].widget.attrs["inputmode"] = "numeric"
         for name in omit:
             del self.fields[name]
 
@@ -220,7 +241,7 @@ def operation(request, public_id, kind):
     now = timezone.localtime(timezone.now(), TEHRAN)
     direct = kind == "deposit" and request.GET.get("mode") == "gold"
     form = OperationForm(request.POST if request.method == "POST" else None, kind=kind, direct=direct,
-                         initial={"effective_date": jalali_date(now), "request_key": uuid.uuid4()})
+                         initial={"effective_date": jalali_date(now), "effective_time": now.strftime("%H:%M"), "request_key": uuid.uuid4()})
     priced = token = None
     if request.method == "POST" and form.is_valid() and request.POST.get("operation") != "edit":
         data = form.cleaned_data

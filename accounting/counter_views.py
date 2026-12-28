@@ -1,17 +1,20 @@
 """Counter workspace endpoints."""
 import json
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import Q
+from django.db.models import Q, Sum
 from django.http import Http404, JsonResponse, QueryDict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
@@ -28,7 +31,7 @@ from . import counter_reports as reports
 from . import counter_services as services
 from .access import allowed
 from .counter_report_views import STORE_HEADINGS, document_rows, export_allowed
-from .documents import Document, DocumentRevision, PanelStatus
+from .documents import Document, DocumentRevision, Expense, IntakePhoto, PanelStatus
 
 SALE = Document.Direction.SALE
 
@@ -104,6 +107,7 @@ def dashboard(request):
     if not (sale or buy or read):
         raise PermissionDenied
     rows = Document.objects.all() if read else Document.objects.filter(actor=request.user)
+    rows = rows.filter(log_exclusion__isnull=True)
     pending = reports.include_panel(rows.filter(supersession__isnull=True).select_related("revision")).filter(
         Q(panel_status=PanelStatus.PENDING, reversal__isnull=True) | Q(panel_status=PanelStatus.MATCH),
     )
@@ -253,13 +257,13 @@ def customer_lookup(request):
     }})
 
 
-def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sale=False, whole_set=False):
+def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sale=False, whole_set=False, files=None):
     initial = {"request_key": uuid.uuid4()}
     lines = None
     if previous:
         current = services.latest_panel(previous)
         initial.update(
-            mobile=previous.customer_mobile, full_name=previous.customer_name, national_id=previous.customer_national_id,
+            mobile=previous.customer_mobile, full_name=previous.customer_name if previous.customer_id else "", national_id=previous.customer_national_id,
             birthday=jalali_birthday(previous.customer_birthday),
             traded_date=jalali_date(previous.traded_at), traded_time=local_minute(previous.traded_at),
             description=previous.description, gram_rate=previous.gram_rate, adjustment=previous.adjustment,
@@ -274,8 +278,11 @@ def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sal
                                   sale_price=services.whole(line.amount))
                 else:
                     location = Code.objects.filter(pk=key(line.location_code), location__deleted_at__isnull=True).first()
+                    if line.piece:
+                        fields.update(used=line.piece.used, non_gold_weight=line.piece.non_gold_weight,
+                                      fee_method=line.piece.fee_method, fee_amount=line.piece.fee_amount)
                     fields.update(previous_line=line.pk, name=line.piece_name, net_weight=line.net_weight,
-                                  entered_weight=line.entered_weight, coin_adjustment=line.coin_adjustment,
+                                  purchase_price=services.whole(line.amount) if line.kind == Piece.Kind.GOLD else None, entered_weight=line.entered_weight, coin_adjustment=line.coin_adjustment,
                                   intake=bool(line.piece_id), category=line.piece.category_id if line.piece else None,
                                   location=location.location_id if location else None)
                 lines.append(fields)
@@ -290,7 +297,7 @@ def parse_entry(raw, direction, initial_piece=None, previous=None, *, legacy_sal
     factory = forms.BUY_LINES
     if direction == SALE:
         factory = forms.LEGACY_SALE_LINES if legacy_sale else forms.SALE_LINES
-    rows = factory(raw, prefix="rows", initial=lines)
+    rows = factory(raw, files=files, prefix="rows", initial=lines)
     return form, rows
 
 
@@ -353,7 +360,7 @@ def render_entry(request, direction, form, rows, previous=None, dependency=None)
     return render(request, "counter/entry.html", {
         "form": form, "rows": rows, "sale": sale, "direction": direction,
         "title": f"ویرایش {previous.code}" if previous else Document.Direction(direction).label,
-        "has_locations": locations, "previous": previous, "dependency": dependency,
+        "stands": Location.objects.filter(kind=Location.Kind.MANNEQUIN), "has_locations": locations, "previous": previous, "dependency": dependency,
         "next": return_path(request, form.data.get("next")),
         "selected_pieces": pieces,
     })
@@ -401,7 +408,8 @@ def entry_form(request, direction, previous=None):
     elif code := request.GET.get("code", "")[:40]:
         record = Code.objects.filter(pk=key(code), piece__available=True, piece__deleted_at__isnull=True).select_related("piece").first()
         initial_piece = record.piece if record else None
-    form, rows = parse_entry(raw, direction, initial_piece, previous, whole_set=request.GET.get("set") == "1")
+    form, rows = parse_entry(raw, direction, initial_piece, previous, whole_set=request.GET.get("set") == "1",
+                             files=request.FILES if request.method == "POST" and direction != SALE else None)
     if request.method != "POST":
         return render_entry(request, direction, form, rows, previous)
 
@@ -443,6 +451,10 @@ def entry_form(request, direction, previous=None):
                     )
                 return JsonResponse(preview)
         return JsonResponse({"amount": None})
+    if direction != SALE:
+        stage_photos(request.user, rows)
+        if any(rows.errors):
+            data = None
     dependency = None
     if data:
         try:
@@ -451,10 +463,34 @@ def entry_form(request, direction, previous=None):
             form.add_error(None, error)
             dependency = error_link(error)
         else:
-            store_draft(request, data["request_key"], draft_payload(request, direction, previous),
+            payload = draft_payload(request, direction, previous)
+            for row in rows:
+                if staged := row.cleaned_data.get("staged"):
+                    payload[row.add_prefix("staged")] = str(staged)
+            store_draft(request, data["request_key"], payload,
                         review_signature(data, price, revision))
             return redirect("accounting:review", draft_id=data["request_key"])
     return render_entry(request, direction, form, rows, previous, dependency)
+
+
+def stage_photos(actor, rows):
+    """Retain valid images through validation errors and review, without creating inventory."""
+    IntakePhoto.objects.filter(created_at__lt=timezone.now() - timedelta(days=1)).delete()
+    for row in rows:
+        values = row.cleaned_data
+        if not values.get("intake") or values.get("DELETE"):
+            continue
+        token = values.get("staged")
+        if photo := values.get("photo"):
+            photo.seek(0)
+            token = IntakePhoto.objects.create(actor=actor, name=photo.name, content=photo.read()).pk
+            row.data = row.data.copy()
+            row.data[row.add_prefix("staged")] = str(token)
+            values["staged"] = token
+        elif token and not IntakePhoto.objects.filter(actor=actor, pk=token).exists():
+            row.add_error("photo", "عکس منقضی شده است. دوباره عکس را انتخاب کنید.")
+            row.data = row.data.copy()
+            row.data.pop(row.add_prefix("staged"), None)
 
 
 def price_entry(data, previous):
@@ -509,6 +545,16 @@ def review(request, draft_id):
     if not data:
         return redirect(back)
 
+    staged_ids = []
+    for row in data["rows"]:
+        if row.get("intake") and row.get("staged"):
+            image = IntakePhoto.objects.filter(actor=request.user, pk=row["staged"]).first()
+            if not image:
+                messages.error(request, "عکس منقضی شده است. دوباره عکس را انتخاب کنید.")
+                return redirect(back)
+            row["photo"] = ContentFile(bytes(image.content), name=image.name)
+            staged_ids.append(image.pk)
+
     def verify(price, revision=None):
         if not constant_time_compare(draft["review"], review_signature(data, price, revision)):
             raise ValidationError("مشخصات سند پس از بازبینی تغییر کرده است. دوباره سند را مرور کنید.")
@@ -519,6 +565,7 @@ def review(request, draft_id):
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
             return redirect(back)
+        IntakePhoto.objects.filter(pk__in=staged_ids).delete()
         clear_draft(request, draft_id)
         messages.success(request, "سند ثبت شد.")
         return redirect(document_url(document.pk, reports.workspace_return(raw.get("next"))))
@@ -682,4 +729,24 @@ def log(request):
         "totals": reports.store_totals(rows), "can_export": export, "export_query": params.urlencode(),
         "can_edit": services.can_reverse(request.user),
         "active_filters": active_filters,
+    })
+
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def expenses(request):
+
+    if not manager(request.user):
+        raise PermissionDenied
+    form = forms.ExpenseForm(request.POST if request.method == "POST" else None,
+                             initial={"request_key": uuid.uuid4()})
+    if form.is_valid():
+        values = form.cleaned_data.copy()
+        Expense.objects.get_or_create(request_key=values.pop("request_key"), defaults=dict(actor=request.user, **values))
+        messages.success(request, "هزینه ثبت شد.")
+        return redirect("accounting:expenses")
+    rows = Expense.objects.order_by("-created_at", "-pk")
+    return render(request, "counter/expenses.html", {
+        "form": form, "total": rows.aggregate(total=Sum("amount"))["total"] or 0,
+        "page": Paginator(rows, 30).get_page(request.GET.get("page")),
     })

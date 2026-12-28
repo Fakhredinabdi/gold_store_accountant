@@ -11,7 +11,7 @@
   {% elif destructive %}
     <p class="notice warning">این رسید از گردش فعال صندوق خارج می‌شود. مانده و تخصیص برداشت‌های بعدی دوباره محاسبه می‌شوند.</p>
   {% endif %}
-  <div class="vault-fields">{% for field in form %}{% if field.name != 'reason' %}{% include 'counter/field.html' %}{% endif %}{% endfor %}</div>
+  <div class="vault-fields" data-rate-factor="{{ form.rate_factor }}">{% for field in form %}{% if field.name != 'reason' %}{% include 'counter/field.html' %}{% endif %}{% endfor %}</div>
   {% include 'counter/field.html' with field=form.reason %}
   <div class="actions">
     <button class="button primary{% if destructive %} vault-danger-primary{% endif %}" type="submit">تأیید {{ title }}</button>

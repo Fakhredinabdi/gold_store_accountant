@@ -18,13 +18,13 @@
     return fa.format(integer.startsWith("-") ? -absolute : absolute) + " تومان";
   };
 
+  const positiveInteger = (input, limit) => {
+    const value = normalize(input.value).replace(/[٬,]/g, "").trim();
+    return /^[0-9]+$/.test(value) && value.length <= limit ? BigInt(value) : 0n;
+  };
   const manualDebt = document.querySelector("[data-manual-debt]");
   if (manualDebt) {
     const preview = manualDebt.querySelector("[data-manual-debt-grams]");
-    const positiveInteger = (input, limit) => {
-      const value = normalize(input.value).replace(/[٬,]/g, "").trim();
-      return /^[0-9]+$/.test(value) && value.length <= limit ? BigInt(value) : 0n;
-    };
     const syncDebt = () => {
       const amount = positiveInteger(manualDebt.elements.amount, 24);
       const rate = positiveInteger(manualDebt.elements.gram_rate, 12);
@@ -41,6 +41,9 @@
   }
   const form = document.querySelector("[data-counter-entry]");
   if (form) initEntry(form);
+  document.querySelectorAll(".vault-entry").forEach(node => {
+    if (node.querySelector("[data-rate-factor]") && node.elements.mesghal_rate) initSaleRates(node);
+  });
   const report = document.querySelector("[data-report-filters]");
   if (report) {
     const dates = report.querySelector("[data-custom-period]");
@@ -92,7 +95,7 @@
   }
 
   function initSaleRates(form) {
-    const gram = form.elements.gram_rate;
+    const gram = form.elements.gram_rate || form.elements.rate;
     const mesghal = form.elements.mesghal_rate;
     const [whole, fraction] = form.querySelector("[data-rate-factor]").dataset.rateFactor.split(".");
     const numerator = BigInt(whole + fraction);
@@ -174,7 +177,20 @@
       }
     }
 
-    document.querySelector("[data-open-piece-picker]").addEventListener("click", event => {
+    const stand = document.querySelector("[data-stand]");
+    const open = document.querySelector("[data-open-piece-picker]");
+    document.querySelector("[data-mannequin]").onclick = () => {
+      stand.hidden = !stand.hidden;
+      if (!stand.hidden) stand.focus();
+    };
+    stand.onchange = () => {
+      if (!stand.value) return;
+      endpoint.searchParams.set("location", stand.value);
+      open.click();
+      stand.value = "";
+      stand.hidden = true;
+    };
+    open.addEventListener("click", event => {
       try {
         dialog.showModal();
       } catch {
@@ -182,7 +198,8 @@
       }
       event.preventDefault();
       results.replaceChildren();
-      load(endpoint);
+      load(new URL(endpoint));
+      endpoint.search = "";
     });
     dialog.addEventListener("close", () => {
       if (!dialog.open) pending?.abort();
@@ -279,7 +296,14 @@
         edit.hidden = !piece || piece.complete;
         edit.value = piece ? "piece:" + piece.code : "";
       } else {
-        setField(rowField(row, "entered_weight"), !coin);
+        setField(rowField(row, "purchase_price"), !coin);
+        const output = row.querySelector("[data-weight-output]");
+        output.hidden = coin;
+        const amount = positiveInteger(rowField(row, "purchase_price"), 24);
+        const rate = positiveInteger(form.elements.gram_rate, 12);
+        const milli = amount && rate ? roundPositive(amount * 1000n, rate) : null;
+        output.querySelector("output").textContent = milli === null ? "—"
+          : fa.format(milli / 1000n) + "٫" + fractionalGrams.format(milli % 1000n);
         setField(rowField(row, "coin_adjustment"), coin);
         const name = rowField(row, "name").value.trim();
         title.textContent = [kindLabel(kind), name].filter(Boolean).join(" · ");
@@ -288,7 +312,15 @@
         const intake = rowField(row, "intake").checked;
         const stockFields = row.querySelector("[data-intake-fields]");
         stockFields.hidden = !intake;
-        stockFields.querySelectorAll("select").forEach(select => { select.disabled = !intake; });
+        const selects = ["category", "location"].map(key => rowField(row, key));
+        stockFields.querySelector("[data-intake-summary]").textContent = selects.every(el => el.value)
+          ? " · " + selects.map(el => el.selectedOptions[0].textContent).join(" / ") : "";
+        stockFields.querySelector("[data-save-stock]").onclick = () => {
+          const missing = selects.find(el => !el.value);
+          if (missing) { missing.required = true; missing.reportValidity(); return; }
+          stockFields.open = false;
+        };
+        stockFields.querySelectorAll("select,input").forEach(select => { select.disabled = !intake; });
       }
     }
 
@@ -300,6 +332,7 @@
       total.value = Number(total.value) + 1;
       rowField(row, "kind").value = kind;
       rows.append(row);
+      if (!sale) initPhotoPicker(row.querySelector("[data-photo-pickers]"));
       row.open = true;
       return row;
     }
@@ -319,6 +352,7 @@
         const request = new AbortController();
         previewRequest = request;
         const body = new FormData(form);
+        for (const [key, value] of [...body]) if (value instanceof File) body.delete(key);
         body.set("operation", "preview");
         try {
           const response = await fetch(form.action, {method: "POST", body, signal: request.signal});
@@ -353,7 +387,7 @@
     const phone = form.elements.mobile;
     const message = form.querySelector("[data-customer-message]");
     const useCustomer = form.querySelector("[data-use-customer]");
-    const identityFields = ["full_name", "national_id", "birthday"];
+    const identityFields = ["full_name", "national_id", "birthday"].filter(key => form.elements[key]);
     function fillCustomer(customer) {
       for (const field of identityFields) {
         form.elements[field].value = field === "full_name" ? customer[field] : localizedDigits(customer[field]);
@@ -587,9 +621,13 @@
       form.querySelector("[data-add-line]").focus();
       queuePreview();
     });
+    initSaleRates(form);
+    if (!sale) {
+      for (const input of [form.elements.gram_rate, form.elements.mesghal_rate])
+        input.addEventListener("input", () => activeRows().forEach(syncRow));
+    }
     for (const row of activeRows()) syncRow(row);
     if (sale) {
-      initSaleRates(form);
       initSearch();
     }
     if (form.elements.gram_rate.value || form.elements.mesghal_rate?.value) queuePreview();

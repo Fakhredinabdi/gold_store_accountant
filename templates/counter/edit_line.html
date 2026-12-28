@@ -17,14 +17,27 @@
       <div class="counter-fields">
         {% include 'counter/field.html' with field=row.name %}
         {% include 'counter/field.html' with field=row.net_weight %}
-        {% include 'counter/field.html' with field=row.entered_weight %}
+        {% include 'counter/field.html' with field=row.purchase_price %}
+        <div class="counter-field" data-weight-output>وزن توافقی (گرم)<output>—</output></div>
         {% include 'counter/field.html' with field=row.coin_adjustment %}
       </div>
       <label class="check">{{ row.intake }} {{ row.intake.label }}</label>
-      <div class="counter-fields" data-intake-fields>
-        {% include 'counter/field.html' with field=row.category %}
-        {% include 'counter/field.html' with field=row.location %}
-      </div>
+      <details data-intake-fields{% if row.errors %} open{% endif %}>
+        <summary class="text-link">ثبت قطعه <span data-intake-summary></span></summary>
+        <div class="stack">
+        <input type="hidden" name="{{ row.prefix }}-details" value="1">
+        {{ row.staged }}{{ row.staged.errors }}
+        {% if row.staged.value %}<small>عکس پیوست شده است.</small>{% endif %}
+        {% include 'shop/intake_field.html' with field=row.category %}
+        {% include 'shop/intake_field.html' with field=row.location %}
+        {% include 'shop/intake_field.html' with field=row.photo %}
+        {% include 'counter/field.html' with field=row.non_gold_weight %}
+        {% include 'counter/field.html' with field=row.fee_method %}
+        {% include 'counter/field.html' with field=row.fee_amount %}
+        <label class="check">{{ row.used }} {{ row.used.label }}</label>
+        <button type="button" class="button secondary" data-save-stock>ذخیره در پیش‌نویس خرید</button>
+        <small>قطعه پس از تأیید سند وارد موجودی می‌شود.</small>
+        </div></details>
     {% endif %}
     <button class="button quiet" type="button" data-remove-line>حذف ردیف</button>
   </div>

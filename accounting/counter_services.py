@@ -47,10 +47,16 @@ def whole(value):
 
 
 def customer_for(data, *, create=False, previous=None):
-    national_id = data["national_id"] or None
+    national_id = data.get("national_id") or None
     mobile = data["mobile"]
+    if not mobile and data["direction"] == SALE and not any((
+        data["full_name"], national_id, data["birthday"], data.get("debt_amount"),
+    )):
+        return Customer(full_name="فروش بدون مشخصات", mobile_key="")
+    if not mobile or not data["full_name"]:
+        raise ValidationError("نام و موبایل مشتری را وارد کنید.")
     birthday = jalali_birthday(data["birthday"])
-    if previous and previous.customer.deleted_at:
+    if previous and previous.customer_id and previous.customer.deleted_at:
         raise ValidationError("پروندهٔ مشتری این سند حذف شده است.")
     if previous and (mobile, data["full_name"], national_id, birthday) == (
         previous.customer_mobile, previous.customer_name, previous.customer_national_id or None,
@@ -198,17 +204,28 @@ def purchase_lines(rows, rate):
     for row in rows:
         coin = row["kind"] == Piece.Kind.COIN
         weight = row["net_weight"]
-        entered = weight if coin else row["entered_weight"]
-        profit = row["coin_adjustment"] if coin else (weight - entered) * rate
-        amount = weight * rate - profit
+        if coin:
+            entered = weight
+            amount = weight * rate - row["coin_adjustment"]
+        elif row.get("purchase_price"):
+            amount = row["purchase_price"]
+            entered = (amount / rate).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+            if not ZERO < entered < 10**7:
+                raise ValidationError("وزن توافقی خارج از محدوده است.")
+        else:  # Existing reviewed drafts used agreed weight.
+            entered = row["entered_weight"]
+            amount = entered * rate
+        profit = weight * rate - amount
         if amount < ZERO:
             raise ValidationError("سود دریافتی سکه نمی‌تواند بیشتر از ارزش سکه باشد.")
         category, location = row["category"], row["location"]
+        used = row["used"] if row.get("details") else True
+        method = row.get("fee_method") or (Piece.Fee.FIXED if coin else Piece.Fee.PERCENT)
         yield Line(
             None, "", row["name"] or (category.name if category else ("سکه" if coin else "طلای کارکرده")),
-            row["kind"], True, category.name if category else "", location.name if location else "",
+            row["kind"], used, category.name if category else "", location.name if location else "",
             location.code if location else "", weight, entered, weight,
-            Piece.Fee.FIXED if coin else Piece.Fee.PERCENT, ZERO, ZERO, profit if coin else ZERO, amount, profit,
+            method, row.get("fee_amount") or ZERO, ZERO, profit if coin else ZERO, amount, profit,
         )
 
 
@@ -234,6 +251,11 @@ def quote(data, *, lock=False, previous=None):
         if debt and debt == whole(amount) and data["panel"] == PanelStatus.DONE:
             raise ValidationError("برای فروش کاملاً نسیه، وضعیت پنل را «فعلاً نتوانستم بخرم» یا «وارد پنل خرید نمی‌کنم» انتخاب کنید.")
         customer = customer_for(data, previous=previous)
+        if not customer.mobile_key and (not lines or not all(
+            line.kind == Piece.Kind.COIN and "پارسیان" in (line.piece.name + " " + line.piece.category.name).replace("ي", "ی")
+            for line in lines
+        )):
+            raise ValidationError("فقط فروش نقدی سکه پارسیان بدون مشخصات مشتری مجاز است.")
         if debt and customer.archived_at:
             raise ValidationError("برای ثبت بدهی، ابتدا مشتری را از بایگانی بازیابی کنید.")
         return Quote(lines, subtotal, whole(amount), profit, rate, customer, debt)
@@ -349,6 +371,10 @@ def revision_quote(previous, data, *, lock=False):
             if source and source.piece_id and row["intake"] and same_location and (
                 source.kind, source.piece_name, source.net_weight, source.piece.category_id
             ) == (line.kind, line.piece_name, line.net_weight, row["category"].pk):
+                if row.get("details") and (row.get("staged") or row.get("photo") or (
+                    line.used, row.get("non_gold_weight"), line.fee_method, line.fee_amount
+                ) != (source.piece.used, source.piece.non_gold_weight, source.piece.fee_method, source.piece.fee_amount)):
+                    raise ValidationError("عکس و مشخصات قطعهٔ ثبت‌شده را از صفحهٔ موجودی ویرایش کنید.")
                 line.piece, line.code = source.piece, source.code
                 line.location_code, line.location_name = source.location_code, source.location_name
                 line.category_name = source.category_name
@@ -398,13 +424,13 @@ def post(data, actor, *, verify_review, previous_id=None):
     if sale:
         estimate = whole(priced.subtotal)
         receipt = Receipt.objects.create(
-            request_key=data["request_key"], customer=customer, buyer_name=customer.full_name,
+            request_key=data["request_key"], customer_id=customer.pk, buyer_name=customer.full_name,
             buyer_national_id=customer.national_id or "", seller=actor, seller_name=seller_name,
             purchased_at=data["traded_at"], gram_rate=priced.rate, estimate=estimate,
             final_amount=priced.amount, difference=priced.amount - estimate,
         )
     document = Document.objects.create(
-        request_key=data["request_key"], direction=data["direction"], customer=customer,
+        request_key=data["request_key"], direction=data["direction"], customer_id=customer.pk,
         customer_name=customer.full_name, customer_mobile=customer.mobile_key,
         customer_national_id=customer.national_id or "", customer_birthday=customer.birthday,
         actor=actor, actor_name=seller_name, traded_at=data["traded_at"], description=data["description"],
@@ -445,7 +471,10 @@ def post(data, actor, *, verify_review, previous_id=None):
         elif row["intake"] and not retained:
             piece = stock.intake(Piece(
                 category=row["category"], location=row["location"], name=line.piece_name,
-                kind=line.kind, used=True, net_weight=line.net_weight, fee_method=line.fee_method, fee_amount=ZERO,
+                kind=line.kind, net_weight=line.net_weight, photo=row.get("photo") or "",
+                used=line.used,
+                non_gold_weight=row.get("non_gold_weight"),
+                fee_method=line.fee_method, fee_amount=line.fee_amount,
             ), actor)
             line.piece, line.code = piece, piece.code
         DocumentLine.objects.create(document=document, piece=line.piece, **line.snapshot())

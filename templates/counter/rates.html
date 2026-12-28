@@ -1,0 +1,5 @@
+      <div class="counter-rate-box" role="group" aria-labelledby="counter-rate-hint" data-rate-factor="{{ form.rate_factor }}">
+        {% include 'counter/field.html' with field=form.gram_rate %}
+        {% include 'counter/field.html' with field=form.mesghal_rate %}
+        <small id="counter-rate-hint" class="muted">یکی از دو نرخ را وارد کنید.</small>
+      </div>

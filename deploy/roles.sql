@@ -33,7 +33,7 @@ GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO ganjineh_web;
 SELECT format('GRANT INSERT ON TABLE %I TO ganjineh_web', tablename)
 FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
     'shop_movement', 'shop_receipt', 'shop_saleline', 'shop_receiptreturn', 'shop_intakebatch', 'shop_removalbatch',
-    'accounting_document', 'accounting_documentline', 'accounting_panelevent', 'accounting_documentreversal',
+    'accounting_expense', 'accounting_document', 'accounting_documentline', 'accounting_panelevent', 'accounting_documentreversal',
     'accounting_documentrevision', 'accounting_vaultaccount', 'accounting_vaultallocation',
     'accounting_debtsettlement', 'accounting_debtallocation', 'accounting_manualdebt', 'accounting_customerremoval',
     'accounting_externalfund', 'accounting_vaultchange', 'accounting_vaultreplacement', 'accounting_vaultevent', 'accounting_vaultrule',
@@ -51,7 +51,7 @@ FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
 
 SELECT format('GRANT INSERT, UPDATE, DELETE ON TABLE %I TO ganjineh_web', tablename)
 FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY (ARRAY[
-    'django_session', 'auth_user_user_permissions'
+    'accounting_intakephoto', 'django_session', 'auth_user_user_permissions'
 ]) \gexec
 
 -- The customer profile trigger requires the matching append-only removal event.

@@ -22,7 +22,7 @@ class Document(models.Model):
 
     request_key = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
     direction = models.CharField(max_length=4, choices=Direction)
-    customer = models.ForeignKey("shop.Customer", on_delete=models.PROTECT, related_name="documents")
+    customer = models.ForeignKey("shop.Customer", on_delete=models.PROTECT, related_name="documents", null=True)
     customer_name = models.CharField(max_length=150)
     customer_mobile = models.CharField(max_length=11)
     customer_national_id = models.CharField(max_length=10, blank=True)
@@ -159,3 +159,26 @@ class DocumentReversal(models.Model):
     @property
     def amount(self):
         return -self.document.amount
+
+
+class Expense(models.Model):
+    request_key = models.UUIDField(unique=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    title = models.CharField(max_length=120)
+    amount = models.DecimalField(max_digits=24, decimal_places=0)
+    description = models.CharField(max_length=500)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+
+class IntakePhoto(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    content = models.BinaryField()
+    name = models.CharField(max_length=255)
+
+
+class LogExclusion(models.Model):
+    document = models.OneToOneField(Document, on_delete=models.PROTECT, related_name="log_exclusion")
+    reason = models.CharField(max_length=150)
+    created_at = models.DateTimeField(auto_now_add=True)

@@ -92,7 +92,7 @@ def customer_match(value):
 
 def documents(filters, source=None):
     if source is None:
-        source = Document.objects.all()
+        source = Document.objects.filter(log_exclusion__isnull=True)
     history = filters.get("history")
     if history == "void":
         source = source.filter(reversal__isnull=False)

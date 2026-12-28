@@ -47,20 +47,22 @@ def validate_national_id(value):
 @transaction.atomic
 def enroll(actor, *, mobile, full_name, national_id, birthday=None):
     require_manager(actor)
-    validate_national_id(national_id)
+    national_id = national_id or None
+    if national_id:
+        validate_national_id(national_id)
     lock_inventory()
     customer = Customer.objects.filter(mobile_key=mobile).first()
-    national = Customer.objects.filter(national_id=national_id).first()
-    if (national and national != customer) or (customer and customer.national_id and customer.national_id != national_id):
+    national = Customer.objects.filter(national_id=national_id).first() if national_id else None
+    if (national and national != customer) or (national_id and customer and customer.national_id and customer.national_id != national_id):
         raise ValidationError("موبایل و کد ملی با اطلاعات باشگاه مطابقت ندارند. پروندهٔ مشتری را بررسی کنید.")
     if customer:
-        if customer.full_name != full_name:
+        if full_name and customer.full_name != full_name:
             raise ValidationError("نام با پروندهٔ باشگاه مطابقت ندارد. پروندهٔ مشتری را بررسی کنید.")
-        if not customer.national_id:
+        if national_id and not customer.national_id:
             customer.national_id = national_id
             customer.save(update_fields=["national_id"])
     else:
-        customer = Customer.objects.create(mobile=mobile, mobile_key=mobile, full_name=full_name,
+        customer = Customer.objects.create(mobile=mobile, mobile_key=mobile, full_name=full_name or mobile,
                                            national_id=national_id, birthday=birthday)
     account, _ = VaultAccount.objects.get_or_create(customer=customer, defaults={"actor": actor})
     require_active_account(account)

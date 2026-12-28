@@ -6,7 +6,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from shop.forms import ClubCustomerForm, JalaliDateField, PersianDecimal, weight_field
+from shop.forms import ClubCustomerForm, JalaliDateField, PieceForm, PhotoField, PersianDecimal, weight_field
 from shop.models import Category, Location, Piece
 from shop.presentation import TEHRAN, code_label, digits, jalali_date, local_minute
 
@@ -59,14 +59,15 @@ class DocumentForm(ClubCustomerForm):
         super().__init__(*args, initial=initial, **kwargs)
         self.direction = direction
         self.fields["panel"].choices = panel_choices(direction == SALE)
+        self.fields["gram_rate"].required = False
+        self.rate_factor = str(MESGHAL_FACTOR)
+        for name in ("gram_rate", "mesghal_rate"):
+            self.fields[name].widget.attrs["inputmode"] = "numeric"
         if direction == SALE:
-            self.fields["gram_rate"].required = False
-            self.rate_factor = str(MESGHAL_FACTOR)
+            self.fields["mobile"].required = self.fields["full_name"].required = False
             self.fields["debt_amount"].help_text = "اگر کل مبلغ دریافت شد، این کادر را خالی بگذارید."
-            for name in ("gram_rate", "mesghal_rate"):
-                self.fields[name].widget.attrs["inputmode"] = "numeric"
         else:
-            del self.fields["mesghal_rate"], self.fields["debt_amount"]
+            del self.fields["national_id"], self.fields["debt_amount"]
         self.fields["adjustment"].label = ("تخفیف کل فروش (تومان)" if direction == SALE
                                            else "مبلغ اضافه‌تر خرید (تومان)")
         if not correction:
@@ -74,6 +75,9 @@ class DocumentForm(ClubCustomerForm):
                 del self.fields[name]
         elif direction != SALE:
             del self.fields["return_location"]
+
+    def clean_mobile(self):
+        return super().clean_mobile() if self.cleaned_data["mobile"] else ""
 
     def clean_traded_time(self):
         value = digits(self.cleaned_data["traded_time"])
@@ -86,7 +90,7 @@ class DocumentForm(ClubCustomerForm):
         if cleaned.get("traded_date") and cleaned.get("traded_time"):
             cleaned["traded_at"] = datetime.combine(cleaned["traded_date"], cleaned["traded_time"], TEHRAN)
         cleaned.update(direction=self.direction, adjustment=cleaned.get("adjustment") or Decimal(0))
-        if self.direction == SALE and not {"gram_rate", "mesghal_rate"} & self.errors.keys():
+        if not {"gram_rate", "mesghal_rate"} & self.errors.keys():
             gram_rate, mesghal_rate = cleaned.get("gram_rate"), cleaned.get("mesghal_rate")
             if gram_rate is None and mesghal_rate is None:
                 self.add_error("gram_rate", "نرخ هر گرم طلا یا نرخ مظنه را وارد کنید.")
@@ -123,6 +127,13 @@ class PurchaseLineForm(forms.Form):
     previous_line = forms.IntegerField(required=False, widget=forms.HiddenInput, min_value=1)
     name = forms.CharField(label="نام قطعه", max_length=100, required=False)
     net_weight = weight_field(label="وزن خالص ترازو (گرم)", min_value=Decimal("0.001"))
+    photo = PhotoField(label="عکس قطعه", required=False)
+    staged = forms.UUIDField(required=False, widget=forms.HiddenInput)
+    non_gold_weight = PieceForm.base_fields["non_gold_weight"]
+    fee_method = PieceForm.base_fields["fee_method"]
+    fee_amount = PieceForm.base_fields["fee_amount"]
+    used = forms.BooleanField(label="کارکرده است", initial=True, required=False)
+    purchase_price = toman("مبلغ خرید (تومان)", required=False, min_value=1, max_digits=24)
     entered_weight = weight_field(label="وزن توافقی خرید (گرم)", min_value=Decimal("0.001"), required=False)
     coin_adjustment = toman("سود گرفته‌شده از مشتری (تومان)", required=False, max_digits=24, initial=0)
     intake = forms.BooleanField(label="ورود به موجودی", required=False, initial=True)
@@ -131,10 +142,21 @@ class PurchaseLineForm(forms.Form):
 
     def clean(self):
         cleaned = super().clean()
-        if cleaned.get("kind") == Piece.Kind.GOLD and not cleaned.get("entered_weight") and "entered_weight" not in self.errors:
-            self.add_error("entered_weight", "وزن توافقی خرید را وارد کنید.")
+        if (cleaned.get("kind") == Piece.Kind.GOLD and not cleaned.get("purchase_price")
+                and not cleaned.get("entered_weight") and "purchase_price" not in self.errors):
+            self.add_error("purchase_price", "مبلغ خرید را وارد کنید.")
         cleaned["coin_adjustment"] = cleaned.get("coin_adjustment") or Decimal(0)
         if cleaned.get("intake"):
+            if not self.errors and self.data.get(self.add_prefix("details")):
+                piece = PieceForm(self.data, prefix=self.prefix)
+                if piece.is_valid():
+                    for field in ("name", "fee_method", "fee_amount", "non_gold_weight", "used"):
+                        cleaned[field] = piece.cleaned_data[field]
+                    cleaned["details"] = True
+                else:
+                    for field, errors in piece.errors.items():
+                        self.add_error(field if field in self.fields else None, errors)
+
             for name in ("category", "location"):
                 if name == "location" and cleaned.get("previous_line"):
                     continue
@@ -227,3 +249,10 @@ class LogFilters(forms.Form):
         if cleaned.get("start") and cleaned.get("end") and cleaned["start"] > cleaned["end"]:
             self.add_error("end", "تاریخ پایان باید بعد از تاریخ شروع یا برابر آن باشد.")
         return cleaned
+
+
+class ExpenseForm(forms.Form):
+    request_key = forms.UUIDField(widget=forms.HiddenInput)
+    title = forms.CharField(label="عنوان", max_length=120)
+    amount = toman("مبلغ (تومان)", min_value=1, max_digits=24)
+    description = forms.CharField(label="شرح", widget=forms.Textarea(attrs={"rows": 2}), max_length=500)

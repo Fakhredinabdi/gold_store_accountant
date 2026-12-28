@@ -38,7 +38,7 @@
       <button class="button secondary" name="operation" value="edit" formnovalidate>بازگشت به فرم</button>
     </div>
   {% else %}
-    <div class="vault-fields">{% for field in form.visible_fields %}{% if field.name != 'penalty' and field.name != 'penalty_reason' or field.value or field.errors %}{% include 'counter/field.html' %}{% endif %}{% endfor %}</div>
+    <div class="vault-fields" data-rate-factor="{{ form.rate_factor }}">{% for field in form.visible_fields %}{% if field.name != 'penalty' and field.name != 'penalty_reason' or field.value or field.errors %}{% include 'counter/field.html' %}{% endif %}{% endfor %}</div>
     <div><button class="button primary" name="operation" value="preview">بازبینی {{ label }}</button></div>
   {% endif %}
 </form>
