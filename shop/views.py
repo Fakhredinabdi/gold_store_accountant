@@ -15,7 +15,8 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core import signing
 from django.db import IntegrityError, transaction
-from django.db.models import Count, F, Q, Sum, Value
+from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -26,6 +27,8 @@ from django.views.decorators.http import require_GET, require_http_methods, requ
 
 from accounting import customer_audit, debts
 from accounting.models import CustomerRemoval
+from accounting.documents import Document
+from accounting.vault_models import VaultAccount, VaultEvent
 from accounting.access import allowed, audit, can_manage_customer_club, can_read_customer_club, is_owner, owner_id, require
 
 from . import services
@@ -174,12 +177,15 @@ def inventory_context(request, *, picker=False):
     params = request.GET.copy()
     if picker:
         params["status"] = "available"
-    results = inventory_queryset(params)
+    stand = None
+    if picker and "stand" in params:
+        stand = get_object_or_404(Location, pk=numeric_id(params["stand"]), kind=Location.Kind.MANNEQUIN)
+    results = inventory_queryset(params, location=stand)
     controls = inventory_controls(request, picker=picker)
     bulk_remove = not picker and params.get("status") != "sold" and manager(request.user)
     coin_groups = None
     pieces_query = families_query = ""
-    if params.get("kind") == Piece.Kind.COIN:
+    if not stand and params.get("kind") == Piece.Kind.COIN:
         families_query = params.copy()
         for name in ("page", "weight_sot", "coin_variant", "coin_view", "location", "min_sot", "max_sot", "q"):
             families_query.pop(name, None)
@@ -222,7 +228,7 @@ def inventory_context(request, *, picker=False):
         "result_totals": inventory_totals(results),
         **controls,
         "term": request.GET.get("q", "").strip()[:100],
-        "picker": picker,
+        "picker": picker, "place": stand,
         "bulk_remove": bulk_remove,
         "export_query": request.GET.urlencode(),
     }
@@ -618,12 +624,29 @@ def alias_create(request, code):
 
 @require_GET
 def locations(request):
+    return render(request, "shop/locations.html", locations_context(request))
+
+
+def locations_context(request, *, picker=False):
     active_pieces = Q(piece__available=True, piece__deleted_at__isnull=True)
     places = location_queryset(request.GET.get("q", "").strip()[:100]).annotate(
         piece_count=Count("piece", filter=active_pieces),
         known_weight=Sum("piece__net_weight", filter=active_pieces),
     )
-    return render(request, "shop/locations.html", {"places": places})
+    if picker:
+        places = places.filter(kind=Location.Kind.MANNEQUIN)
+    options = {
+        **{name: [(item, item) for item in items] for name, items in LocationForm.OPTIONS.items()},
+        "side": Location.Side.choices,
+    }
+    filters = []
+    for name, label in (("color", "رنگ"), ("size", "اندازه"), ("side", "سمت")):
+        selected = request.GET.get(name, "")
+        if selected in dict(options[name]):
+            places = places.filter(**{name: selected})
+        filters.append((name, label, options[name], selected))
+    return {"places": places, "location_filters": filters, "picker": picker,
+            "term": request.GET.get("q", "").strip()[:100]}
 
 
 @manager_required
@@ -980,20 +1003,46 @@ def customers(request):
     can_manage = can_manage_customer_club(request.user)
     archived = can_manage and request.GET.get("club") == "archived"
     term = request.GET.get("q", "").strip()[:100]
+    documents = Document.objects.filter(customer_id=OuterRef("pk"), reversal__isnull=True, supersession__isnull=True)
+    receipts = Receipt.objects.filter(customer_id=OuterRef("pk"), counter_document__isnull=True, return_event__isnull=True)
+
+    def count_for_customer(query):
+        counts = query.order_by().values("customer_id").annotate(n=Count("pk"))
+        return Coalesce(Subquery(counts.values("n")), 0)
+
     rows = Customer.objects.filter(deleted_at__isnull=True, archived_at__isnull=not archived).annotate(
-        document_count=Count("documents", distinct=True,
-                             filter=Q(documents__reversal__isnull=True, documents__supersession__isnull=True)),
-        archive_count=Count("receipts", filter=Q(receipts__counter_document__isnull=True), distinct=True),
-    ).order_by("full_name", "pk")
+        trade_count=count_for_customer(documents) + count_for_customer(receipts),
+        bought=Exists(documents.filter(direction="sale")) | Exists(receipts),
+        sold=Exists(documents.filter(direction="buy")),
+    )
+    activities = {"bought": "خرید از ما", "sold": "فروش به ما"}
+    if manager(request.user):
+        deposits = VaultEvent.objects.current().filter(account__customer_id=OuterRef("pk"), kind="deposit")
+        rows = rows.annotate(deposited=Exists(deposits))
+        activities["deposited"] = "واریز به صندوق"
+    activity = request.GET.get("activity")
+    if activity in activities:
+        rows = rows.filter(**{activity: True})
+    sorts = {
+        "newest": ("جدیدترین مشتری", "-pk"),
+        "oldest": ("قدیمی‌ترین مشتری", "pk"),
+        "name": ("نام مشتری", "full_name", "pk"),
+        "trades": ("بیشترین معامله", "-trade_count", "-pk"),
+        "debt": ("بیشترین بدهی", "-debt_toman", "-pk"),
+    }
+    sort = request.GET.get("sort")
+    if sort not in sorts:
+        sort = "newest"
     if term:
         rows = rows.filter(Q(full_name__icontains=term) | Q(national_id__contains=digits(term))
                            | Q(mobile__contains=mobile_key(term) or digits(term)))
     debt_only = not archived and request.GET.get("debt") == "open"
-    rows = debts.totals_by_customer(rows)
+    rows = debts.totals_by_customer(rows).order_by(*sorts[sort][1:])
     if debt_only:
         rows = rows.filter(debt_toman__gt=0)
     return render(request, "shop/customers.html", {
         "page": page_for(request, rows), "term": term, "debt_only": debt_only, "archived": archived,
+        "sorts": sorts, "sort": sort, "activity": activity, "activities": activities,
         "can_manage": can_manage, "debt_totals": debts.customer_balances(),
     })
 
@@ -1136,8 +1185,20 @@ def customer_detail(request, public_id):
     )["total"]
     totals["sales"] += payments.aggregate(total=Sum("amount", default=0))["total"]
     balance = debts.customer_balances(customer)
+    account = VaultAccount.objects.filter(customer=customer).first() if manager(request.user) else None
+    vault_totals = {}
+    if account:
+        events = account.events.current()
+        vault_totals = events.aggregate(
+            deposits=Sum("grams", filter=Q(kind="deposit"), default=0),
+            withdrawals=Sum("grams", filter=Q(kind="withdraw"), default=0),
+        )
+        vault_totals["balance"] = events.values_list("balance", flat=True).first() or 0
+        vault_totals["archived"] = not VaultAccount.objects.active().filter(pk=account.pk).exists()
     history_filter = request.GET.get("history", "")
-    if history_filter not in ("sale", "buy", "debt", "open", "direct", "settlements"):
+    if history_filter not in ("sale", "buy", "debt", "open", "direct", "settlements", "vault") or (
+        history_filter == "vault" and not account
+    ):
         history_filter = ""
     if history_filter in ("sale", "buy"):
         documents = documents.filter(direction=history_filter)
@@ -1147,7 +1208,13 @@ def customer_detail(request, public_id):
     if history_filter == "open":
         documents, manual = documents.filter(remaining_toman__gt=0), manual.filter(remaining_toman__gt=0)
     sources = {}
-    if history_filter not in ("settlements", "direct"):
+    if account and history_filter in ("", "vault"):
+        sources["vault"] = events.select_related("external_fund"), "effective_at"
+        sources["change"] = account.changes.all(), "created_at"
+    if not history_filter:
+        inactive = customer.documents.filter(Q(reversal__isnull=False) | Q(supersession__isnull=False))
+        sources["inactive"] = inactive.select_related("revision", "reversal", "supersession"), "traded_at"
+    if history_filter not in ("settlements", "direct", "vault"):
         sources["document"] = documents, "traded_at"
     if history_filter in ("", "debt", "open", "direct"):
         sources["direct"] = manual, "created_at"
@@ -1158,6 +1225,7 @@ def customer_detail(request, public_id):
     page = _customer_history_page(request, sources)
     return render(request, "shop/customer.html", {
         "customer": customer, "form": form, "balance": balance, "history_filter": history_filter, "page": page,
+        "account": account, "vault_totals": vault_totals,
         "totals": totals, "can_manage": can_manage, "can_edit": can_edit,
         "can_settle": debts.can_settle(request.user) and not customer.archived_at,
     })

@@ -200,3 +200,23 @@ class CodeCounter(models.Model):
 from .documents import Document, DocumentLine, DocumentReversal, DocumentRevision, PanelEvent  # noqa: E402,F401
 from .vault_models import VaultAccount, VaultAllocation, VaultEvent, VaultRule  # noqa: E402,F401
 from .debt_models import DebtAllocation, DebtSettlement, ManualDebt  # noqa: E402,F401
+
+
+class TransactionAttachment(models.Model):
+    """Private originals, kept with the financial record in database backups."""
+    document = models.ForeignKey(Document, null=True, on_delete=models.PROTECT)
+    event = models.ForeignKey(VaultEvent, null=True, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    extension = models.CharField(max_length=5)
+    content = models.BinaryField()
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(document__isnull=False, event__isnull=True)
+                | models.Q(document__isnull=True, event__isnull=False),
+                name="attachment_one_transaction",
+            ),
+        ]

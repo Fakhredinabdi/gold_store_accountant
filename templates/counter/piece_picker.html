@@ -1,4 +1,6 @@
 <div data-picker-inventory tabindex="-1">
+  {% if place %}<div class="actions"><strong>{{ place.name }} · <bdi>{{ place.code }}</bdi></strong>
+    <a class="button secondary" data-back-stands href="?browse=stands">بازگشت به مانکن‌ها</a></div>{% endif %}
   {% include 'shop/inventory_search.html' %}
   {% include 'shop/inventory_filters.html' %}
   {% include 'shop/inventory_results.html' %}

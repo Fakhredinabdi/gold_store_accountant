@@ -1,0 +1,16 @@
+{% load shop_ui %}
+<section id="attachments" class="panel simple-panel stack no-print">
+  <h2>{% if not document %}مدارک خرید و فروش آب‌شده{% else %}فاکتور کاغذی{% endif %}</h2>
+  {% for file in attachments %}
+    <a class="text-link" href="{% url 'accounting:attachment' file.pk %}">دریافت {{ file.extension|upper }} · {{ file.created_at|jalali }} · {{ file.created_at|minute }} · {{ file.actor.get_full_name|default:file.actor.username }}</a>
+  {% endfor %}
+  {% if can_attach %}
+    <form method="post" enctype="multipart/form-data" class="stack">
+      {% csrf_token %}
+      <label>افزودن عکس یا PDF (تا ۱۵ مگابایت)
+        <input type="file" name="attachment" accept="image/*,application/pdf" required>
+      </label>
+      <div><button class="button secondary">ذخیرهٔ فایل</button></div>
+    </form>
+  {% endif %}
+</section>

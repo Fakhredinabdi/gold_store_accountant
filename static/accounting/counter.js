@@ -42,7 +42,21 @@
   const form = document.querySelector("[data-counter-entry]");
   if (form) initEntry(form);
   document.querySelectorAll(".vault-entry").forEach(node => {
-    if (node.querySelector("[data-rate-factor]") && node.elements.mesghal_rate) initSaleRates(node);
+    if (!node.querySelector("[data-rate-factor]") || !node.elements.mesghal_rate) return;
+    initSaleRates(node);
+    const output = node.querySelector("[data-deposit-weight]");
+    if (!output) return;
+    function preview() {
+      const amount = positiveInteger(node.elements.amount, 24);
+      const rate = positiveInteger(node.elements.rate, 12);
+      // Match the ledger's ROUND_DOWN to 0.0001 gram.
+      const units = rate ? amount * 10000n / rate : 0n;
+      output.textContent = amount && rate
+        ? fa.format(units / 10000n) + "٫" + localizedDigits(String(units % 10000n).padStart(4, "0")) + " گرم"
+        : "—";
+    }
+    node.addEventListener("input", preview);
+    preview();
   });
   const report = document.querySelector("[data-report-filters]");
   if (report) {
@@ -157,6 +171,7 @@
         if (keepOpen) inventory.querySelector(".filter-drawer").open = true;
         results.replaceChildren(inventory);
         currentUrl = url;
+        if (url.searchParams.has("browse")) standsUrl = url;
         say("");
         scroll.scrollTop = 0;
         results.inert = false;
@@ -177,20 +192,9 @@
       }
     }
 
-    const stand = document.querySelector("[data-stand]");
-    const open = document.querySelector("[data-open-piece-picker]");
-    document.querySelector("[data-mannequin]").onclick = () => {
-      stand.hidden = !stand.hidden;
-      if (!stand.hidden) stand.focus();
-    };
-    stand.onchange = () => {
-      if (!stand.value) return;
-      endpoint.searchParams.set("location", stand.value);
-      open.click();
-      stand.value = "";
-      stand.hidden = true;
-    };
-    open.addEventListener("click", event => {
+    const title = dialog.querySelector("h2");
+    let standsUrl;
+    function openPicker(event) {
       try {
         dialog.showModal();
       } catch {
@@ -198,9 +202,13 @@
       }
       event.preventDefault();
       results.replaceChildren();
-      load(new URL(endpoint));
-      endpoint.search = "";
-    });
+      const url = new URL(endpoint);
+      title.textContent = event.currentTarget.textContent.trim();
+      if (event.currentTarget.hasAttribute("data-mannequin")) url.searchParams.set("browse", "stands");
+      load(url);
+    }
+    document.querySelector("[data-mannequin]").addEventListener("click", openPicker);
+    document.querySelector("[data-open-piece-picker]").addEventListener("click", openPicker);
     dialog.addEventListener("close", () => {
       if (!dialog.open) pending?.abort();
     });
@@ -211,20 +219,30 @@
         if (!choose(piece, () => dialog.close())) say(feedback.textContent);
         return;
       }
+      if (event.target.closest("[data-back-stands]")) {
+        event.preventDefault();
+        load(standsUrl, null, true);
+        return;
+      }
       const link = event.target.closest("[data-filter-link]");
       if (!link) return;
       event.preventDefault();
       event.stopPropagation();
-      load(new URL(link.getAttribute("href"), currentUrl), null, true);
+      load(scoped(new URL(link.getAttribute("href"), currentUrl)), null, true);
     });
+    function scoped(url) {
+      const stand = currentUrl.searchParams.get("stand");
+      if (stand) url.searchParams.set("stand", stand);
+      return url;
+    }
     results.addEventListener("submit", event => {
       event.preventDefault();
       const url = new URL(endpoint);
       for (const [name, value] of new FormData(event.target)) if (value) url.searchParams.append(name, value);
-      load(url, document.activeElement);
+      load(scoped(url), document.activeElement);
     });
     results.addEventListener("change", event => {
-      if (event.target.name === "sort") event.target.form.requestSubmit();
+      if (event.target.name === "sort" || event.target.closest(".location-filters select")) event.target.form.requestSubmit();
     });
   }
 

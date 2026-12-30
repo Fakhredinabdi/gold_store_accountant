@@ -333,3 +333,59 @@ main .counter-main .line-actions .button {line-height:1.5}
   .destinations a {padding-block:10px}
   main .portal h1 {font-size:1.38rem;margin-block:10px}
 }
+
+/* Location directory, including the embedded counter picker */
+.location-filters {display:grid;grid-template-columns:minmax(180px,2fr) repeat(3,minmax(95px,1fr)) auto auto;gap:12px;align-items:end;margin-bottom:16px}
+.location-filters label {display:grid;gap:6px;min-width:0}
+.location-filters :is(input,select) {min-width:0;width:100%}
+.piece-picker .location-filters {padding:0 0 16px;border:0;border-bottom:1px solid var(--line);border-radius:0;box-shadow:none;background:none}
+.piece-picker [data-picker-inventory]>.actions {margin-bottom:14px;justify-content:space-between}
+.weight-result {display:flex;align-items:center;justify-content:space-between;gap:12px;background:#e5f0e7;color:#104e41;padding:14px 18px;border-radius:12px;font-weight:700}
+.weight-result output {font-size:1.35rem}
+main .vault-search {flex-basis:560px;flex-wrap:wrap}
+main .vault-search input {flex:1 1 190px}
+main .vault-search select,.directory .customer-list-filters select {width:auto;min-width:0}
+main input[name=attachment] {max-width:100%;margin-top:8px;white-space:nowrap;overflow:hidden}
+main .club-members tbody td {padding-block:19px}
+.club-members tbody tr {cursor:pointer}
+.club-members tbody tr:hover {background:#f1f5ee}
+.activity-mark {display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;font:700 19px/1 system-ui;background:#f8eae3;color:#994833}
+.activity-mark.yes {background:#d7eee2;color:#0b5b43}
+.customer-activity[data-kind=vault] {border-inline-start:4px solid #b58b42}
+.customer-activity[data-kind=inactive] {border-inline-start:4px solid #a55132}
+@media(min-width:1000px){
+  main .club-layout {display:block}
+  main .club-layout>aside {position:static;display:flex;align-items:center;gap:20px;margin-bottom:18px}
+  main.main .club-layout .customer-balance {flex:1;display:grid;grid-template-columns:auto 1fr;gap:6px 24px;align-items:center;padding:22px;margin:0}
+  main .club-layout .customer-balance :is(h1,h2) {margin:0}
+  main .club-layout .customer-balance dl.facts {grid-column:2;grid-row:1/3;grid-template-columns:1fr 1fr}
+  main .club-layout .customer-balance .facts>div+div {border-top:none;border-inline-start:1px solid #ffffff3d;padding:0 16px}
+  main .club-layout .customer-club-actions {display:grid;min-width:170px;margin:0}
+  main .club-members td:nth-child(2) bdi,main .club-members td:nth-child(3) bdi {white-space:nowrap}
+  .club-members th,.club-members td {padding-inline:7px}
+  .club-members :is(th,td):nth-child(n+4):nth-child(-n+6) {text-align:center}
+}
+@media(max-width:960px){
+  .location-filters {grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .location-filters label:first-child {grid-column:1/-1}
+  .location-filters .primary {grid-column:span 2}
+}
+@media(max-width:700px){
+  main .vault-search input {flex-basis:100%}
+  main .vault-search select {flex:1}
+  .directory .customer-list-filters select {width:100%}
+  .location-filters :is(select,input) {padding-inline:6px}
+}
+main.main .panel.customer-balance {background:var(--silk);color:#fffaf0}
+main.main .customer-balance :is(dd,small.muted) {color:#fffaf0}
+.customer-overview {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:16px;margin-bottom:18px}
+main.main .customer-overview .panel {margin:0}
+main .customer-overview .counter-link-row {justify-content:space-between;border-top:0}
+main .customer-overview .vault-balances {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+main .customer-overview .vault-balances>div {padding:10px 6px}
+main .customer-overview .vault-balances dd {font-size:clamp(.85rem,1.3vw,1.1rem)}
+main .customer-overview .vault-balances dt {font-size:.77rem}
+main .customer-overview .customer-balance button:disabled {background:#ffffff1a;color:#ddd;opacity:1}
+@media(min-width:1101px){
+  main .club-members {table-layout:auto}
+}

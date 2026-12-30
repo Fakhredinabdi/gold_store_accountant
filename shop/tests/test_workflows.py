@@ -319,12 +319,12 @@ class Workflows(Fixture, TestCase):
         self.assertContains(self.client.get(reverse("locations")), f'href="{create}"')
         self.assertContains(self.client.get(reverse("locations")), "ثبت مانکن جدید")
         self.assertEqual(self.client.get(create).context["form"]["kind"].value(), Location.Kind.MANNEQUIN)
-        details = {"code": "Mannequin02", "name": "مانکن آبی", "kind": "mannequin", "color": "آبی",
+        details = {"code": "Mannequin02", "name": "مانکن سبز", "kind": "mannequin", "color": "سبز",
                    "size": "کوچک", "side": "right"}
         self.assertRedirects(self.client.post(reverse("location-edit", args=[self.left.code]), details),
                              reverse("location", args=[details["code"]]))
         self.left.refresh_from_db()
-        self.assertEqual(InventoryEvent.objects.get(action="location", target_id=self.left.id).changes["color"], ["", "آبی"])
+        self.assertEqual(InventoryEvent.objects.get(action="location", target_id=self.left.id).changes["color"], ["", "سبز"])
         group = [self.piece() for _ in range(4)]
         self.client.post(reverse("group-create", args=[self.left.code]), {"pieces": [p.code for p in group]})
         for piece in group:

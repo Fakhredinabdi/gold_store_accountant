@@ -5,7 +5,7 @@
     <div><dt>شماره تلفن</dt><dd><bdi>{{ account.customer.mobile_key|fa }}</bdi></dd></div>
     <div><dt>کد ملی</dt><dd><bdi>{{ account.customer.national_id|default:"—"|fa }}</bdi></dd></div>
   </dl></div>
-  <div class="actions">{% if not archived %}<a class="button primary" href="{% url 'vault-operation' account.public_id 'deposit' %}">واریز</a><a class="button secondary" href="{% url 'vault-operation' account.public_id 'withdraw' %}">برداشت</a>{% endif %}
+  <div class="actions"><a class="button secondary" href="{% url 'customer' account.customer.public_id %}">پروندهٔ مشتری</a>{% if not archived %}<a class="button primary" href="{% url 'vault-operation' account.public_id 'deposit' %}">واریز</a><a class="button secondary" href="{% url 'vault-operation' account.public_id 'withdraw' %}">برداشت</a>{% endif %}
     <a class="button secondary" href="{% url 'vault-history' %}?account={{ account.public_id }}">تاریخچهٔ تغییرات</a>
 
   </div>

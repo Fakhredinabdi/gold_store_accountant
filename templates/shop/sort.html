@@ -1,0 +1,3 @@
+<select name="sort" aria-label="مرتب‌سازی">
+  {% for key, option in sorts.items %}<option value="{{ key }}"{% if sort == key %} selected{% endif %}>{{ option.0 }}</option>{% endfor %}
+</select>

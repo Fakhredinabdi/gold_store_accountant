@@ -100,7 +100,10 @@ def location_queryset(term):
     places = Location.objects.all()
     if term:
         matches = Code.objects.filter(key__contains=key(term)).values("location_id")
-        places = places.filter(Q(pk__in=Subquery(matches)) | Q(name__icontains=term))
+        places = places.filter(
+            Q(pk__in=Subquery(matches)) | Q(name__icontains=term) | Q(code__icontains=digits(term))
+            | Q(color__icontains=term) | Q(size__icontains=term)
+        )
     return places
 
 

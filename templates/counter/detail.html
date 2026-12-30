@@ -64,6 +64,7 @@
         {% if event.reference %}<span>مرجع <bdi>{{ event.reference }}</bdi></span><span>{{ event.note }}</span>{% endif %}
       </div>{% endfor %}
     </section>
+    {% if can_attach or attachments %}{% include 'counter/attachments.html' %}{% endif %}
   </aside>
 </div>
 {% endblock %}

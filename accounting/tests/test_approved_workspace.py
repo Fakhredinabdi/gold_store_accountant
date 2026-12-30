@@ -272,8 +272,8 @@ class VaultTests(VaultFixture, TestCase):
         self.assertContains(response, "view=rows&amp;page=2")
         self.assertEqual(len(response.context["page"]), 25)
         page_two = self.client.get(url, {"q": "آزمایشی", "view": "rows", "page": 2})
-        self.assertContains(page_two, "حساب آزمایشی 25")
-        self.assertNotContains(page_two, "حساب آزمایشی 00")
+        self.assertContains(page_two, "حساب آزمایشی 00")
+        self.assertNotContains(page_two, "حساب آزمایشی 25")
 
         self.assertContains(self.client.get(url, {"q": self.customer.mobile_key}), "vault-account-table")
         cards = self.client.get(url, {"q": "آزمایشی", "view": "cards"})

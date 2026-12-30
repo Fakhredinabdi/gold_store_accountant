@@ -1,12 +1,30 @@
 {% load shop_ui %}
 <li class="customer-event customer-activity" data-kind="{{ entry.timeline_kind }}">
+  {% if entry.timeline_kind == "vault" or entry.timeline_kind == "change" %}
+  <div class="customer-event-header">
+    <div class="customer-event-identity">
+      <strong>صندوق طلا · {% if entry.timeline_kind == "vault" %}{{ entry.get_kind_display }}{% if entry.direct_gold %} مستقیم طلا{% endif %}{% else %}{{ entry.get_action_display }}{% endif %}</strong>
+      <time datetime="{{ entry.timeline_at|date:'c' }}">{{ entry.timeline_at|jalali }} · {{ entry.timeline_at|minute }}</time>
+    </div>
+    {% if entry.timeline_kind == "vault" %}<strong>{{ entry.grams|vault_weight }} گرم</strong>{% endif %}
+  </div>
+  {% if entry.timeline_kind == "vault" %}
+    <a class="text-link" href="{% url 'vault-receipt-code' account.public_id entry.code %}">رسید <bdi>{{ entry.code }}</bdi></a>
+    <dl class="facts">
+      <div><dt>مانده پس از تراکنش</dt><dd>{{ entry.balance|vault_weight }} گرم</dd></div>
+      {% if not entry.direct_gold %}<div><dt>مبلغ خالص</dt><dd>{{ entry.net|toman }} تومان</dd></div>{% endif %}
+      {% if entry.external_fund %}<div><dt>صندوق خارجی</dt><dd>{{ entry.external_fund }}</dd></div>{% endif %}
+    </dl>
+  {% else %}<a class="text-link" href="{% url 'vault-change-detail' entry.pk %}">{{ entry.reason }}</a>{% endif %}
+  <small>ثبت‌کننده {{ entry.actor_name }}</small>
+  {% else %}
   <div class="customer-event-header">
     <div class="customer-event-identity">
       <strong>
         {% if entry.timeline_kind == "direct" %}بدهی مستقیم
         {% elif entry.timeline_kind == "receipt" %}رسید فروش{% if entry.reversed_at %} · برگشت‌خورده{% endif %}
         {% elif entry.timeline_kind == "payment" %}{{ entry.get_mode_display }}
-        {% else %}{{ entry.get_direction_display }}{% endif %}
+        {% else %}{{ entry.get_direction_display }}{% if entry.timeline_kind == "inactive" and entry.reversal %} · ابطال‌شده{% elif entry.timeline_kind == "inactive" %} · جایگزین‌شده{% endif %}{% endif %}
       </strong>
       <time datetime="{{ entry.timeline_at|date:'c' }}"><bdi>{{ entry.timeline_at|jalali }} · {{ entry.timeline_at|minute }}</bdi></time>
     </div>
@@ -18,7 +36,7 @@
   </div>
   {% if entry.timeline_kind == "receipt" %}
     <a class="text-link customer-event-link" href="{% url 'receipt' entry.pk %}">رسید {{ entry.pk|fa }}</a>
-  {% elif entry.timeline_kind == "document" %}
+  {% elif entry.timeline_kind == "document" or entry.timeline_kind == "inactive" %}
     {% if counter_read %}<a class="text-link customer-event-link" href="{% url 'accounting:document' entry.pk %}">سند <bdi>{{ entry.code }}</bdi></a>
     {% elif customer_read %}<a class="text-link customer-event-link" href="{% url 'accounting:document-receipt' entry.pk %}">رسید <bdi>{{ entry.code }}</bdi></a>
     {% else %}<bdi>{{ entry.code }}</bdi>{% endif %}
@@ -30,7 +48,7 @@
       <div><dt>کاهش مانده</dt><dd><bdi>{{ entry.applied_toman|toman }}</bdi> تومان · <bdi>{{ entry.applied_grams|debt_weight }}</bdi> گرم</dd></div>
       <div><dt>ثبت‌کننده</dt><dd>{{ entry.actor_name }}</dd></div>
     </dl>
-  {% elif entry.debt_amount %}
+  {% elif entry.debt_amount and entry.timeline_kind != "inactive" %}
     <dl class="facts">
       {% if entry.timeline_kind == "document" %}
         <div><dt>دریافتی در زمان فروش</dt><dd><bdi>{{ entry.received_amount|toman }}</bdi> تومان</dd></div>
@@ -43,5 +61,6 @@
       {% if entry.timeline_kind == "direct" %}<div><dt>ثبت‌کننده</dt><dd>{{ entry.actor_name }}</dd></div>{% endif %}
       {% if entry.description %}<div><dt>شرح</dt><dd>{{ entry.description }}</dd></div>{% endif %}
     </dl>
+  {% endif %}
   {% endif %}
 </li>

@@ -403,7 +403,7 @@ def matching_request(request_key, actor):
 
 
 @transaction.atomic
-def post(data, actor, *, verify_review, previous_id=None):
+def post(data, actor, *, verify_review, previous_id=None, attachment=None):
     if not (can_reverse(actor) if previous_id else can_post(actor, data["direction"])):
         raise PermissionDenied
     stock.lock_inventory()
@@ -488,6 +488,9 @@ def post(data, actor, *, verify_review, previous_id=None):
         rate = priced.rate if status == PanelStatus.DONE else None
     PanelEvent.objects.create(document=document, initial=True, status=status, actor=actor,
                               rate=rate, profit=profit, execution=execution)
+    if attachment:
+        from .models import TransactionAttachment
+        TransactionAttachment.objects.create(document=document, actor=actor, **attachment)
     return document
 
 

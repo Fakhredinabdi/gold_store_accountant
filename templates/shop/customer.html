@@ -4,6 +4,7 @@
 {% block content %}
 <div class="heading hero-heading"><div><a class="back" href="{% url 'customers' %}">باشگاه مشتریان</a><h1>{{ customer.full_name }}</h1></div></div>
 {% if customer.archived_at %}<p class="notice">این مشتری بایگانی شده است.</p>{% endif %}
+<div class="customer-overview">
 <section class="panel simple-panel customer-balance" aria-labelledby="customer-debt-title">
   <div class="counter-link-row"><h2 id="customer-debt-title">ماندهٔ بدهی مشتری</h2>
     <div class="actions">
@@ -20,6 +21,18 @@
   </dl>
   {% if can_settle and not balance.toman %}<small id="customer-no-debt" class="muted">بدهی بازی برای تسویه وجود ندارد.</small>{% endif %}
 </section>
+{% if account %}
+<section class="panel simple-panel stack">
+  <div class="counter-link-row"><h2>صندوق طلا{% if vault_totals.archived %} · حساب حذف‌شده{% endif %}</h2>
+    <a class="button secondary" href="{% url 'vault-account' account.public_id %}">مشاهدهٔ حساب</a></div>
+  <dl class="facts vault-balances">
+    <div><dt>ماندهٔ صندوق</dt><dd>{{ vault_totals.balance|vault_weight }} گرم</dd></div>
+    <div><dt>مجموع واریز</dt><dd>{{ vault_totals.deposits|vault_weight }} گرم</dd></div>
+    <div><dt>مجموع برداشت</dt><dd>{{ vault_totals.withdrawals|vault_weight }} گرم</dd></div>
+  </dl>
+</section>
+{% endif %}
+</div>
 <div class="detail-layout customer-layout">
   <section class="panel simple-panel stack">
     <h2>مشخصات مشتری</h2>
@@ -36,8 +49,9 @@
       <label for="customer-history">نوع سابقه</label>
       <select id="customer-history" name="history">
         <option value="">همهٔ رویدادها</option>
-        <option value="sale"{% if history_filter == "sale" %} selected{% endif %}>فروش‌ها</option>
-        <option value="buy"{% if history_filter == "buy" %} selected{% endif %}>خریدها</option>
+        {% if account %}<option value="vault"{% if history_filter == "vault" %} selected{% endif %}>گردش و تغییرات صندوق طلا</option>{% endif %}
+        <option value="sale"{% if history_filter == "sale" %} selected{% endif %}>خرید مشتری از ما</option>
+        <option value="buy"{% if history_filter == "buy" %} selected{% endif %}>فروش مشتری به ما</option>
         <option value="debt"{% if history_filter == "debt" %} selected{% endif %}>معاملات و بدهی‌های ثبت‌شده</option>
         <option value="direct"{% if history_filter == "direct" %} selected{% endif %}>بدهی‌های مستقیم</option>
         <option value="open"{% if history_filter == "open" %} selected{% endif %}>بدهی‌های دارای مانده</option>

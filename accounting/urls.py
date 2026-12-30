@@ -2,10 +2,11 @@ from django.urls import path
 
 from django.views.generic import RedirectView
 
-from . import counter_report_views, counter_views, views
+from . import attachments, counter_report_views, counter_views, views
 
 app_name = "accounting"
 urlpatterns = [
+    path("attachments/<int:pk>/", attachments.download, name="attachment"),
     path("expenses/", counter_views.expenses, name="expenses"),
     path("", counter_views.dashboard, name="dashboard"),
     path("new/", RedirectView.as_view(url="/accounting/entry/sale/", query_string=True), name="new"),

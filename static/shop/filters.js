@@ -182,3 +182,10 @@
     if (document.querySelector(formSelector)) apply(new URL(location.href), { push: false });
   });
 })();
+
+document.addEventListener("click", event => {
+  const row = event.target.closest(".club-members tbody tr");
+  if (!row || event.target.closest("a, button, details, summary") || !window.getSelection().isCollapsed) return;
+  row.querySelector(".customer-name").click();
+});
+document.querySelector(".vault-search select")?.addEventListener("change", event => event.target.form.requestSubmit());

@@ -39,6 +39,7 @@
     </div>
   {% else %}
     <div class="vault-fields" data-rate-factor="{{ form.rate_factor }}">{% for field in form.visible_fields %}{% if field.name != 'penalty' and field.name != 'penalty_reason' or field.value or field.errors %}{% include 'counter/field.html' %}{% endif %}{% endfor %}</div>
+    {% if form.amount %}<div class="weight-result">وزن طلای واریزی <output data-deposit-weight aria-live="polite">—</output></div>{% endif %}
     <div><button class="button primary" name="operation" value="preview">بازبینی {{ label }}</button></div>
   {% endif %}
 </form>

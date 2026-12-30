@@ -24,12 +24,13 @@ from shop.services import is_set_code
 from shop.models import Code, Customer, Location, Piece, percent_fee_weight
 from shop.presentation import PERSIAN, jalali_birthday, jalali_date, key, local_minute, manager, mobile_key
 from shop.query import inventory_queryset
-from shop.views import inventory_context
+from shop.views import inventory_context, locations_context
 
 from . import counter_forms as forms
 from . import counter_reports as reports
 from . import counter_services as services
 from .access import allowed
+from .attachments import files_for, read_attachment
 from .counter_report_views import STORE_HEADINGS, document_rows, export_allowed
 from .documents import Document, DocumentRevision, Expense, IntakePhoto, PanelStatus
 
@@ -193,6 +194,8 @@ def piece_search(request):
 def piece_picker(request):
     if not services.can_post(request.user, SALE):
         raise PermissionDenied
+    if request.GET.get("browse") == "stands":
+        return render(request, "shop/location_browser.html", locations_context(request, picker=True))
     context = inventory_context(request, picker=True)
     if not context["grouped_coins"]:
         for piece in context["page"]:
@@ -360,7 +363,7 @@ def render_entry(request, direction, form, rows, previous=None, dependency=None)
     return render(request, "counter/entry.html", {
         "form": form, "rows": rows, "sale": sale, "direction": direction,
         "title": f"ویرایش {previous.code}" if previous else Document.Direction(direction).label,
-        "stands": Location.objects.filter(kind=Location.Kind.MANNEQUIN), "has_locations": locations, "previous": previous, "dependency": dependency,
+        "has_locations": locations, "previous": previous, "dependency": dependency,
         "next": return_path(request, form.data.get("next")),
         "selected_pieces": pieces,
     })
@@ -561,7 +564,10 @@ def review(request, draft_id):
 
     if request.method == "POST":
         try:
-            document = services.post(data, request.user, verify_review=verify, previous_id=previous.pk if previous else None)
+            document = services.post(
+                data, request.user, verify_review=verify, previous_id=previous.pk if previous else None,
+                attachment=read_attachment(request) if request.FILES else None,
+            )
         except ValidationError as error:
             messages.error(request, " ".join(error.messages))
             return redirect(back)
@@ -589,13 +595,26 @@ def document_access(user, document):
 
 
 @never_cache
-@require_GET
+@require_http_methods(["GET", "POST"])
 def detail(request, pk):
     document = get_object_or_404(Document.objects.select_related(
         "customer", "revision", "supersession", "reversal__panel_for_reconciliation",
     ), pk=pk)
     if not document_access(request.user, document):
         raise PermissionDenied
+    can_attach = services.can_post(request.user, document.direction)
+    if request.method == "POST":
+        if not can_attach:
+            raise PermissionDenied
+        try:
+            document.transactionattachment_set.create(actor=request.user, **read_attachment(request))
+            messages.success(request, "فاکتور ذخیره شد.")
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        return redirect("accounting:document", pk=pk)
+    attachments = files_for(document)
+    if not allowed(request.user, "read_ledger", "read_evidence"):
+        attachments = attachments.filter(Q(actor=request.user) | Q(document__actor=request.user)) if can_attach else []
     events = list(document.panel_events.select_related("actor", "execution__document"))
     latest = events[0]
     sale = document.direction == SALE
@@ -608,6 +627,7 @@ def detail(request, pk):
         "document__revision", "previous__revision",
     ).order_by("-pk")
     return render(request, "counter/detail.html", {
+        "attachments": attachments, "can_attach": can_attach,
         "document": document, "sale": sale, "events": events, "current": latest,
         "lines": [(line, line.purchase_weight_at(document.gram_rate)) for line in document.lines.select_related("document", "piece")],
         "initial_grams": document.initial_profit / document.gram_rate,

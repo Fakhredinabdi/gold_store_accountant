@@ -107,6 +107,19 @@ class CategoryForm(forms.ModelForm):
 
 
 class LocationForm(forms.ModelForm):
+    OPTIONS = {"color": ("سفید", "سبز", "قرمز", "زرد"), "size": ("کوچک", "متوسط", "بزرگ")}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name, options in self.OPTIONS.items():
+            existing = getattr(self.instance, name)
+            if existing and existing not in options:
+                options = (*options, existing)
+            self.fields[name] = forms.ChoiceField(
+                label=self.fields[name].label, required=False,
+                choices=[("", "انتخاب کنید"), *((item, item) for item in options)],
+            )
+
     photo = PhotoField(label="عکس محل", required=False)
 
     class Meta:
@@ -307,7 +320,7 @@ class BirthdayField(forms.CharField):
 
 
 class CustomerForm(forms.Form):
-    national_id = NationalID(label="کد ملی", required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "maxlength": 10}))
+    national_id = NationalID(label="کد ملی (اختیاری)", required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "numeric", "maxlength": 10}))
     full_name = forms.CharField(label="نام و نام خانوادگی", max_length=150)
     mobile = forms.CharField(label="موبایل", max_length=20, required=False, widget=forms.TextInput(attrs={"dir": "ltr", "inputmode": "tel"}))
     birthday = BirthdayField(label="ماه و روز تولد شمسی", help_text="ماه/روز", required=False)

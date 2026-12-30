@@ -32,6 +32,7 @@
         <input type="hidden" name="view" value="{{ account_view }}">
         <label class="sr-only" for="vault-search">نام، شماره تلفن یا کد ملی</label>
         <input id="vault-search" name="q" value="{{ term }}" type="search" placeholder="نام، شماره تلفن یا کد ملی">
+        {% include 'shop/sort.html' %}
         <button class="button secondary" type="submit">{% include 'shop/icon.html' with name='search' %} جست‌وجو</button>
       </form>
       <nav class="inventory-segments vault-layout-switch" aria-label="نمای حساب‌ها">

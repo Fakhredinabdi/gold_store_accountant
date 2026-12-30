@@ -20,6 +20,7 @@ from shop.presentation import TEHRAN, digits, jalali_birthday, jalali_date, mobi
 
 from . import vault_corrections as corrections
 from . import vault_services as vault
+from .attachments import files_for, read_attachment
 from .counter_forms import toman, MESGHAL_FACTOR
 from .vault_models import ExternalFund, VaultAccount, VaultChange, VaultEvent, VaultReplacement, VaultRule
 
@@ -62,6 +63,7 @@ class OperationForm(forms.Form):
     effective_date = JalaliDateField(label="تاریخ شمسی")
     effective_time = TehranTimeField(label="ساعت تهران", required=False, input_formats=["%H:%M", "%H:%M:%S", "%H%M"],
                                      widget=forms.TimeInput(format="%H:%M", attrs={"type": "time", "dir": "ltr"}))
+    amount = toman("مبلغ دریافتی (تومان)", min_value=1, max_digits=24)
     rate = toman("نرخ واقعی هر گرم طلای ۱۸ عیار (تومان)", min_value=1)
     rate_factor = str(MESGHAL_FACTOR)
     mesghal_rate = toman("نرخ مظنه (تومان)", min_value=1, max_digits=13, required=False)
@@ -77,7 +79,6 @@ class OperationForm(forms.Form):
                 data["rate"] = self.fields["rate"].clean(str(value))
         return data
 
-    amount = toman("مبلغ دریافتی (تومان)", min_value=1, max_digits=24)
     external_fund = forms.ModelChoiceField(label="صندوق خارجی", queryset=ExternalFund.objects.order_by("name"))
     grams = PersianDecimal(label="وزن طلا (گرم)", max_digits=17, decimal_places=4, min_value=Decimal("0.0001"))
     penalty = toman("جریمهٔ نهایی (تومان)", required=False, max_digits=24)
@@ -119,16 +120,26 @@ def accounts(request):
         deposited=Sum("events__grams", filter=included & deposits, default=0),
         withdrawn=Sum("events__grams", filter=included & ~deposits, default=0),
     ).annotate(held=F("deposited") - F("withdrawn")).order_by("name")
+    sorts = {
+        "newest": ("جدیدترین حساب", "-created_at", "-pk"),
+        "oldest": ("قدیمی‌ترین حساب", "created_at", "pk"),
+        "name": ("نام مشتری", "customer__full_name", "pk"),
+        "recent": ("آخرین عملیات", F("last_operation").desc(nulls_last=True), "-pk"),
+        "balance": ("بیشترین موجودی", F("current_balance").desc(nulls_last=True), "-pk"),
+    }
+    sort = request.GET.get("sort")
+    if sort not in sorts:
+        sort = "newest"
     rows = active_accounts.annotate(
         current_balance=Subquery(latest.values("balance")[:1]),
         last_operation=Subquery(latest.values("effective_at")[:1]),
-    ).select_related("customer").order_by("customer__full_name", "pk")
+    ).select_related("customer").order_by(*sorts[sort][1:])
     if term:
         rows = rows.filter(Q(customer__full_name__icontains=term) | Q(customer__national_id__contains=digits(term))
                            | Q(customer__mobile_key__contains=mobile_key(term) or digits(term)))
     return render(request, "counter/vault.html", {
         "page": Paginator(rows, 25).get_page(request.GET.get("page")),
-        "term": term,
+        "term": term, "sort": sort, "sorts": sorts,
         "funds": funds,
         "account_view": account_view,
     })
@@ -213,7 +224,7 @@ def account(request, public_id):
     vault.require_manager(request.user)
     record = get_object_or_404(VaultAccount.objects.select_related("customer"), public_id=public_id)
     day = timezone.localdate(timezone=TEHRAN)
-    events = record.events.current().select_related("external_fund")
+    events = record.events.current().select_related("external_fund", "account")
     start = day - timedelta(days=29)
     opening = events.filter(effective_at__date__lt=start).values_list("balance", flat=True).first() or Decimal(0)
     closes = {}
@@ -264,7 +275,7 @@ def operation(request, public_id, kind):
 
 
 @never_cache
-@require_GET
+@require_http_methods(["GET", "POST"])
 def receipt(request, public_id, code=None, pk=None):
     vault.require_manager(request.user)
     events = VaultEvent.objects.select_related("account__customer", "external_fund").filter(account__public_id=public_id)
@@ -274,9 +285,17 @@ def receipt(request, public_id, code=None, pk=None):
     if not code.startswith("V-"):
         raise Http404
     event = get_object_or_404(events, receipt_number=code[2:])
+    if request.method == "POST":
+        try:
+            event.transactionattachment_set.create(actor=request.user, **read_attachment(request))
+            messages.success(request, "مدرک تراکنش ذخیره شد.")
+        except ValidationError as error:
+            messages.error(request, " ".join(error.messages))
+        return redirect("vault-receipt-code", public_id=public_id, code=code)
     replacement = VaultReplacement.objects.filter(previous=event).select_related("change", "successor").first()
     archived = not VaultAccount.objects.active().filter(pk=event.account_id).exists()
     return render(request, "counter/vault_receipt.html", {
+        "attachments": files_for(event, vault=True), "can_attach": True,
         "event": event, "account": event.account, "replacement": replacement, "archived": archived,
     })
 

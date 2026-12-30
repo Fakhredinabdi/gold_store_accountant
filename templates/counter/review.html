@@ -40,7 +40,13 @@
         <div><dt>پنل آب‌شده</dt><dd>{{ panel_label }}</dd></div>
       </dl>
     </section>
-    <form method="post" class="panel simple-panel counter-commit">
+    <section class="panel simple-panel stack">
+      <label>تصویر فاکتور کاغذی (اختیاری)
+        <input type="file" name="attachment" form="commit-document" accept="image/*,application/pdf">
+      </label>
+      <small>عکس یا PDF تا ۱۵ مگابایت · پس از ثبت هم می‌توانید فاکتور را اضافه کنید.</small>
+    </section>
+    <form method="post" id="commit-document" enctype="multipart/form-data" class="panel simple-panel counter-commit">
       {% csrf_token %}
       <div><span>مبلغ نهایی قابل {% if sale %}دریافت{% else %}پرداخت{% endif %}</span><strong>{{ price.amount|toman }} تومان</strong></div>
       <button class="button primary" type="submit">{% if revision %}تأیید و ثبت اصلاح{% elif sale %}تأیید و ثبت فروش{% else %}تأیید و ثبت خرید{% endif %}</button>
