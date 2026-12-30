@@ -1,4 +1,5 @@
 import re
+from contextvars import ContextVar
 from zoneinfo import ZoneInfo
 
 import jdatetime
@@ -36,8 +37,20 @@ def mobile_key(value):
     return value if re.fullmatch(r"09[0-9]{9}", value) else None
 
 
+# Only populated by middleware for the lifetime of a read-only request.
+request_roles = ContextVar("request_roles", default=None)
+
+
 def manager(user):
-    return user.is_authenticated and (user.is_superuser or user.groups.filter(name="managers").exists())
+    if not user.is_authenticated or user.is_superuser:
+        return user.is_authenticated
+    roles = request_roles.get()
+    key = ("manager", user.pk)
+    if roles is None:
+        return user.groups.filter(name="managers").exists()
+    if key not in roles:
+        roles[key] = user.groups.filter(name="managers").exists()
+    return roles[key]
 
 
 def context(request):

@@ -3,7 +3,9 @@ from io import BytesIO
 from PIL import Image
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from accounting.models import TransactionAttachment, VaultAccount
@@ -24,6 +26,16 @@ class ClubWorkspaceTests(CounterFixture, VaultFixture, TestCase):
     def setUp(self):
         super().setUp()
         self.client.force_login(self.manager)
+
+    def test_receipt_list_does_not_repeat_owner_or_return_lookups(self):
+        for _ in range(4):
+            self.post(self.terms("sale", [self.sell(self.piece())]))
+        for _ in range(2):
+            with CaptureQueriesContext(connection) as queries:
+                result = self.client.get(reverse("sales"))
+                self.assertEqual(len(result.context["page"]), 4)
+            self.assertEqual(sum('FROM "accounting_owner"' in q["sql"] for q in queries), 1)
+            self.assertFalse(any('FROM "shop_receiptreturn"' in q["sql"] for q in queries))
 
     def test_activity_and_timeline(self):
         identity = dict(full_name=self.customer.full_name, mobile=self.customer.mobile)

@@ -8,16 +8,16 @@
   <link rel="stylesheet" href="{% static 'shop/app.css' %}">
   <link rel="stylesheet" href="{% static 'shop/kamand.css' %}?v=photos-1">
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
-  <script src="{% static 'vendor/jsQR.js' %}" defer></script>
+  <link rel="preload" href="{% static 'vendor/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <script src="{% static 'shop/quantities.js' %}?v=persian-digits-3" defer></script>
-  <script src="{% static 'shop/app.js' %}?v=photos-1" defer></script>
+  <script src="{% static 'shop/app.js' %}?v=perf-1" defer></script>
   <script src="{% static 'shop/photo-viewer.js' %}" defer></script>
   <script src="{% static 'shop/review.js' %}" defer></script>
   <script src="{% static 'shop/filters.js' %}?v=club-3" defer></script>
   <script src="{% static 'shop/jalali.js' %}" defer></script>
   {% block scripts %}{% endblock %}
   <link rel="stylesheet" href="{% static 'shop/ledger.css' %}?v=club-3">
-  <link rel="stylesheet" media="screen" href="{% static 'shop/atelier.css' %}?v=club-3">
+  <link rel="stylesheet" media="screen" href="{% static 'shop/atelier.css' %}?v=perf-1">
   <meta name="theme-color" content="#062f29">
 </head>
 <body class="{% block body_class %}{% endblock %}" data-view="{{ request.resolver_match.url_name }}">
@@ -69,7 +69,7 @@
     {% block content %}{% endblock %}
   </main>
 </div>
-<dialog class="scanner-dialog" data-scanner>
+<dialog class="scanner-dialog" data-scanner data-decoder="{% static 'vendor/jsQR.js' %}">
   <div class="panel-heading"><h2>اسکن کد</h2><button type="button" class="button secondary" data-camera-close>بستن</button></div>
   <video playsinline muted aria-label="تصویر دوربین"></video>
   <p data-camera-message role="status"></p>

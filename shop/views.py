@@ -18,6 +18,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import Count, Exists, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.http import FileResponse, Http404, JsonResponse
+from django.utils.cache import get_conditional_response
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -691,14 +692,16 @@ def location_detail(request, code):
     location = by_code(code, "location")
     pieces = inventory_queryset(request.GET, location=location)
     stats = inventory_totals(pieces)
-    grouped = Piece.objects.filter(location=location, available=True, group__isnull=False)
+    page = page_for(request, pieces)
+    grouped = Piece.objects.filter(location=location, available=True, group__isnull=False).select_related("category")
     groups = {}
     for piece in grouped:
         groups.setdefault(piece.group_id, []).append(piece)
     return render(request, "shop/location.html", {
         **inventory_controls(request),
         "categories": Category.objects.all(),
-        "place": location, "pieces": pieces, "groups": groups.items(), "stats": stats,
+        "place": location, "pieces": page.object_list, "page": page, "groups": groups.items(), "stats": stats,
+        "term": request.GET.get("q", "").strip()[:100],
         "unlinked": location.piece_set.filter(available=True, group__isnull=True).select_related("category"),
         "active_count": location.stocktake_set.filter(closed_at__isnull=True).first(),
         "aliases": location.code_set.filter(is_alias=True), "export_query": request.GET.urlencode(),
@@ -1236,7 +1239,10 @@ def customer_detail(request, public_id):
 @require("read_customers", legacy=True)
 def sales(request):
     matches = receipt_queryset(request.GET).order_by().values("pk")
-    sales = Receipt.objects.filter(pk__in=matches).exclude(counter_document__log_exclusion__isnull=False).annotate(line_count=Count("lines")).order_by("-purchased_at", "-pk")
+    sales = (
+        Receipt.objects.filter(pk__in=matches).exclude(counter_document__log_exclusion__isnull=False)
+        .select_related("return_event").annotate(line_count=Count("lines")).order_by("-purchased_at", "-pk")
+    )
     return render(request, "shop/sales.html", {
         "page": page_for(request, sales), "export_query": request.GET.urlencode(),
     })
@@ -1285,6 +1291,17 @@ def photo(request, code, variant):
         variant = variant.removeprefix("set-")
     if not target.photo or variant not in {"thumb", "preview", "labeled", "stamp", "original"}:
         raise Http404
+    # Each uploaded original has a new UUID. Validate access and resolve the current
+    # original before allowing the browser to reuse an unstamped derivative.
+    etag = None
+    if variant in ("thumb", "preview"):
+        version = sha256(f"v1:{variant}:{target.photo.name}".encode()).hexdigest()
+        etag = f'"{version}"'
+        conditional = get_conditional_response(request, etag=etag)
+        if conditional is not None:
+            conditional["ETag"] = etag
+            conditional["Cache-Control"] = "private, no-cache"
+            return conditional
     try:
         if variant == "original":
             data = download_raw(target)
@@ -1296,6 +1313,8 @@ def photo(request, code, variant):
     response = FileResponse(
         data, content_type="image/jpeg", as_attachment=variant in {"stamp", "original"}, filename=f"{target.code}.jpeg",
     )
+    if etag:
+        response["ETag"] = etag
     response["Cache-Control"] = "private, no-cache"
     return response
 

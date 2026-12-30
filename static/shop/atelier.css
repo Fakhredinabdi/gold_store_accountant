@@ -219,7 +219,9 @@ main .login-portal .errorlist, .notice.error {color:#882f25}
 main .piece-card .gallery-photo.photo-empty,main .location-card .location-photo>.photo-empty,main .photo-panel>.photo-empty {
   background:linear-gradient(125deg,#d9e8dd,#f4f0e0);color:#436359
 }
-main .piece-card .gallery-photo.photo-empty {justify-content:center;padding-inline:65px;font-size:.81rem}
+main .piece-card .gallery-photo.photo-empty {justify-content:center;font-size:.81rem}
+main .piece-gallery:not(.piece-rows) .gallery-photo.photo-empty {padding-inline:min(24%,65px)}
+main .piece-rows .gallery-photo.photo-empty {padding:4px;flex-direction:column;gap:2px;text-align:center;min-width:0}
 main .piece-card .piece-card-measures {background:#ebf1e9}
 main .search-panel,main .inventory-controls {border-radius:18px}
 main .inventory-segment[aria-current] {background:#125544;color:#fff8ea}

@@ -10,6 +10,24 @@ const frameContext = canvas.getContext("2d", { willReadFrequently: true });
 let stream;
 let frame;
 let scanSession = 0;
+let decoder;
+
+function loadDecoder() {
+  if (window.jsQR) return Promise.resolve();
+  if (!decoder) {
+    decoder = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = scanner.dataset.decoder;
+      script.onload = () => window.jsQR ? resolve() : reject();
+      script.onerror = reject;
+      document.head.append(script);
+    }).catch(error => {
+      decoder = null;
+      throw error;
+    });
+  }
+  return decoder;
+}
 
 function stopCamera() {
   scanSession++;
@@ -47,6 +65,16 @@ document.addEventListener("click", async (event) => {
     stream = openedStream;
     video.srcObject = stream;
     await video.play();
+    if (scanSession !== session) return;
+    try {
+      await loadDecoder();
+    } catch {
+      if (scanSession === session) {
+        stopCamera();
+        scannerStatus.textContent = "بارگیری اسکنر ممکن نشد. دوباره تلاش کنید یا کد را تایپ کنید.";
+      }
+      return;
+    }
   } catch {
     if (scanSession === session) {
       stopCamera();
@@ -59,8 +87,12 @@ document.addEventListener("click", async (event) => {
     if (scanSession !== session) return;
     if (video.readyState >= 2 && video.videoWidth) {
       const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
-      canvas.width = Math.round(video.videoWidth * scale);
-      canvas.height = Math.round(video.videoHeight * scale);
+      const width = Math.round(video.videoWidth * scale);
+      const height = Math.round(video.videoHeight * scale);
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
       frameContext.drawImage(video, 0, 0, canvas.width, canvas.height);
       const pixels = frameContext.getImageData(0, 0, canvas.width, canvas.height);
       const match = window.jsQR(pixels.data, pixels.width, pixels.height);

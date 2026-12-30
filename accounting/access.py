@@ -5,7 +5,7 @@ from django.core.exceptions import PermissionDenied
 from django.dispatch import receiver
 
 from .models import Audit, Owner
-from shop.presentation import manager
+from shop.presentation import manager, request_roles
 
 
 def actor_name(user):
@@ -19,7 +19,13 @@ def audit(action, user=None, **details):
 
 
 def owner_id():
-    return Owner.objects.values_list("user_id", flat=True).first()
+    roles = request_roles.get()
+    if roles is not None and "owner" in roles:
+        return roles["owner"]
+    owner = Owner.objects.values_list("user_id", flat=True).first()
+    if roles is not None:
+        roles["owner"] = owner
+    return owner
 
 
 def is_owner(user):
@@ -83,7 +89,11 @@ class AuditDenied:
         self.get_response = get_response
 
     def __call__(self, request):
-        response = self.get_response(request)
+        token = request_roles.set({} if request.method in ("GET", "HEAD") else None)
+        try:
+            response = self.get_response(request)
+        finally:
+            request_roles.reset(token)
         redirected_to_login = (
             response.status_code == 302 and response.get("Location", "").startswith("/login/?next=")
         )

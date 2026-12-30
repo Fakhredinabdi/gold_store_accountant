@@ -1,5 +1,5 @@
 {% extends 'shop/base.html' %}{% load shop_ui %}
-{% block title %}{{ place.name }} | گنجینه{% endblock %}
+{% block title %}{{ place.name }} | کمند{% endblock %}
 {% block section %}محل‌های نگهداری / جزئیات محل{% endblock %}
 {% block content %}
 <div class="heading">
@@ -31,11 +31,13 @@
   </section>
 </div>
 {% include 'shop/connections.html' %}
-<section class="inventory-results"><h2>قطعه‌های محل</h2>
+<section class="inventory-results" id="location-pieces"><h2>قطعه‌های محل</h2>
+  {% include 'shop/inventory_search.html' with local_search=True %}
   {% include 'shop/inventory_filters.html' %}
   {% include 'shop/inventory_results_bar.html' with result_totals=stats %}
   {% url 'location-export' place.code as workbook_url %}{% url 'location-bundle' place.code as bundle_url %}
   {% include 'shop/inventory_actions.html' %}
   {% include 'shop/piece_table.html' %}
+  {% include 'shop/pagination.html' with anchor='#location-pieces' %}
 </section>
 {% endblock %}

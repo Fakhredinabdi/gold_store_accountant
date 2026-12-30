@@ -15,7 +15,7 @@
 <div class="panel empty start-empty">
   <span class="empty-icon">{% include 'shop/icon.html' with name='gem' %}</span>
   <h2>موجودی فروشگاه خالی است</h2>
-  <p>برای اینکه گنجینه به قطعه‌ها کد بدهد، اولین دسته را بسازید.</p>
+  <p>برای کدگذاری قطعه‌ها، اولین دسته را بسازید.</p>
   {% include 'shop/inventory_totals.html' %}
   {% if is_manager %}<a class="button primary" href="{% url 'category-create' %}">{% include 'shop/icon.html' with name='plus' %} ساخت اولین دسته</a>
   {% else %}<p>مدیر فروشگاه می‌تواند دستهٔ اول را بسازد.</p>{% endif %}
