@@ -409,8 +409,11 @@ def entry_form(request, direction, previous=None):
         if direction == SALE:
             raw = upgrade_sale_draft(raw, previous)
     elif code := request.GET.get("code", "")[:40]:
-        record = Code.objects.filter(pk=key(code), piece__available=True, piece__deleted_at__isnull=True).select_related("piece").first()
-        initial_piece = record.piece if record else None
+        if direction == SALE and request.GET.get("set") == "1":
+            initial_piece = Piece.objects.filter(set_code__iexact=key(code), available=True).order_by("pk").first()
+        if not initial_piece:
+            record = Code.objects.filter(pk=key(code), piece__available=True, piece__deleted_at__isnull=True).select_related("piece").first()
+            initial_piece = record.piece if record else None
     form, rows = parse_entry(raw, direction, initial_piece, previous, whole_set=request.GET.get("set") == "1",
                              files=request.FILES if request.method == "POST" and direction != SALE else None)
     if request.method != "POST":

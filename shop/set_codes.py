@@ -31,13 +31,13 @@ LATIN = str.maketrans(dict(zip(
 )))
 
 
-def component_suffixes(names, categories):
+def component_suffixes(names, categories, *, reserved=()):
     """Prefer the most specific matching category, retaining familiar short codes."""
     prefixes = {normalized(name): prefix for name, prefix in categories if normalized(name)}
     for code, terms in LEGACY_TYPES:
         prefixes.update(dict.fromkeys(terms, code))
     terms = sorted(prefixes, key=len, reverse=True)
-    used = set()
+    used = {value.lower() for value in reserved}
     for name in names:
         text = normalized(name)
         term = next((term for term in terms if term in text), None)

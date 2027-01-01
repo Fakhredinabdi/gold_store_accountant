@@ -194,12 +194,34 @@ class PieceForm(forms.ModelForm):
 
 
 class PartForm(forms.Form):
-    name = forms.CharField(label="نام جزء", max_length=100)
+    component_category = forms.ModelChoiceField(
+        label="دستهٔ جزء", queryset=Category.objects.filter(allows_parts=False),
+        required=False, empty_label="سایر (نام دلخواه)",
+        widget=forms.Select(attrs={"data-part-category": ""}),
+    )
+    name = forms.CharField(label="نام جزء", max_length=100, required=False,
+                           widget=forms.TextInput(attrs={"data-part-name": ""}))
     net_weight = weight_field(label="وزن خالص طلا (گرم)", min_value=Decimal("0.001"))
     non_gold_weight = weight_field(label="وزن غیرطلا (گرم)", min_value=0, required=False)
-    fee_method = forms.ChoiceField(label="روش اجرت", choices=Piece.Fee)
+    fee_method = forms.ChoiceField(label="روش اجرت", choices=Piece.Fee, initial=Piece.Fee.PERCENT)
     fee_amount = fee_field(label="مقدار اجرت", min_value=0)
     photo = PhotoField(label="عکس جزء (اختیاری)", required=False)
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        category = self.cleaned_data.get("component_category")
+        if category and name != category.name and not name.startswith(category.name + " "):
+            name = f"{category.name} {name}".strip()
+        if not name:
+            raise ValidationError("دسته را انتخاب کنید یا نام جزء را وارد کنید.")
+        return name
+
+
+class ComponentForm(PartForm):
+    location = forms.ModelChoiceField(label="محل نگهداری", queryset=Location.objects.all(), required=False,
+                                      empty_label="بدون محل")
+    request_key = forms.UUIDField(widget=forms.HiddenInput, initial=uuid.uuid4)
+    version = forms.CharField(widget=forms.HiddenInput, required=False)
 
 
 PartForms = forms.formset_factory(PartForm, extra=0, min_num=2, validate_min=True,

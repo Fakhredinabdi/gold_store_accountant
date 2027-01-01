@@ -1,0 +1,56 @@
+{% extends 'shop/base.html' %}{% load shop_ui %}
+{% block title %}{{ collection.title }} · {{ collection.code }} | کمند{% endblock %}
+{% block section %}موجودی / مجموعه{% endblock %}
+{% block content %}
+{% with available=collection.available first=collection.members.0 %}
+<header class="heading">
+  <div><a class="back" href="{% url 'open-inventory' %}">موجودی</a><h1>{{ collection.title }}</h1><bdi class="code prominent">{{ collection.code }}</bdi></div>
+  <div class="actions">
+    {% if is_manager %}<a class="button secondary" href="{% url 'intake-batch' first.intake_batch.request_key %}">برچسب‌ها</a>{% endif %}
+    {% if checkout_write and available %}<a class="button primary" href="{% url 'checkout' %}?code={{ collection.code|urlencode }}&amp;set=1">فروش همهٔ اجزای موجود</a>{% endif %}
+  </div>
+</header>
+<section class="panel simple-panel set-summary">
+  {% if first.set_photo %}<a href="{% url 'photo' first.code 'set-preview' %}" target="_blank" rel="noopener" class="set-cover">
+    <img src="{% url 'photo' first.code 'set-thumb' %}" alt="عکس کامل {{ collection.title }}"><span>عکس کامل مجموعه</span></a>{% endif %}
+  <dl>
+    <div><dt>اجزای موجود</dt><dd>{{ available|length|fa }} از {{ collection.members|length|fa }}</dd></div>
+    <div><dt>وزن طلای موجود</dt><dd>{{ collection.remaining_weight|weight }} گرم</dd></div>
+    <div><dt>وزن کل مجموعه</dt><dd>{{ collection.weight|weight }} گرم</dd></div>
+  </dl>
+</section>
+<div class="inline-heading set-heading" id="components">
+  <h2>اجزای مجموعه</h2>
+  {% if is_manager %}<a class="button primary" href="{% url 'component-add' collection.code %}">{% include 'shop/icon.html' with name='plus' %} افزودن جزء</a>{% endif %}
+</div>
+<div class="component-grid">
+{% for item in collection.members %}
+  <article class="panel simple-panel stack">
+    <div class="component-head">
+      {% if item.photo %}{% include 'shop/photo_link.html' with target=item name=item.component_name classes='photo-trigger component-photo' %}{% endif %}
+      <div><h3><a href="{% url 'piece' item.code %}">{{ item.component_name }}</a></h3>
+        <bdi class="code">{{ item.code }}</bdi> <span class="badge {% if item.available %}green{% endif %}">{% if item.available %}موجود{% else %}فروخته‌شده{% endif %}</span>
+      </div>
+    </div>
+    <dl class="facts">
+      {% if item.component_category %}<div><dt>دستهٔ جزء</dt><dd>{{ item.component_category.name }}</dd></div>{% endif %}
+      <div><dt>وزن خالص طلا</dt><dd>{{ item.net_weight|weight }} گرم</dd></div>
+      {% if item.non_gold_weight %}<div><dt>وزن غیرطلا</dt><dd>{{ item.non_gold_weight|weight }} گرم</dd></div>{% endif %}
+      <div><dt>اجرت</dt><dd>{{ item|fee }}</dd></div>
+      {% if item.location %}<div><dt>محل</dt><dd><a href="{% url 'location' item.location.code %}">{{ item.location.name }}</a></dd></div>{% endif %}
+    </dl>
+    <div class="actions">
+      <a class="button secondary" href="{% url 'piece' item.code %}">جزئیات</a>
+      {% if item.available %}
+        {% if checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ item.code|urlencode }}">فروش جزء</a>{% endif %}
+        {% if is_manager %}
+          <a class="button secondary" href="{% url 'piece-edit' item.code %}">ویرایش</a>
+          {% if collection.members|length > 1 %}<a class="button danger-outline" href="{% url 'piece-delete' item.code %}">حذف جزء</a>{% endif %}
+        {% endif %}
+      {% endif %}
+    </div>
+  </article>
+{% endfor %}
+</div>
+{% endwith %}
+{% endblock %}

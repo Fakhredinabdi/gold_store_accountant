@@ -1,0 +1,28 @@
+{% load shop_ui %}
+{% url 'set-detail' collection.code as detail %}
+<li class="piece-card set-card">
+  {% with cover=collection.cover available=collection.available %}
+  <a class="gallery-photo{% if not cover %} photo-empty{% endif %}" href="{{ detail }}" aria-label="مشاهدهٔ {{ collection.title }} {{ collection.code }}">
+    {% if cover %}<img src="{% if cover.set_photo %}{% url 'photo' cover.code 'set-thumb' %}{% else %}{% url 'photo' cover.code 'thumb' %}{% endif %}" alt="" loading="lazy">
+    {% else %}{% include 'shop/icon.html' with name='image' %}<span>بدون عکس</span>{% endif %}
+  </a>
+  <div class="piece-card-info">
+    <div class="piece-card-heading">
+      <h3 class="piece-card-title"><a class="piece-link" href="{{ detail }}">{{ collection.title }}</a></h3>
+      <div class="piece-card-identity"><bdi class="code">{{ collection.code }}</bdi><span class="badge gold">مجموعه</span>
+      <span class="piece-status badge {% if available %}green{% endif %}">{% if not available %}فروخته‌شده{% elif available|length == collection.members|length %}موجود{% else %}فروش جزئی{% endif %}</span></div>
+    </div>
+    <dl class="piece-card-measures">
+      <div><dt>{% if collection.matching|length == collection.members|length %}وزن خالص{% else %}وزن اجزای منطبق{% endif %}</dt><dd>{{ collection.matched_weight|weight }} گرم</dd></div>
+      <div><dt>اجزای موجود</dt><dd>{{ available|length|fa }} از {{ collection.members|length|fa }}</dd></div>
+    </dl>
+    <div class="piece-card-tags">{% for location in collection.locations %}<a class="meta-chip" href="{% url 'location' location.code %}">{% include 'shop/icon.html' with name='pin' %}{{ location.name }}</a>{% endfor %}</div>
+    <div class="piece-card-extra">
+      <a class="text-link set-open" href="{{ detail }}">مشاهدهٔ اجزا {% include 'shop/icon.html' with name='arrow' %}</a>
+      {% if bulk_remove and available %}
+        {% for item in collection.matching %}{% if item.available %}<label class="check inventory-bulk-check"><input type="checkbox" name="pieces" value="{{ item.pk }}" form="inventory-removal-form" data-removal-checkbox> {{ item.component_name }}</label>{% endif %}{% endfor %}
+      {% endif %}
+    </div>
+  </div>
+  {% endwith %}
+</li>

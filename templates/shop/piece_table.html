@@ -2,6 +2,9 @@
 {% if pieces %}
 <ul class="piece-table piece-gallery{% if row_view %} piece-rows{% endif %}" aria-label="قطعه‌ها">
   {% for piece in pieces %}
+  {% if piece.members %}
+    {% include 'shop/set_card.html' with collection=piece %}
+  {% else %}
   <li class="piece-card"{% if picker %} data-picker-payload="{{ piece.picker_payload }}"{% endif %}>
     {% with name=piece.name|default:piece.category.name %}
     {% if piece.photo %}
@@ -33,6 +36,7 @@
     </div>
     {% endwith %}
   </li>
+  {% endif %}
   {% endfor %}
 </ul>
 {% else %}<div class="empty"><span class="empty-icon">{% include 'shop/icon.html' with name='box' %}</span><h3>قطعه‌ای پیدا نشد</h3></div>{% endif %}

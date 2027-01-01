@@ -164,7 +164,7 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
     base = None
     if parts is not None:
         categories = Category.objects.exclude(pk=category.pk).values_list("name", "prefix")
-        suffixes = list(component_suffixes((part["name"] for part in parts), categories))
+        suffixes = list(component_suffixes((component_type(part) for part in parts), categories))
         while True:
             base = f"{category.prefix}{number:04d}"
             number += 1
@@ -197,6 +197,7 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
         if parts is not None:
             part = parts[index]
             item.set_code = base
+            item.component_category = part.get("component_category")
             item.photo = part.get("photo") or batch.photo.name
             item.name = f"{shared['name']} · {part['name']}"
             item.net_weight, item.non_gold_weight = part["net_weight"], part["non_gold_weight"]
@@ -218,6 +219,8 @@ def register_pieces(piece, actor, *, quantity=1, request_key=None, remember=Fals
 def update_piece(piece_id, data, files, actor):
     lock_inventory()
     piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
+    if piece.set_code:
+        raise ValidationError("برای ویرایش جزء از صفحهٔ مجموعه استفاده کنید.")
     source = piece.location
     old_stem = coin_code_stem(piece, piece.category)
     form = PieceForm(data, files, instance=piece)
@@ -260,6 +263,8 @@ def close_small_group(group_id):
 def delete_piece(piece_id, actor):
     lock_inventory()
     piece = get_object_or_404(Piece.objects.select_for_update(), pk=piece_id)
+    if piece.set_code and not Piece.objects.filter(set_code=piece.set_code).exclude(pk=piece.pk).exists():
+        raise ValidationError("این آخرین جزء است. برای حذف کل مجموعه از حذف گروهی موجودی استفاده کنید.")
     return remove_pieces([piece], actor)
 
 
@@ -716,3 +721,86 @@ def update_customer(customer_id, data):
         **data, "mobile": mobile, "mobile_key": mobile, "national_id": data["national_id"] or None,
         "birthday": birthday,
     })
+
+
+def component_type(data):
+    category = data.get("component_category")
+    return category.name if category else data["name"]
+
+
+def next_component_code(base, data, category_id):
+    # Deleted pieces and old labels still own their codes. A printed label must
+    # never start pointing at a different component, including after a restore.
+    prefix = key(base)
+    occupied = Code.objects.filter(key__startswith=prefix).values_list("key", flat=True)
+    suffixes = [value[len(prefix):] for value in occupied]
+    categories = Category.objects.exclude(pk=category_id).values_list("name", "prefix")
+    suffix = next(component_suffixes([component_type(data)], categories, reserved=suffixes))
+    return code_label(base + suffix)
+
+
+def component_version(piece):
+    return (piece.modified_at or piece.created_at).isoformat()
+
+
+@transaction.atomic
+def save_component(base, data, actor, *, piece_id=None):
+    if not manager(actor):
+        raise PermissionDenied
+    lock_inventory()
+    items = Piece.objects.filter(set_code=base, intake_batch__is_set=True)
+    parent = items.select_related("category", "intake_batch").order_by("pk").first()
+    if not parent:
+        raise ValidationError("این مجموعه دیگر در موجودی نیست.")
+    location = data["location"]
+    validate_destination(location)
+    if piece_id is None:
+        existing = Piece.all_objects.filter(part_request_key=data["request_key"]).first()
+        if existing:
+            if existing.intake_batch_id != parent.intake_batch_id:
+                raise ValidationError("شناسهٔ درخواست معتبر نیست.")
+            return existing
+        if items.count() >= 40:
+            raise ValidationError("هر مجموعه حداکثر ۴۰ جزء دارد.")
+        piece = Piece(
+            category=parent.category, set_code=base, intake_batch=parent.intake_batch,
+            part_request_key=data["request_key"], used=parent.used, kind=Piece.Kind.GOLD,
+            code=next_component_code(base, data, parent.category_id),
+        )
+        source = None
+    else:
+        piece = get_object_or_404(items.select_for_update(), pk=piece_id)
+        if not piece.available:
+            raise ValidationError("برای ویرایش جزء فروخته‌شده ابتدا برگشت فروش را ثبت کنید.")
+        if data["version"] != component_version(piece):
+            raise ValidationError("این جزء تغییر کرده است. صفحه را دوباره باز کنید.")
+        source = piece.location
+        old_group = piece.group_id
+        if source != location:
+            piece.group = None
+        if data["component_category"] != piece.component_category or (
+            not data["component_category"] and data["name"] != piece.component_name
+        ):
+            # Preserve the label for changes to a description within the same type.
+            categories = list(Category.objects.exclude(pk=parent.category_id).values_list("name", "prefix"))
+            previous_type = piece.component_category or piece.component_name
+            old = next(component_suffixes([str(previous_type)], categories))
+            new = next(component_suffixes([component_type(data)], categories))
+            if old.lower() != new.lower():
+                update_code(piece, piece.code, next_component_code(base, data, parent.category_id))
+    piece.name = f"{parent.collection_name} · {data['name']}"
+    if len(piece.name) > 100:
+        raise ValidationError("نام مجموعه و جزء با هم بیش از ۱۰۰ حرف است.")
+    for field in ("component_category", "net_weight", "non_gold_weight", "fee_method", "fee_amount"):
+        setattr(piece, field, data[field])
+    piece.location = location
+    piece.photo = data["photo"] or parent.intake_batch.photo.name
+    piece.save()
+    if piece_id is None:
+        reserve(piece.code, piece=piece)
+        record_movement(piece, Movement.Kind.INTAKE, actor, destination=location)
+    elif source != location:
+        if old_group:
+            close_small_group(old_group)
+        record_movement(piece, Movement.Kind.MOVE, actor, source, location)
+    return piece

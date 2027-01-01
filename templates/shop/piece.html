@@ -6,7 +6,7 @@
   <div><a class="back" href="{% url 'inventory' %}">موجودی</a><h1>{{ piece.name|default:piece.category.name }}</h1><bdi class="code prominent">{{ piece.code }}</bdi> <span class="badge {% if piece.available %}green{% endif %}">{% if piece.available %}موجود{% else %}فروخته شده{% endif %}</span></div>
   <div class="actions">
     {% if is_manager %}
-      <a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>
+      {% if not piece.set_code or piece.available %}<a class="button secondary" href="{% url 'piece-edit' piece.code %}">ویرایش جزئیات</a>{% endif %}
 
       {% if piece.available %}<a class="button secondary" href="{% url 'piece-move' piece.code %}">انتقال</a>{% endif %}
     {% endif %}
@@ -15,7 +15,11 @@
 </div>
 {% if set_parts %}
 <section class="panel simple-panel stack">
-  <h2>اجزای مجموعه · <bdi class="code">{{ piece.set_code }}</bdi></h2>
+  <div class="inline-heading"><h2>اجزای مجموعه · <bdi class="code">{{ piece.set_code }}</bdi></h2>
+    <div class="actions"><a class="button secondary" href="{% url 'set-detail' piece.set_code %}">{% if is_manager %}ویرایش اجزای مجموعه{% else %}مشاهدهٔ مجموعه{% endif %}</a>
+      {% if is_manager %}<a class="button primary" href="{% url 'component-add' piece.set_code %}">افزودن جزء</a>{% endif %}
+    </div>
+  </div>
   {% if piece.set_photo %}
   <div class="sale-photos">
     <a href="{% url 'photo' piece.code 'set-preview' %}" target="_blank" rel="noopener">
@@ -42,7 +46,8 @@
     <h2>مشخصات قطعه</h2>
     {% if piece.missing %}<p class="notice warning">نیاز به تکمیل · {{ piece.missing|join:'، ' }}</p>{% endif %}
     <dl class="facts">
-      <div><dt>دسته</dt><dd>{{ piece.category.name }}</dd></div>
+      <div><dt>{% if piece.set_code %}دستهٔ مجموعه{% else %}دسته{% endif %}</dt><dd>{{ piece.category.name }}</dd></div>
+      {% if piece.component_category %}<div><dt>دستهٔ جزء</dt><dd>{{ piece.component_category.name }}</dd></div>{% endif %}
       <div><dt>نوع کالا</dt><dd><span class="badge piece-kind kind-{{ piece.kind }}">{{ piece.get_kind_display }}</span> · {% if piece.used %}کارکرده{% else %}صفر{% endif %}</dd></div>
       <div><dt>محل فعلی</dt><dd>{% if piece.location %}<a href="{% url 'location' piece.location.code %}">{{ piece.location.name }}</a>{% else %}—{% endif %}</dd></div>
       <div><dt>وزن خالص طلا</dt><dd>{{ piece.net_weight|weight }} {% if piece.net_weight != None %}گرم{% endif %}</dd></div>

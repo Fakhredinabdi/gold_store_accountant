@@ -38,7 +38,7 @@ def inventory_queryset(params, location=None):
     if location is not None:
         stock = stock.filter(location=location, available=True)
     if category_id := numeric_id(params.get("category", "")):
-        stock = stock.filter(category_id=category_id)
+        stock = stock.filter(Q(category_id=category_id) | Q(component_category_id=category_id))
     if (kind := params.get("kind")) in Piece.Kind.values:
         stock = stock.filter(kind=kind)
     if (condition := params.get("condition")) in {"new", "used"}:
@@ -89,10 +89,11 @@ def inventory_queryset(params, location=None):
     return stock.annotate(last_edit=Coalesce("modified_at", "created_at")).order_by(*ordering[1:])
 
 
-def inventory_totals(stock):
+def inventory_totals(stock, *, group_sets=False):
     return stock.aggregate(
         count=Count("pk"), weight=Sum("net_weight", default=Decimal(0)),
         missing_weight=Count("pk", filter=Q(net_weight__isnull=True)),
+        **({"component_count": Count("set_code")} if group_sets else {}),
     )
 
 

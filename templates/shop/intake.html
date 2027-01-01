@@ -27,7 +27,7 @@
     {% include 'shop/intake_field.html' with field=form.name %}
   </div>
   <div class="stack" data-parts hidden>
-    <p>برای هر جزء یک کد مستقل ساخته می‌شود. نام و محل مشترک‌اند. برای اجزای بدون عکس، عکس مجموعه نمایش داده می‌شود.</p>
+    <p>مجموعه در موجودی یک ردیف دارد. هر جزء با کد مستقل و قابل فروش جداگانه ثبت می‌شود. برای اجزای بدون عکس، عکس مجموعه نمایش داده می‌شود.</p>
     {{ parts.management_form }}{{ parts.non_form_errors }}
     <div class="stack" data-part-list>{% for part in parts %}{% include 'shop/part.html' %}{% endfor %}</div>
     <template id="empty-part">{% include 'shop/part.html' with part=parts.empty_form %}</template>

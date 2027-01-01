@@ -116,7 +116,9 @@ class SetTests(CounterFixture, TestCase):
             if number == "0001":
                 Code.objects.create(key=base.lower(), label=base, piece=items[0], is_alias=True)
             result = self.client.get(reverse("search"), {"q": base.lower()})
-            self.assertCountEqual([item.code for item in result.context["page"]], labels)
+            card, = result.context["page"]
+            self.assertEqual(card.code, base)
+            self.assertCountEqual([item.code for item in card.members], labels)
             result = self.client.get(reverse("accounting:piece-search"), {"q": base.lower()}).json()
             self.assertFalse(result["exact"])
             self.assertCountEqual([item["code"] for item in result["pieces"]], labels)
@@ -138,3 +140,96 @@ class SetTests(CounterFixture, TestCase):
         names = ["گوشواره", "سنجاق", "گوشواره", "سنجاق", "آویز"]
         self.assertEqual(list(component_suffixes(names, [("سنجاق", "g")])),
                          ["G", "g2", "G3", "g4", "Avyz"])
+
+    def test_collection_grouping_sort_pagination_and_partial_sale(self):
+        self.enable()
+        self.client.post(self.url, self.payload)
+        a, b = Piece.objects.order_by("pk")
+        location = reverse("location", args=[a.location.code])
+        for url in [location, reverse("inventory") + "?view=rows", reverse("search") + "?q=گل"]:
+            page = self.client.get(url)
+            self.assertContains(page, 'class="piece-card set-card"', count=1)
+            self.assertEqual(page.context["page"][0].weight, D("3.500"))
+        for _ in range(24):
+            self.piece(net_weight=D("2"))
+        listing = self.client.get(reverse("inventory"), {"sort": "heavy"})
+        self.assertEqual(listing.context["page"][0].code, "KT0001")
+        self.assertEqual(listing.context["page"].paginator.count, 25)
+        self.assertEqual(listing.context["result_totals"]["count"], 26)
+        self.assertEqual(listing.context["result_totals"]["weight"], D("51.5"))
+        self.post(self.terms("sale", [dict(code=a.code, sale_price=D("30000000"))]))
+        listing = self.client.get(reverse("inventory"), {"q": a.set_code, "status": "available"})
+        card, = listing.context["page"]
+        self.assertEqual(len(card.members), 2)
+        self.assertEqual(card.matching, [b])
+        self.assertContains(listing, "فروش جزئی")
+        self.assertEqual(card.remaining_weight, D("1"))
+        self.assertEqual(self.client.post(reverse("piece-delete", args=[a.code])).status_code, 409)
+        sale = self.client.get(reverse("accounting:entry", args=["sale"]), {"code": a.set_code, "set": 1})
+        self.assertEqual([row["code"].value() for row in sale.context["rows"]], [b.code])
+
+    def test_component_add_edit_delete_and_reuse(self):
+        from shop import services
+        self.enable()
+        ring = services.create_category("انگشتر", "Ring")
+        earrings = services.create_category("گوشواره", "Ear")
+        self.client.post(self.url, self.payload)
+        add = reverse("component-add", args=["KT0001"])
+        detail = reverse("set-detail", args=["KT0001"])
+        data = dict(component_category=ring.pk, name="گل", net_weight="۱٫۲۷", fee_method="percent",
+                    fee_amount="۶", request_key=uuid.uuid4(), location=self.location.pk)
+        for _ in range(2):
+            self.assertRedirects(self.client.post(add, data), detail)
+        self.assertEqual(Piece.objects.count(), 3)
+        new = Piece.objects.get(code="KT0001Ang2")
+        self.assertEqual(new.component_name, "انگشتر گل")
+        self.assertEqual(new.component_category, ring)
+        self.assertEqual(new.movements.count(), 1)
+        edit = reverse("piece-edit", args=[new.code])
+        data.update(component_category=earrings.pk, name="قلب", version=services.component_version(new))
+        self.assertRedirects(self.client.post(edit, data), detail)
+        new.refresh_from_db()
+        self.assertEqual(new.code, "KT0001G")
+        self.assertEqual(services.resolve_code("KT0001Ang2").piece, new)
+        self.assertContains(self.client.post(edit, data), "این جزء تغییر کرده است")
+        self.assertEqual(new.name, "نیم ست گل · گوشواره قلب")
+        self.assertRedirects(self.client.post(reverse("piece-delete", args=[new.code])), detail)
+        self.assertEqual(Piece.objects.count(), 2)
+        self.assertTrue(Piece.all_objects.filter(pk=new.pk, deleted_at__isnull=False).exists())
+        self.assertRedirects(self.client.post(add, data | {"request_key": uuid.uuid4()}), detail)
+        self.assertTrue(Piece.objects.filter(code="KT0001G2").exists())
+        self.client.force_login(type(self.manager).objects.create_user("clerk"))
+        self.assertEqual(self.client.post(add, data).status_code, 403)
+        self.assertNotContains(self.client.get(detail), "افزودن جزء")
+
+    def test_part_category_sets_name_and_takes_priority_over_description(self):
+        from shop import services
+        self.enable()
+        ring = services.create_category("انگشتر", "Ring")
+        self.client.post(self.url, self.payload | {"parts-0-component_category": ring.pk,
+                                                 "parts-0-name": "طرح پلاک زنجیر"})
+        item = Piece.objects.get(code="KT0001Ang")
+        self.assertEqual(item.component_name, "انگشتر طرح پلاک زنجیر")
+        self.assertEqual(item.component_category, ring)
+        self.assertEqual(Piece.objects.get(code="KT0001Ang2").component_name, "انگشتر")
+
+    def test_existing_set_title_and_sale_while_editing(self):
+        from shop import services
+        self.enable()
+        earrings = services.create_category("گوشواره", "Ear")
+        self.client.post(self.url, self.payload | {"name": "", "parts-0-name": "گوشواره قلب تکی",
+                                                  "parts-1-name": "پلاک زنجیر قلب تکی"})
+        item = Piece.objects.get(code="KT0001G")
+        detail = reverse("set-detail", args=[item.set_code])
+        self.assertContains(self.client.get(detail), "نیم ست قلب تکی")
+        edit = reverse("piece-edit", args=[item.code])
+        form = self.client.get(edit).context["form"]
+        self.assertEqual(form.initial["component_category"], earrings)
+        self.post(self.terms("sale", [dict(code=item.code, sale_price=D("30000000"))]))
+        self.assertRedirects(self.client.post(edit, {
+            "component_category": earrings.pk, "net_weight": "4", "fee_method": "percent", "fee_amount": "6",
+            "version": form.initial["version"], "request_key": uuid.uuid4(),
+        }), detail)
+        item.refresh_from_db()
+        self.assertEqual(item.net_weight, D("2.5"))
+        self.assertFalse(item.available)

@@ -88,6 +88,10 @@ class RemovalBatch(models.Model):
 
 
 class Piece(models.Model):
+    # The stock category belongs to the collection. This is the component's own type.
+    component_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT,
+                                           related_name="components")
+    part_request_key = models.UUIDField(null=True, unique=True, editable=False)
     set_code = models.CharField(max_length=40, null=True, db_index=True, editable=False)
     class Kind(models.TextChoices):
         GOLD = "gold", "طلا"
@@ -126,6 +130,15 @@ class Piece(models.Model):
         if update_fields:
             update_fields = {*update_fields, "modified_at"}
         super().save(*args, update_fields=update_fields, **kwargs)
+
+    @property
+    def collection_name(self):
+        title, separator, _ = self.name.partition(" · ")
+        return title if separator and title else self.category.name
+
+    @property
+    def component_name(self):
+        return self.name.partition(" · ")[2] or self.name or self.category.name
 
     @property
     def set_photo(self):

@@ -33,9 +33,10 @@ from accounting.vault_models import VaultAccount, VaultEvent
 from accounting.access import allowed, audit, can_manage_customer_club, can_read_customer_club, is_owner, owner_id, require
 
 from . import services
+from .collections import SetCard, collection_page
 from .forms import (
     AliasForm, CategoryForm, CheckoutForm, ClubCustomerForm, LocationForm, MoveForm,
-    PartForms, PieceForm, PieceIntakeForm, ReverseForm, StaffCreateForm,
+    ComponentForm, PartForms, PieceForm, PieceIntakeForm, ReverseForm, StaffCreateForm,
 )
 from .inventory_audit import audited
 from .models import (
@@ -219,14 +220,18 @@ def inventory_context(request, *, picker=False):
                 family["available"] += variant["available"]
                 family["variants"].append({**variant, "query": query.urlencode()})
             coin_groups = list(families.values())
+    totals = inventory_totals(results, group_sets=coin_groups is None and not picker)
+    if coin_groups is not None or picker:
+        page = page_for(request, coin_groups if coin_groups is not None else results)
+    else:
+        page = collection_page(results, params, totals)
     return {
         "grouped_coins": coin_groups is not None,
         "pieces_query": pieces_query,
         "families_query": families_query,
         "categories": Category.objects.all(),
         "places": Location.objects.all(),
-        "page": page_for(request, coin_groups if coin_groups is not None else results),
-        "result_totals": inventory_totals(results),
+        "page": page, "result_totals": totals,
         **controls,
         "term": request.GET.get("q", "").strip()[:100],
         "picker": picker, "place": stand,
@@ -530,6 +535,8 @@ def piece_edit(request, code):
 
     piece = by_code(code, "piece")
     back = draft_url(request, request.GET.get("draft", ""))
+    if piece.set_code:
+        return component_form(request, piece.set_code, piece, back=back)
     if request.method == "POST":
         form = services.update_piece(piece.pk, request.POST, request.FILES, request.user)
         if not form.errors:
@@ -552,11 +559,14 @@ def piece_delete(request, code):
             blocked = error.messages[0]
         else:
             messages.success(request, "قطعه از موجودی حذف شد و رویداد آن در تاریخچه ثبت شد.")
+            if piece.set_code:
+                return redirect("set-detail", code=piece.set_code)
             return inventory_redirect(request)
     return render(request, "shop/confirm_delete.html", {
         "title": "حذف قطعه از موجودی", "target_name": piece.name or piece.category.name, "code": piece.code,
         "description": "قطعه از موجودی حذف می‌شود. سوابق آن در تاریخچه و گزارش‌های قبلی باقی می‌ماند.",
-        "cancel_url": reverse("piece", args=[piece.code]), "blocked": blocked,
+        "cancel_url": reverse("set-detail", args=[piece.set_code]) if piece.set_code else reverse("piece", args=[piece.code]),
+        "blocked": blocked,
     }, status=409 if blocked and request.method == "POST" else 200)
 
 
@@ -691,8 +701,8 @@ def location_delete(request, code):
 def location_detail(request, code):
     location = by_code(code, "location")
     pieces = inventory_queryset(request.GET, location=location)
-    stats = inventory_totals(pieces)
-    page = page_for(request, pieces)
+    stats = inventory_totals(pieces, group_sets=True)
+    page = collection_page(pieces, request.GET, stats)
     grouped = Piece.objects.filter(location=location, available=True, group__isnull=False).select_related("category")
     groups = {}
     for piece in grouped:
@@ -1332,3 +1342,59 @@ def qr(request, code):
     qrcode.make(target.code, box_size=5, border=4).save(data, format="PNG")
     data.seek(0)
     return FileResponse(data, content_type="image/png")
+
+
+def get_collection(code):
+    items = list(Piece.objects.filter(
+        set_code__iexact=key(code), intake_batch__is_set=True,
+    ).select_related("intake_batch", "location", "category", "component_category").order_by("pk"))
+    if not items:
+        raise Http404
+    return SetCard(items[0].set_code, items)
+
+
+@require_GET
+def set_detail(request, code):
+    return render(request, "shop/set.html", {"collection": get_collection(code)})
+
+
+@manager_required
+@require_http_methods(["GET", "POST"])
+@audited("intake")
+def component_add(request, code):
+    return component_form(request, code)
+
+
+def component_form(request, code, piece=None, *, back=""):
+    collection = get_collection(code)
+    if piece and not piece.available:
+        messages.error(request, "برای ویرایش جزء فروخته‌شده ابتدا برگشت فروش را ثبت کنید.")
+        return redirect("set-detail", code=collection.code)
+    if piece:
+        initial = {name: getattr(piece, name) for name in (
+            "net_weight", "non_gold_weight", "fee_method", "fee_amount", "location", "component_category",
+        )}
+        initial.update(name=piece.component_name, version=services.component_version(piece))
+        if not piece.component_category_id:
+            # Existing free-text labels can use a matching category without a data rewrite.
+            initial["component_category"] = next((
+                category for category in Category.objects.filter(allows_parts=False)
+                if piece.component_name == category.name or piece.component_name.startswith(category.name + " ")
+            ), None)
+        if piece.photo and piece.photo.name != getattr(piece.set_photo, "name", ""):
+            initial["photo"] = piece.photo
+    else:
+        initial = {"location": collection.locations[0] if len(collection.locations) == 1 else None}
+    form = ComponentForm(request.POST if request.method == "POST" else None, request.FILES or None, initial=initial)
+    if request.method == "POST" and form.is_valid():
+        try:
+            saved = services.save_component(collection.code, form.cleaned_data, request.user,
+                                            piece_id=piece.pk if piece else None)
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, f"جزء {saved.code} ذخیره شد.")
+            return redirect(back) if back else redirect("set-detail", code=collection.code)
+    return render(request, "shop/component_form.html", {
+        "collection": collection, "form": form, "piece": piece, "return_to_draft": back,
+    })

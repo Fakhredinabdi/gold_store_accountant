@@ -391,3 +391,37 @@ main .customer-overview .customer-balance button:disabled {background:#ffffff1a;
 @media(min-width:1101px){
   main .club-members {table-layout:auto}
 }
+
+/* Sets and their individually tracked components */
+.set-open {display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.set-card .gallery-photo {display:grid;place-items:center}
+.set-card .gallery-photo img {min-height:0}
+.set-summary {display:flex;align-items:center;gap:24px}
+.set-cover {display:grid;justify-items:center;gap:6px;font-size:.84rem;color:var(--jade)}
+.set-cover img {width:160px;height:150px;object-fit:contain;background:var(--soft);border-radius:14px}
+.set-summary dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;flex:1;margin:0}
+.set-summary dl div {background:var(--soft);padding:18px;border-radius:14px}
+.set-summary dl div:first-child {background:var(--silk);color:white}
+.set-summary dt {font-size:.85rem}
+.set-summary dd {margin:6px 0 0;font-weight:850;font-size:1.2rem}
+.set-heading {margin-block:24px 12px}
+.component-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px}
+main.main .component-grid article {display:flex;flex-direction:column;min-width:0;margin:0}
+.component-grid .actions {margin-top:auto}
+.component-head {display:flex;align-items:center;gap:14px;overflow-wrap:anywhere}
+.component-head h3 {margin-bottom:6px}
+.component-photo {flex:none}
+.component-photo img {display:block;width:94px;height:108px;object-fit:contain;background:var(--soft);border-radius:12px}
+.component-editor {max-width:760px;margin:auto}
+.component-editor .field-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:760px){
+  .set-summary {flex-direction:column;gap:12px}
+  .set-cover,.set-summary dl,.set-cover img {width:100%}
+  .set-cover img {height:188px}
+  .set-summary dl {gap:5px}
+  .set-summary dl div {padding:10px 6px}
+  .set-summary dt {font-size:.74rem}
+  .set-summary dd {font-size:.92rem;overflow-wrap:anywhere}
+  .component-grid .actions .button {flex:auto;padding-inline:9px}
+  .component-editor .field-grid {grid-template-columns:minmax(0,1fr)}
+}

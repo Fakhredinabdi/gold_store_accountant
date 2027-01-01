@@ -1,0 +1,25 @@
+{% extends 'shop/base.html' %}
+{% block title %}اجزای {{ collection.title }} | کمند{% endblock %}
+{% block content %}
+<div class="component-editor">
+  <header class="heading"><div>
+    <a class="back" href="{% url 'set-detail' collection.code %}">{{ collection.title }} · <bdi>{{ collection.code }}</bdi></a>
+    <h1>{% if piece %}ویرایش جزء · <bdi>{{ piece.code }}</bdi>{% else %}افزودن جزء{% endif %}</h1>
+  </div></header>
+  <form method="post" enctype="multipart/form-data" class="panel simple-panel stack" data-part>
+    {% csrf_token %}{{ form.request_key }}{{ form.version }}{{ form.request_key.errors }}{{ form.version.errors }}
+    {{ form.non_field_errors }}
+    <div class="field-grid">
+      {% for field in form.visible_fields %}{% if field.name != 'photo' %}{% include 'shop/intake_field.html' %}{% endif %}{% endfor %}
+    </div>
+    <small>کد جزء بر اساس دسته ساخته می‌شود. در صورت تغییر کد، برچسب قبلی هم معتبر می‌ماند.</small>
+    {% include 'shop/intake_field.html' with field=form.photo %}
+    {% if collection.members.0.set_photo %}<small>اگر عکس جداگانه ثبت نکنید، عکس مجموعه نمایش داده می‌شود.</small>{% endif %}
+    <div class="actions">
+      <button class="button primary">{% if piece %}ذخیرهٔ تغییرات{% else %}ثبت جزء{% endif %}</button>
+      {% if return_to_draft %}<a class="button secondary" href="{{ return_to_draft }}">بازگشت به پیش‌نویس</a>
+      {% else %}<a class="button secondary" href="{% url 'set-detail' collection.code %}">انصراف</a>{% endif %}
+    </div>
+  </form>
+</div>
+{% endblock %}

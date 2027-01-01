@@ -189,7 +189,7 @@ if (intake) {
     list.append(document.getElementById("empty-part").content.cloneNode(true));
     initPhotoPicker(list.lastElementChild.querySelector("[data-photo-pickers]"));
     renumber();
-    list.lastElementChild.querySelector("input").focus();
+    list.lastElementChild.querySelector("[data-part-category]").focus();
   });
   list.addEventListener("click", event => {
     if (event.target.closest("[data-remove-part]") && list.children.length > 2) {
@@ -268,3 +268,22 @@ if (pieceKind && feeMethod) {
   pieceKind.addEventListener("change", syncFeeMethod);
   syncFeeMethod();
 }
+
+// Both the initial set form and later additions use the same category prefix.
+document.querySelectorAll("[data-part-category]").forEach(select => {
+  select.dataset.prefix = select.value ? select.selectedOptions[0].textContent.trim() : "";
+});
+document.addEventListener("change", event => {
+  const select = event.target;
+  if (!select.matches("[data-part-category]")) return;
+  const input = select.closest("[data-part]").querySelector("[data-part-name]");
+  const previous = select.dataset.prefix;
+  const next = select.value ? select.selectedOptions[0].textContent.trim() : "";
+  let description = input.value.trim();
+  if (previous && (description === previous || description.startsWith(previous + " "))) {
+    description = description.slice(previous.length).trim();
+  }
+  input.value = next && description !== next && !description.startsWith(next + " ")
+    ? next + " " + description : description;
+  select.dataset.prefix = next;
+});

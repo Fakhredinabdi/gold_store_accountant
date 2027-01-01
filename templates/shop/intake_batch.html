@@ -7,6 +7,7 @@
     {% if first %}<p>{{ pieces|length|fa }} قطعه · {{ first.get_kind_display }}{% if first.location %} · {{ first.location.name }}{% endif %}</p>{% endif %}
   </div>
   <div class="actions">
+    {% if first.set_code %}<a class="button secondary" href="{% url 'set-detail' first.set_code %}">مشاهده و ویرایش مجموعه</a>{% endif %}
     {% if first %}<button type="button" class="button primary" data-print>چاپ برچسب‌ها</button>{% endif %}
     {% if batch.is_set and first.available and checkout_write %}<a class="button primary" href="{% url 'checkout' %}?code={{ first.code|urlencode }}&amp;set=1">فروش همهٔ اجزای موجود</a>{% endif %}
     {% if removable_pieces %}
