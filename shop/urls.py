@@ -34,6 +34,7 @@ urlpatterns = [
     path("users/manage/", views.users_manage, name="users-manage"),
     path("inventory/roles/", views.inventory_roles, name="inventory-roles"),
     path("sets/<str:code>/", views.set_detail, name="set-detail"),
+    path("sets/<str:code>/edit/", views.set_edit, name="set-edit"),
     path("sets/<str:code>/add/", views.component_add, name="component-add"),
     path("items/new/", views.piece_create, name="piece-create"),
     path("items/batches/<uuid:request_key>/", views.intake_batch, name="intake-batch"),

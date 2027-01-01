@@ -233,3 +233,83 @@ class SetTests(CounterFixture, TestCase):
         item.refresh_from_db()
         self.assertEqual(item.net_weight, D("2.5"))
         self.assertFalse(item.available)
+
+    def test_shared_edit_keeps_component_codes_photos_and_original_batch(self):
+        from tempfile import TemporaryDirectory
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from shop import services
+        from shop.models import Location, SetRevision
+        from .test_club_workspace import photo
+
+        self.enable()
+        with TemporaryDirectory() as root, self.settings(MEDIA_ROOT=root):
+            self.client.post(self.url, self.payload | {"photo": photo(), "parts-0-photo": photo()})
+            first, second = Piece.objects.order_by("pk")
+            original = first.set_photo.name
+            personal = first.photo.name
+            destination = Location.objects.create(name="محل تازه", code="NewShelf", kind="mannequin")
+            category = services.create_category("سرویس", "Srv", allows_parts=True)
+            edit = reverse("set-edit", args=[first.set_code])
+            detail = reverse("set-detail", args=[first.set_code])
+            self.assertContains(self.client.get(detail), edit)
+            version = self.client.get(edit).context["form"]["version"].value()
+            data = dict(version=version, name="سرویس گل", category=category.pk, condition="used",
+                        destination=destination.pk)
+            self.assertContains(self.client.post(edit, data | {"photo": SimpleUploadedFile("bad.png", b"x")}),
+                                "عکس معتبر")
+            self.assertFalse(SetRevision.objects.exists())
+            self.assertRedirects(self.client.post(edit, data | {"photo": photo()}), detail)
+            first.refresh_from_db()
+            second.refresh_from_db()
+            self.assertEqual(first.intake_batch.photo.name, original)
+            self.assertNotEqual(first.set_photo.name, original)
+            self.assertEqual(first.photo.name, personal)
+            self.assertEqual(second.photo.name, first.set_photo.name)
+            self.assertEqual(first.name, "سرویس گل · گردنبند")
+            self.assertEqual(first.category, category)
+            self.assertEqual(first.location, destination)
+            self.assertTrue(second.used)
+            self.assertEqual(first.movements.filter(kind="move").count(), 1)
+            self.assertEqual((first.code, second.code), ("KT0001Grd", "KT0001Ang"))
+            self.assertEqual((first.net_weight, second.fee_amount), (D("2.5"), D("20000")))
+            self.assertContains(self.client.post(edit, data), "اجزای مجموعه تغییر کرده‌اند")
+            self.assertEqual(SetRevision.objects.count(), 1)
+            self.client.post(reverse("component-add", args=[first.set_code]), {
+                "name": "گوشواره", "net_weight": "1", "fee_method": "percent",
+                "fee_amount": "5", "request_key": uuid.uuid4(), "location": destination.pk,
+            })
+            added = Piece.objects.get(code="KT0001G")
+            self.assertEqual(added.photo.name, first.set_photo.name)
+            self.assertEqual(added.name, "سرویس گل · گوشواره")
+            data.update(version=self.client.get(edit).context["form"]["version"].value())
+            self.assertRedirects(self.client.post(edit, data | {"photo-clear": "on"}), detail)
+            added.refresh_from_db()
+            first.refresh_from_db()
+            self.assertFalse(added.set_photo)
+            self.assertFalse(added.photo)
+            self.assertEqual(first.photo.name, personal)
+
+    def test_set_edit_access_and_sold_history(self):
+        self.enable()
+        self.client.post(self.url, self.payload)
+        a, b = Piece.objects.order_by("pk")
+        edit = reverse("set-edit", args=[a.set_code])
+        detail = reverse("set-detail", args=[a.set_code])
+        data = dict(name="نیم ست نیلوفر", category=a.category_id, destination="unassigned", condition="used")
+        data["version"] = self.client.get(edit).context["form"]["version"].value()
+        sale = self.post(self.terms("sale", [dict(code=a.code, sale_price=D("30000000"))]))
+        self.assertContains(self.client.post(edit, data), "اجزای مجموعه تغییر کرده‌اند")
+        data["version"] = self.client.get(edit).context["form"]["version"].value()
+        self.assertRedirects(self.client.post(edit, data), detail)
+        a.refresh_from_db()
+        b.refresh_from_db()
+        self.assertFalse(a.available)
+        self.assertFalse(a.used)
+        self.assertIsNone(a.location)
+        self.assertIsNone(b.location)
+        self.assertTrue(b.used)
+        self.assertEqual(sale.lines.get().piece_name, "نیم ست گل · گردنبند")
+        self.client.force_login(type(self.manager).objects.create_user("set-reader"))
+        self.assertNotContains(self.client.get(detail), edit)
+        self.assertEqual(self.client.get(edit).status_code, 403)
+        self.assertEqual(self.client.post(edit, data).status_code, 403)

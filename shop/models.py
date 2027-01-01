@@ -79,6 +79,16 @@ class IntakeBatch(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
 
+class SetRevision(models.Model):
+    """The original intake stays immutable, including its first cover photo."""
+    batch = models.ForeignKey(IntakeBatch, on_delete=models.PROTECT, related_name="revisions")
+    name = models.CharField(max_length=100)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT)
+    photo = models.FileField(upload_to=photo_path, blank=True)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class RemovalBatch(models.Model):
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(default=timezone.now)
@@ -92,6 +102,7 @@ class Piece(models.Model):
     component_category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.PROTECT,
                                            related_name="components")
     part_request_key = models.UUIDField(null=True, unique=True, editable=False)
+    set_revision = models.ForeignKey(SetRevision, null=True, on_delete=models.PROTECT, editable=False)
     set_code = models.CharField(max_length=40, null=True, db_index=True, editable=False)
     class Kind(models.TextChoices):
         GOLD = "gold", "طلا"
@@ -133,6 +144,8 @@ class Piece(models.Model):
 
     @property
     def collection_name(self):
+        if self.set_revision_id:
+            return self.set_revision.name
         title, separator, _ = self.name.partition(" · ")
         return title if separator and title else self.category.name
 
@@ -142,6 +155,8 @@ class Piece(models.Model):
 
     @property
     def set_photo(self):
+        if self.set_revision_id:
+            return self.set_revision.photo
         if self.intake_batch_id and self.intake_batch.is_set:
             return self.intake_batch.photo
         return None

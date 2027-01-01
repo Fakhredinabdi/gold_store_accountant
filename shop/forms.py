@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.forms import UserCreationForm
 from django.core.exceptions import ValidationError
 from django.core.validators import RegexValidator
+from django.db.models import Q
 from PIL import Image
 
 from .models import Category, Customer, Location, Piece
@@ -428,3 +429,34 @@ class StaffCreateForm(UserCreationForm):
     class Meta(UserCreationForm.Meta):
         model = get_user_model()
         fields = ("username", "first_name", "last_name")
+
+
+class CollectionForm(forms.Form):
+    name = forms.CharField(label="نام مجموعه", max_length=100)
+    category = forms.ModelChoiceField(label="دستهٔ مجموعه", queryset=Category.objects.filter(allows_parts=True),
+                                      empty_label=None)
+    photo = PhotoField(label="عکس کامل مجموعه", required=False)
+    destination = forms.ChoiceField(label="محل نگهداری", required=False)
+    condition = forms.ChoiceField(label="وضعیت طلا", required=False, choices=[
+        ("", "بدون تغییر"), ("new", "صفر"), ("used", "کارکرده"),
+    ])
+    version = forms.CharField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, collection, **kwargs):
+        super().__init__(*args, **kwargs)
+        first = collection.members[0]
+        self.fields["category"].queryset = Category.objects.filter(
+            Q(allows_parts=True) | Q(pk=first.category_id)
+        )
+        self.fields["destination"].choices = [
+            ("", "بدون تغییر"), ("unassigned", "بدون محل"),
+            *((str(place.pk), f"{place.name} · {place.code}") for place in Location.objects.all()),
+        ]
+        if not collection.available:
+            del self.fields["destination"], self.fields["condition"]
+
+    def clean_name(self):
+        name = self.cleaned_data["name"]
+        if " · " in name:
+            raise ValidationError("نشانهٔ «·» برای جدا کردن نام مجموعه و جزء است.")
+        return name

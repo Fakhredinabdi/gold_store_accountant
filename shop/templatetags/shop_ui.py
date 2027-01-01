@@ -128,7 +128,7 @@ def audit_field(value):
     return {
         "alias": "کد جایگزین", "code": "کد", "name": "نام", "category_id": "شناسهٔ دسته", "photo": "فایل عکس",
         "intake_batch_id": "شناسهٔ ثبت گروهی", "component_category_id": "شناسهٔ دستهٔ جزء",
-        "part_request_key": "شناسهٔ درخواست جزء", "set_code": "کد مجموعه",
+        "part_request_key": "شناسهٔ درخواست جزء", "set_code": "کد مجموعه", "set_revision_id": "نسخهٔ مجموعه",
         "net_weight": "وزن خالص", "non_gold_weight": "وزن غیرطلا", "fee_method": "روش اجرت",
         "fee_amount": "مقدار اجرت", "location_id": "شناسهٔ محل", "group_id": "شناسهٔ اتصال",
         "available": "وضعیت فروش", "kind": "نوع", "used": "صفر یا کارکرده", "color": "رنگ", "size": "اندازه", "side": "سمت",

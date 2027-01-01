@@ -13,7 +13,7 @@ from .forms import LocationForm, PieceForm
 from .inventory_audit import log_actor
 from .models import (
     Category, Code, Customer, DisplayGroup, IntakeBatch, IntakePreference, InventoryEvent, InventoryState,
-    Location, Movement, Observation, Piece, Receipt, ReceiptReturn, RemovalBatch, SaleLine, Stocktake,
+    Location, Movement, Observation, Piece, Receipt, ReceiptReturn, RemovalBatch, SaleLine, SetRevision, Stocktake,
 )
 from .presentation import code_label, jalali_birthday, key, manager, mobile_key
 
@@ -749,7 +749,7 @@ def save_component(base, data, actor, *, piece_id=None):
         raise PermissionDenied
     lock_inventory()
     items = Piece.objects.filter(set_code=base, intake_batch__is_set=True)
-    parent = items.select_related("category", "intake_batch").order_by("pk").first()
+    parent = items.select_related("category", "intake_batch", "set_revision").order_by("pk").first()
     if not parent:
         raise ValidationError("این مجموعه دیگر در موجودی نیست.")
     location = data["location"]
@@ -763,13 +763,13 @@ def save_component(base, data, actor, *, piece_id=None):
         if items.count() >= 40:
             raise ValidationError("هر مجموعه حداکثر ۴۰ جزء دارد.")
         piece = Piece(
-            category=parent.category, set_code=base, intake_batch=parent.intake_batch,
+            category=parent.category, set_code=base, intake_batch=parent.intake_batch, set_revision=parent.set_revision,
             part_request_key=data["request_key"], used=parent.used, kind=Piece.Kind.GOLD,
             code=next_component_code(base, data, parent.category_id),
         )
         source = None
     else:
-        piece = get_object_or_404(items.select_for_update(), pk=piece_id)
+        piece = get_object_or_404(items.select_for_update(of=("self",)), pk=piece_id)
         if not piece.available:
             raise ValidationError("برای ویرایش جزء فروخته‌شده ابتدا برگشت فروش را ثبت کنید.")
         if data["version"] != component_version(piece):
@@ -794,7 +794,7 @@ def save_component(base, data, actor, *, piece_id=None):
     for field in ("component_category", "net_weight", "non_gold_weight", "fee_method", "fee_amount"):
         setattr(piece, field, data[field])
     piece.location = location
-    piece.photo = data["photo"] or parent.intake_batch.photo.name
+    piece.photo = data["photo"] or parent.set_photo.name
     piece.save()
     if piece_id is None:
         reserve(piece.code, piece=piece)
@@ -804,3 +804,62 @@ def save_component(base, data, actor, *, piece_id=None):
             close_small_group(old_group)
         record_movement(piece, Movement.Kind.MOVE, actor, source, location)
     return piece
+
+
+def set_version(members):
+    from django.utils.crypto import salted_hmac
+    state = ",".join(f"{p.pk}:{component_version(p)}:{p.available}" for p in members)
+    return salted_hmac("shop.set-edit", state).hexdigest()
+
+
+@transaction.atomic
+def edit_collection(code, data, actor):
+    if not manager(actor):
+        raise PermissionDenied
+    lock_inventory()
+    # Keep shared metadata in sync even on removed parts, so a later restore
+    # cannot bring back an old cover or title. No receipt snapshots are changed.
+    items = list(Piece.all_objects.select_for_update(of=("self",)).filter(
+        set_code=code, intake_batch__is_set=True,
+    ).select_related("location", "category", "intake_batch", "set_revision").order_by("pk"))
+    active = [item for item in items if item.deleted_at is None]
+    if not active or set_version(active) != data["version"]:
+        raise ValidationError("اجزای مجموعه تغییر کرده‌اند. صفحه را دوباره باز کنید.")
+    first = active[0]
+    category = Category.objects.get(pk=data["category"].pk)
+    if category.pk != first.category_id and not category.allows_parts:
+        raise ValidationError("این دسته برای مجموعه فعال نیست.")
+    title = data["name"]
+    if any(len(title) + 3 + len(item.component_name) > 100 for item in items):
+        raise ValidationError("نام مجموعه و هر جزء با هم باید حداکثر ۱۰۰ حرف باشند. نام کوتاه‌تری انتخاب کنید.")
+    target = data.get("destination")
+    destination = None
+    if target and target != "unassigned":
+        destination = Location.objects.filter(pk=target).first()
+        if not destination:
+            raise ValidationError("محل انتخابی دیگر در دسترس نیست.")
+    moving = [p for p in active if target and p.available and p.location != destination]
+    groups = {p.group_id for p in moving if p.group_id}
+    if groups and (not destination or Piece.objects.filter(group_id__in=groups).exclude(
+        pk__in=[p.pk for p in moving]
+    ).exists()):
+        raise ValidationError("برای انتقال، ابتدا اتصال قطعه‌ها را از صفحهٔ محل باز کنید.")
+    previous = first.set_photo.name
+    revision = SetRevision.objects.create(
+        batch=first.intake_batch, actor=actor, category=category, name=title, photo=data["photo"] or "",
+    )
+    log_actor(actor, "edit")
+    for item in items:
+        source = item.location
+        item.name = f"{title} · {item.component_name}"
+        item.category = category
+        item.set_revision = revision
+        if not item.photo or item.photo.name == previous:
+            item.photo = revision.photo.name
+        if item in moving:
+            item.location = destination
+        if item.available and not item.deleted_at and data.get("condition"):
+            item.used = data["condition"] == "used"
+        item.save(update_fields=["name", "category", "set_revision", "photo", "location", "used"])
+        if source != item.location:
+            record_movement(item, Movement.Kind.MOVE, actor, source, destination)

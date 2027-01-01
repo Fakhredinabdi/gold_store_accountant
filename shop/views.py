@@ -36,7 +36,7 @@ from . import services
 from .collections import SetCard, collection_page
 from .forms import (
     AliasForm, CategoryForm, CheckoutForm, ClubCustomerForm, LocationForm, MoveForm,
-    ComponentForm, PartForms, PieceForm, PieceIntakeForm, ReverseForm, StaffCreateForm,
+    CollectionForm, ComponentForm, PartForms, PieceForm, PieceIntakeForm, ReverseForm, StaffCreateForm,
 )
 from .inventory_audit import audited
 from .models import (
@@ -1347,7 +1347,7 @@ def qr(request, code):
 def get_collection(code):
     items = list(Piece.objects.filter(
         set_code__iexact=key(code), intake_batch__is_set=True,
-    ).select_related("intake_batch", "location", "category", "component_category").order_by("pk"))
+    ).select_related("intake_batch", "set_revision", "location", "category", "component_category").order_by("pk"))
     if not items:
         raise Http404
     return SetCard(items[0].set_code, items)
@@ -1398,3 +1398,25 @@ def component_form(request, code, piece=None, *, back=""):
     return render(request, "shop/component_form.html", {
         "collection": collection, "form": form, "piece": piece, "return_to_draft": back,
     })
+
+
+@manager_required
+@never_cache
+@require_http_methods(["GET", "POST"])
+def set_edit(request, code):
+    collection = get_collection(code)
+    first = collection.members[0]
+    form = CollectionForm(
+        request.POST if request.method == "POST" else None, request.FILES or None, collection=collection,
+        initial={"name": collection.title, "category": first.category, "photo": first.set_photo,
+                 "version": services.set_version(collection.members)},
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            services.edit_collection(collection.code, form.cleaned_data, request.user)
+        except ValidationError as error:
+            form.add_error(None, error)
+        else:
+            messages.success(request, "تغییرات مجموعه ذخیره شد.")
+            return redirect("set-detail", code=collection.code)
+    return render(request, "shop/set_edit.html", {"collection": collection, "form": form})

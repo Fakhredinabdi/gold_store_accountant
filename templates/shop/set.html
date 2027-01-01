@@ -3,10 +3,11 @@
 {% block section %}موجودی / مجموعه{% endblock %}
 {% block content %}
 {% with available=collection.available first=collection.members.0 %}
-<header class="heading">
-  <div><a class="back" href="{% url 'open-inventory' %}">موجودی</a><h1>{{ collection.title }}</h1><bdi class="code prominent">{{ collection.code }}</bdi></div>
+<header class="heading collection-heading">
+  <div><a class="back" href="{% url 'open-inventory' %}">موجودی</a><h1>{{ collection.title }}</h1><bdi class="code prominent">{{ collection.code }}</bdi> <span class="badge gold">{{ first.category.name }}</span></div>
   <div class="actions">
-    {% if is_manager %}<a class="button secondary" href="{% url 'intake-batch' first.intake_batch.request_key %}">برچسب‌ها</a>{% endif %}
+    {% if is_manager %}<a class="button secondary edit-collection" href="{% url 'set-edit' collection.code %}">ویرایش مجموعه</a>
+    <a class="button secondary" href="{% url 'intake-batch' first.intake_batch.request_key %}">برچسب‌ها</a>{% endif %}
     {% if checkout_write and available %}<a class="button primary" href="{% url 'checkout' %}?code={{ collection.code|urlencode }}&amp;set=1">فروش همهٔ اجزای موجود</a>{% endif %}
   </div>
 </header>

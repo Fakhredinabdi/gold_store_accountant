@@ -287,3 +287,16 @@ document.addEventListener("change", event => {
     ? next + " " + description : description;
   select.dataset.prefix = next;
 });
+
+const setEditor = document.querySelector("[data-edit-set]");
+if (setEditor) {
+  const { category, name } = setEditor.elements;
+  let previous = category.selectedOptions[0]?.textContent.trim();
+  category.addEventListener("change", () => {
+    const next = category.selectedOptions[0].textContent.trim();
+    if (name.value === previous || name.value.startsWith(previous + " ")) {
+      name.value = next + name.value.slice(previous.length);
+    }
+    previous = next;
+  });
+}

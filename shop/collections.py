@@ -22,7 +22,7 @@ class SetCard:
         # Older registrations sometimes put the design name only on the parts.
         # Show a shared trailing description without rewriting stock or receipts.
         originals = [item for item in self.members if not item.part_request_key]
-        if title == first.category.name and len(originals) >= 2:
+        if not first.set_revision_id and title == first.category.name and len(originals) >= 2:
             tails = [item.component_name.split()[1:] for item in originals]
             common = []
             for words in zip(*(reversed(tail) for tail in tails)):
@@ -88,7 +88,7 @@ def collection_page(stock, params, totals, size=24):
     for item in singles:
         members[item.code].append(item)
     components = Piece.objects.filter(set_code__in=codes).select_related(
-        "intake_batch", "location", "category",
+        "intake_batch", "set_revision", "location", "category",
     ).annotate(matches_filters=Q(pk__in=stock.order_by().values("pk"))).order_by("pk")
     for item in components:
         members[item.set_code].append(item)

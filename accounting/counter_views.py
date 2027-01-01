@@ -160,7 +160,7 @@ def selected_pieces(line_forms, previous=None):
     available = Q(piece__available=True) | Q(piece_id__in=retained)
     selected = Code.objects.filter(available, pk__in=codes, piece__deleted_at__isnull=True)
     return {match.pk: piece_payload(match.piece, retained.get(match.piece_id))
-            for match in selected.select_related("piece__location", "piece__intake_batch")}
+            for match in selected.select_related("piece__location", "piece__intake_batch", "piece__set_revision")}
 
 
 @never_cache

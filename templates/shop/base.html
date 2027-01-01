@@ -10,14 +10,14 @@
   <script src="{% static 'vendor/htmx.min.js' %}" defer></script>
   <link rel="preload" href="{% static 'vendor/Vazirmatn.woff2' %}" as="font" type="font/woff2" crossorigin>
   <script src="{% static 'shop/quantities.js' %}?v=persian-digits-3" defer></script>
-  <script src="{% static 'shop/app.js' %}?v=sets-1" defer></script>
+  <script src="{% static 'shop/app.js' %}?v=sets-2" defer></script>
   <script src="{% static 'shop/photo-viewer.js' %}" defer></script>
   <script src="{% static 'shop/review.js' %}" defer></script>
   <script src="{% static 'shop/filters.js' %}?v=club-3" defer></script>
   <script src="{% static 'shop/jalali.js' %}" defer></script>
   {% block scripts %}{% endblock %}
   <link rel="stylesheet" href="{% static 'shop/ledger.css' %}?v=club-3">
-  <link rel="stylesheet" media="screen" href="{% static 'shop/atelier.css' %}?v=sets-1">
+  <link rel="stylesheet" media="screen" href="{% static 'shop/atelier.css' %}?v=sets-2">
   <meta name="theme-color" content="#062f29">
 </head>
 <body class="{% block body_class %}{% endblock %}" data-view="{{ request.resolver_match.url_name }}">
@@ -28,7 +28,7 @@
   <div class="rail">
     <nav class="nav" aria-label="ناوبری اصلی">
       {% with name=request.resolver_match.url_name %}
-      <a href="{% url 'open-inventory' %}"{% if name == 'inventory' or name == 'set-detail' or name == 'component-add' or name == 'search' or name == 'piece' or name == 'piece-edit' or name == 'piece-move' or name == 'piece-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='box' %}<span>موجودی</span></a>
+      <a href="{% url 'open-inventory' %}"{% if name == 'inventory' or name == 'set-detail' or name == 'set-edit' or name == 'component-add' or name == 'search' or name == 'piece' or name == 'piece-edit' or name == 'piece-move' or name == 'piece-delete' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='box' %}<span>موجودی</span></a>
       {% if counter_access %}<a href="{% url 'accounting:dashboard' %}"{% if request.resolver_match.namespace == 'accounting' and tab != 'vault' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='weight' %}<span>حسابداری</span></a>{% endif %}
       {% if is_manager %}<a href="{% url 'vault' %}"{% if name|slice:':5' == 'vault' or tab == 'vault' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='gem' %}<span>صندوق طلا</span></a>{% endif %}
       {% if customer_club_access %}<a href="{% url 'customers' %}"{% if name|slice:':8' == 'customer' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='users' %}<span>مشتریان</span></a>{% else %}      <a href="{% url 'counts' %}"{% if name == 'count' or name == 'counts' %} class="active" aria-current="location"{% endif %}>{% include 'shop/icon.html' with name='count' %}<span>موجودی‌گیری</span></a>{% endif %}
